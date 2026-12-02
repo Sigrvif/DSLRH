@@ -12,14 +12,28 @@ bundle, which silently shipped stale code whenever a changed package fell
 into the backfill set (bash-local in 2.4.30). The previous bundle
 (payload-current) remains the fallback for packages absent from the
 workspace.
+
+Locations follow this script: REPO is the checkout it lives in, OUT the
+directory that holds the trees and the deploy (default: the checkout's
+parent). Override any of them through the environment: REPO, OUT, DEPLOY,
+PREVIOUS_LINUX.
 """
 import json
 import os
 import shutil
 
-REPO = '/workspaces/devpod/DSH/dsh-fork'
-CUR = '/workspaces/devpod/DSH/DSLRH-Linux/app/node_modules/@deepseek-ai'
-HOI = '/workspaces/devpod/DSH/.deploy-hoisted/node_modules/@deepseek-ai'
+HERE = os.path.dirname(os.path.realpath(__file__))
+REPO = os.environ.get('REPO') or os.path.dirname(HERE)
+OUT = os.environ.get('OUT') or os.path.dirname(REPO)
+# The previous Linux tree: the fallback for packages absent from the workspace.
+CUR = os.path.join(os.environ.get('PREVIOUS_LINUX') or os.path.join(OUT, 'DSLRH-Linux'),
+                   'app', 'node_modules', '@deepseek-ai')
+HOI = os.path.join(os.environ.get('DEPLOY') or os.path.join(OUT, '.deploy-hoisted'),
+                   'node_modules', '@deepseek-ai')
+for label, path in (('workspace packages', os.path.join(REPO, 'packages')),
+                    ('previous Linux tree', CUR), ('deploy', HOI)):
+    if not os.path.isdir(path):
+        raise SystemExit(f'hoist-parity: {label} not found at {path}')
 SKIP = {'node_modules'}
 COPY_ENTRIES = {'lib', 'src', 'locale', 'package.json', 'README.md', 'README.zh.md', 'README.i18n.yaml'}
 

@@ -8,7 +8,7 @@
 
 **Tech Stack:** TypeScript ESM in the pnpm workspace; cordis plugin (`apply(ctx, config)`, schemastery config); `ctx.tools` ToolDefinition contract; `agent/pre-step` waterfall for nudges; `ctx.tokenMeter` for usage; vitest + `@deepseek-ai/dsh-tool-testkit`. No new npm dependencies.
 
-**Spec:** The approved evaluation in this conversation (billion-context 0.1.209 at `/workspaces/devpod/DSH/billion-context-0.1.209`; kernel prompts at `kernel/src/compression-rules.ts`, tool schemas at `kernel/src/compress-tools.ts`, nudge cadence in `kernel/src/compress.ts` `decideNudge`). Behavior contract = the README's four-tool capability list, made native.
+**Spec:** The approved evaluation in this conversation (billion-context 0.1.209 at `$OUT/billion-context-0.1.209`; `$OUT` is the directory that holds the checkout and the bundles (`bundle-tools/README.md`); kernel prompts at `kernel/src/compression-rules.ts`, tool schemas at `kernel/src/compress-tools.ts`, nudge cadence in `kernel/src/compress.ts` `decideNudge`). Behavior contract = the README's four-tool capability list, made native.
 
 ## Global Constraints
 
@@ -191,7 +191,7 @@
 ### Task 10: Docs, attribution, bundles, v2.1.0 archives
 
 **Files:**
-- Modify: fork `README.md` / `FORK.md` (feature + attribution), `/workspaces/devpod/DSH/README.md` (user-facing), `bundle-tools/README.md` if the flow changed (it should not), both bundle `README.md`s
+- Modify: fork `README.md` / `FORK.md` (feature + attribution), `$OUT/README.md` (user-facing), `bundle-tools/README.md` if the flow changed (it should not), both bundle `README.md`s
 - Produces: `dsh-linux-x64-v2.1.0.7z` + `dsh-windows-x64-v2.1.0.7z`
 
 - [ ] **Step 1: Attribution + docs**: README section (what folds are, the four tools, config knobs, interaction with basic compaction as backstop), FORK.md inventory, billion-context credit with link (MIT + Additional Term compliance).

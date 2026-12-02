@@ -266,30 +266,30 @@ The five failure modes most likely to bite a user, each pinned by a test in the 
 ### Task 16: Linux bundle v2.0.0 + SLR Runtime E2E
 
 **Files:**
-- Create: `/workspaces/devpod/DSH/dsh-linux-x64-v2/` (staging tree; final layout identical to `/workspaces/devpod/DSH/dsh-linux-x64`)
-- Modify: `/workspaces/devpod/DSH` deliverables (archives)
+- Create: `$OUT/dsh-linux-x64-v2/` (staging tree; final layout identical to `$OUT/dsh-linux-x64`). `$OUT` is the directory that holds the checkout and the bundles (`bundle-tools/README.md`)
+- Modify: `$OUT` deliverables (archives)
 
 **Interfaces:**
 - Consumes: the established bundle recipe from the v1.0.0 packages: `dsh` launcher script, `node/` (Node 24.22.1 tree — reuse from `dsh-linux-x64/node`), `browser/` (LibreWolf AppImage tree + `gui-launcher.js` — reuse), `examples/`, `README.md`, `VERSION.txt`; `app/` = fresh: `package.json` + `node_modules` from the fork build (the CLI package's production closure — assemble via `pnpm --filter @deepseek-ai/dsh --prod deploy <dir>` or the npm-pack method from v1.0.0 if deploy misses bundled dist files; verify `lib/bin.js web` boots from the deployed tree before proceeding).
 
 - [ ] **Step 1:** Assemble the staging tree (reuse node/, browser/, launchers, examples from v1.0.0; new `app/` from the fork build; VERSION.txt → `2.0.0` with base `0.2.2-alpha.2+context-editor`; README updated: Context Editor section, base version, dark/no-popup defaults now "built into the fork source").
 - [ ] **Step 2:** Boot smoke: `DSH_HOME=$(mktemp -d) ./dsh web --no-open` → URL answers; kill.
-- [ ] **Step 3:** SLR Runtime E2E: start SLR Runtime (`/workspaces/devpod/SLR Translator Linux/data/llama` setup from v1.0.0 testing: `laststart.json` + models present), apply `examples/slr-runtime-provider.patch.yml` env (`SLR_RUNTIME_API_KEY=slr-local`), boot `./dsh web --no-open`, then via a local capture proxy (or SLR Runtime request log) run: (a) one headless turn → model answers; (b) start a second session and perform an `edit-message` on the user turn through the service (drive via the web RPC from a small Node script using the built client factory, or `curl` the typert endpoint if the gateway exposes HTTP — use whichever the gateway supports; the assertion is on the WIRE): the next request body received by SLR Runtime contains the EDITED text and not the original; (c) exclude the assistant turn → next request omits it; (d) `listRequests` shows the title-generation request with purpose `session-title`.
+- [ ] **Step 3:** SLR Runtime E2E: start SLR Runtime (the SLR Translator folder's `data/llama` setup from v1.0.0 testing: `laststart.json` + models present), apply `examples/slr-runtime-provider.patch.yml` env (`SLR_RUNTIME_API_KEY=slr-local`), boot `./dsh web --no-open`, then via a local capture proxy (or SLR Runtime request log) run: (a) one headless turn → model answers; (b) start a second session and perform an `edit-message` on the user turn through the service (drive via the web RPC from a small Node script using the built client factory, or `curl` the typert endpoint if the gateway exposes HTTP — use whichever the gateway supports; the assertion is on the WIRE): the next request body received by SLR Runtime contains the EDITED text and not the original; (c) exclude the assistant turn → next request omits it; (d) `listRequests` shows the title-generation request with purpose `session-title`.
 - [ ] **Step 4:** GUI E2E under Xvfb: `xvfb-run ./dsh-gui` → `xwd` screenshot after settle → dark palette, no first-run dialogs, Context tab present (vision-check the PNG).
-- [ ] **Step 5:** `7za a -t7z -mx=9 -mmt=on /workspaces/devpod/DSH/dsh-linux-x64-v2.0.0.7z dsh-linux-x64-v2` (use SLR's 7za binary) + `7za t` — OK. Commit nothing in the fork (deliverable lives outside); record results in the final report.
+- [ ] **Step 5:** `7za a -t7z -mx=9 -mmt=on "$OUT/dsh-linux-x64-v2.0.0.7z" dsh-linux-x64-v2` (use SLR's 7za binary) + `7za t` — OK. Commit nothing in the fork (deliverable lives outside); record results in the final report.
 
 ### Task 17: Windows bundle v2.0.0 + docs/archives
 
 **Files:**
-- Create: `/workspaces/devpod/DSH/dsh-windows-x64-v2/` staging tree + `/workspaces/devpod/DSH/dsh-windows-x64-v2.0.0.7z`
+- Create: `$OUT/dsh-windows-x64-v2/` staging tree + `$OUT/dsh-windows-x64-v2.0.0.7z`
 
 **Interfaces:**
 - Consumes: v1.0.0 Windows recipe — `dsh.cmd`/`dsh-gui.cmd` launchers (CRLF), `node/` (Windows Node tree), `browser/` (LibreWolf portable + gui-launcher.js), win32 natives via the npm-pack + manual extraction method (os/cpu-gated packages: `@img/sharp-win32-x64`, `@koromix/koffi-win32-x64`, `sherpa-onnx-win-x64`, `node-addon-require-builtin-win32-x64-msvc`, `@vscode/ripgrep-win32-x64`) resolved against the FORK's dependency versions from its lockfile.
 
 - [ ] **Step 1:** Assemble the Windows staging tree (fork `app/` closure + win32 natives per the v1.0.0 method; reuse node/, browser/, launchers; VERSION.txt 2.0.0; README same as Task 16 Step 1).
 - [ ] **Step 2:** Structural verification (no Windows host available): `node/` carries `node.exe`; natives' package.json `os: ["win32"]` sets all present; launchers CRLF (`file` check); `app/node_modules/@deepseek-ai/dsh-web-app/cordis.patch.yml` byte-equal to the fork source file; `7za a` + `7za t` OK.
-- [ ] **Step 3:** Update `/workspaces/devpod/DSH/README.md` (root copy) — Context Editor section, v2.0.0 names, upstream-update pointer to `dsh-fork/FORK.md`; sync into both staging trees BEFORE the archives (redo Step 2's archive if README changed after packing — pack last).
-- [ ] **Step 4:** Remove superseded v1.0.0 archives from `/workspaces/devpod/DSH` after confirming the v2.0.0 pair passes `7za t`; final listing in the report.
+- [ ] **Step 3:** Update `$OUT/README.md` (root copy) — Context Editor section, v2.0.0 names, upstream-update pointer to `dsh-fork/FORK.md`; sync into both staging trees BEFORE the archives (redo Step 2's archive if README changed after packing — pack last).
+- [ ] **Step 4:** Remove superseded v1.0.0 archives from `$OUT` after confirming the v2.0.0 pair passes `7za t`; final listing in the report.
 
 ## Self-Review Notes
 

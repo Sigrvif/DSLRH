@@ -4,15 +4,21 @@
 #
 #   assemble-trees.sh [all|windows|linux]        (default all)
 #
-# Sources, each overridable through the environment:
+# Everything is located from this script's position in the checkout. OUT is
+# the directory that holds the checkout, the two trees, the deploy and the
+# archives — by default the checkout's parent, so a release pair extracted
+# next to a fresh clone is all a new machine needs. Override through the
+# environment:
+#   OUT           the directory above
 #   DEPLOY        the hoisted pnpm deploy of @deepseek-ai/dsh with
 #                 hoist-parity.py already applied
-#   OUT           directory that holds the trees
 #   LINUX_BASE    tree supplying node/, browser/ and examples/ for Linux
-#   WINDOWS_BASE  tree supplying node/, browser/ and examples/ for Windows
+#   WINDOWS_BASE  the same for Windows
 #   WIN32_SRC     node_modules holding the win32 natives (the previous
 #                 Windows tree)
-# Everything else is a file of this repository.
+# A base tree is the pristine upstream bundle (dsh-linux-x64/DSLRH-Linux,
+# dsh-windows-x64) when it sits in OUT, otherwise the previous tree of the
+# same platform. Everything else is a file of this repository.
 #
 # Windows is assembled first: its native swap reads the win32 binaries from
 # the previous Windows tree, so that tree must still be in place. Neither
@@ -28,10 +34,15 @@ REPO="$(cd -- "$HERE/.." && pwd)"
 WHICH="${1:-all}"
 case "$WHICH" in all|windows|linux) ;; *) echo "assemble-trees: expected all, windows or linux, got '$WHICH'" >&2; exit 2 ;; esac
 
-OUT="${OUT:-/workspaces/devpod/DSH}"
+OUT="${OUT:-$(dirname -- "$REPO")}"
 DEPLOY="${DEPLOY:-$OUT/.deploy-hoisted}"
-LINUX_BASE="${LINUX_BASE:-$OUT/dsh-linux-x64/DSLRH-Linux}"
-WINDOWS_BASE="${WINDOWS_BASE:-$OUT/dsh-windows-x64}"
+
+# base_tree <pristine upstream bundle> <previous fork tree>
+base_tree() {
+  if [ -d "$OUT/$1/node" ]; then echo "$OUT/$1"; else echo "$OUT/$2"; fi
+}
+LINUX_BASE="${LINUX_BASE:-$(base_tree dsh-linux-x64/DSLRH-Linux DSLRH-Linux)}"
+WINDOWS_BASE="${WINDOWS_BASE:-$(base_tree dsh-windows-x64 DSLRH-Windows)}"
 WIN32_SRC="${WIN32_SRC:-$OUT/DSLRH-Windows/app/node_modules}"
 STAGING="$OUT/.staging"
 VERSION="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["dshFork"]["version"])' "$REPO/package.json")"
