@@ -82,7 +82,6 @@ package is, does, and touches.
 | `scripts/product-package-policy.ts` | `fork(sandbox-removal):` optional-role declarations for the packages the fork composition deliberately leaves unmounted — bash-sandbox, pwsh-sandbox, fs-sandbox, ui-permission-presets, tool-executor-ptc, ptc-runtime, tool-workflow — plus superpowers-skills (skill data exposed through `DSH_BUNDLED_SKILL_DIR`, never imported) (2.4.33) | The product-classification gate's sanctioned "declare its maintained role" path: the packages stay maintained non-experimental code their tests exercise, and the gate stops flagging a deliberate composition decision as missing use |
 | `scripts/verify-repository-references.ts` | `python/sdk/uv.lock` excluded from the commit-reference scan, fork-marked (2.4.33) | The generated lockfile's decimal size literals read as hex candidates and this repository's larger object database resolves one to a unique commit prefix — a false positive a generated file cannot be hand-vetted against |
 | `scripts/no-unknown-casts.baseline.json` | 39 new fingerprints (2.4.33) | The grandfather set for the fork's remaining `as unknown` uses: test-fixture builders and two documented loose-boundary casts; new casts stay forbidden |
-| `scripts/doc-budgets.manifest.json` | the root `AGENTS.md` word ceiling drops from 2,080 to 990 with the file's rewrite as standing orders — rules, the commands with a catch, and a routing table — while the procedures move to this file and `bundle-tools/README.md` | The root instructions load into every session and the fork runs them on small models; the ceiling keeps the file from growing back |
 | `tsconfig.base.json` | hand-written aliases for the seven `client-ui-*` fork packages beside the generator's region, fork-marked (2.4.33) | The paths generator derives aliases from `dsh-<directory>` names and cannot map prefixed client names; without the aliases the bundle rows resolve to built `lib/` instead of workspace source in tsx launches (and verify-cordis-config + verify-product-use fail) |
 | `packages/bundle/base/package.json` | `@deepseek-ai/dsh-bash-local` + `@deepseek-ai/dsh-pwsh-local` dependency rows (2.4.33) | The patch's executor mount rows must be declared in the bundle manifest (verify-cordis-config); they replaced the sandboxed executors in 2.4.5 without their dependency rows |
 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | the retry clock's coarse duration renders through the shared locale-owned `formatRunDuration` seat (the fork's hard-coded "45s"/"18m 30s" formatter is gone) (2.4.33) | The client-ui-i18n gate forbids hard-coded UI copy; the units now come from the existing `duration.*Unit` keys |
@@ -201,22 +200,15 @@ feature, and repack both archives with an extraction check.
 
 ### Merging a newer DeepSeek Harness release
 
-1. Extract the new upstream release into a fresh worktree; commit it as
-   `upstream: <version> (pristine baseline)` on a branch off the OLD baseline
-   (keeps a two-parent merge possible).
-2. Merge/rebase: resolve conflicts only in the files listed in §2 — the new
-   packages (§1) never conflict.
-3. Re-apply the two `cordis.patch.yml` roster rows if the patch file moved.
-4. `pnpm install && pnpm run build:native-system && pnpm vitest run` — the
-   fork's own suites must pass; upstream suites must show no NEW failures
-   (note: mixed-package vitest invocations have ~14 pre-existing cross-file
-   isolation failures at the 0.2.2-alpha.2 baseline; run suites per package).
-5. `pnpm exec tsx scripts/generate-typert.ts`, then `pnpm run build`
-   (`build:lib:host` clobbers vendor runtime libs — prefer
-   `tsx scripts/compile-referenced-projects.ts host-libraries` for runtime libs
-   and `pnpm exec tsc -b packages/client/ui-context-editor` for the client graph).
-6. Boot-check: dark start, no first-run dialogs, Context tab present (Task 15
-   checklist in the plan), then rebuild the offline bundles.
+The procedure step by step — survey, the marker audit, the import commit,
+the merge resolved by conflict class, regeneration of the derived files,
+the fork posture, tests, release — is
+[UPSTREAM-UPDATE.md](UPSTREAM-UPDATE.md). It was written from a trial merge
+against `dsh-v0.2.2-rc.5` and `dsh-v0.2.3-alpha.3` and states which of its
+parts have been executed and which have not. Conflicts are legitimate only
+in the files listed in §2; the new packages (§1) do not conflict unless
+upstream adds a package of the same name, which is the procedure's
+Decision 2.
 
 ## 4. Known boundaries
 
