@@ -1,3 +1,35 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.38 (2026-12-02)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+      + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Repository: machine-independent; upstream-update procedure (2.4.38)
+                      No program behavior changed; the program is
+                      the 2.4.37 build rebuilt at this version.
+                      (1) The bundle tools (bundle-tools/) locate
+                      the checkout and the bundle directory from
+                      their own position instead of a fixed path,
+                      and take the runtime and browser from the
+                      previous DSLRH trees when the pristine
+                      upstream bundles are not at hand: a checkout
+                      plus an extracted release pair is all another
+                      machine needs to build a release.
+                      (2) AGENTS.md, the instruction file a working
+                      session loads, is reduced to the standing
+                      orders, the commands and a table of where
+                      each subject is documented (1,624 to 1,068
+                      words); the procedures moved to FORK.md and
+                      bundle-tools/README.md.
+                      (3) UPSTREAM-UPDATE.md is the procedure for
+                      moving the fork to a newer DeepSeek Harness
+                      release, written from a trial merge against
+                      dsh-v0.2.2-rc.5 and dsh-v0.2.3-alpha.3.
+                      (4) Two design documents under docs/ no
+                      longer name the machine they were written on.
+                      Upgrading from 2.4.37: nothing in settings,
+                      sessions or data changed.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.37 (2026-11-25)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
       + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
