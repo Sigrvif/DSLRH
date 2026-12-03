@@ -65,6 +65,23 @@ Fork changes on top of upstream 0.2.2-alpha.2:
                       apply_patch alone, set applyPatch: false on
                       the tool-fs row.
 
+  Foreground shell results no longer echo as job notices (2.4.39)
+                      A shell command that finished while its call
+                      was still collecting the result could leave a
+                      "background job ... finished" notice at the
+                      next step, repeating what the tool result had
+                      just returned. The job's settlement and the
+                      call's collection raced on one event, and a
+                      settlement that found no waiter was reported as
+                      un-awaited. The call now holds its wait from
+                      its first line and releases it when it
+                      returns, so a job it leaves running (moved to
+                      the background at the deadline, or outlived by
+                      its processes) is still announced when it
+                      completes. Found on the recorded-session gate
+                      after the port shifted subprocess timing; the
+                      race dates from 2.4.30's job tracking.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.38 (2026-12-02)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
       + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)

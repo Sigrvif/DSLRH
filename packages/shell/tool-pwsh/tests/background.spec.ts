@@ -326,6 +326,45 @@ describe('foreground commands as jobs (pwsh)', () => {
     expect(seen.filter(type => type !== 'output')).toEqual(['registered', 'settled:true', 'removed'])
   })
 
+  // fork(context-editor): the bash tool's test, twinned — the call holds its collection wait
+  // from its first line, so a settlement that lands while the call still awaits the command's
+  // result finds a waiter instead of repeating the foreground result as a notice (2.4.39).
+  it('a settlement that lands before the call collects it is still awaited', async () => {
+    const { ctx, pwsh } = await setup()
+    const seen: string[] = []
+    ctx.jobs.events.subscribe({ owners: 'all' }, (event) => { seen.push(event.type === 'settled' ? `settled:${String(event.awaited)}` : event.type) })
+    let reportResult!: () => void
+    const proc: ShellExecution = {
+      status: 'completed',
+      exitCode: 0,
+      signal: null,
+      // The range is gone at once; the result arrives only once the registry has settled the job.
+      rangeSettled: Promise.resolve(),
+      done: Promise.resolve(),
+      readOutput: () => ({ delta: '', lossy: false }),
+      observed: { stdout: scriptedReader({ text: '' }), stderr: scriptedReader({ text: '' }) },
+      kill: () => false,
+      result: () => new Promise((resolve) => {
+        reportResult = () => {
+          resolve({
+            exitCode: 0, signal: null, timedOut: false, aborted: false, timeoutMs: 5_000,
+            stdout: { text: 'late\n', truncated: false }, stderr: { text: '', truncated: false },
+          })
+        }
+      }),
+    }
+    pwsh.backgroundHandler = () => proc
+    const pending = call(ctx, { command: 'Get-Late', description: 'test command', timeoutMs: 5_000 })
+    await until(() => ctx.jobs.list().length === 1 && ctx.jobs.get(ctx.jobs.list()[0]!.id).status === 'completed' ? true : undefined)
+    reportResult()
+    const result = await pending
+    expect(result.isError).toBe(false)
+    if (result.isError) throw new Error('expected a foreground result')
+    expect(result.value).toMatchObject({ kind: 'foreground', exitCode: 0, stdout: { text: 'late\n' } })
+    expect(ctx.jobs.list()).toEqual([])
+    expect(seen.filter(type => type !== 'output')).toEqual(['registered', 'settled:true', 'removed'])
+  })
+
   it('a foreground command stopped from outside the call reports the reason instead of failing', async () => {
     const { ctx, pwsh } = await setup()
     const scripted = runningExecution('')

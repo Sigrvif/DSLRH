@@ -989,20 +989,36 @@ print(f'-- {files} file(s), {total} hand-written line(s)', file=sys.stderr)
      README-gate contracts, catalog-generator mounts and notes), and
      record any new persisted union member via `persistence-changes --record`
      followed by `verify-persistence-formats --write`.
+   - A ported PR that changes a tool's description regenerates the tool
+     catalog: `pnpm run gen-tool-catalog` writes `docs/tool-catalog.md`,
+     `docs/tool-catalog.zh.md` is translated by hand (its `json` blocks
+     equal the English ones byte for byte), and the changed section is
+     re-recorded with `pnpm run verify-translation-pairing --write
+     docs/tool-catalog.md`. That last step follows every regeneration of a
+     paired document: the pairing gate names the document and the section,
+     and `--write <that document>` is the whole fix.
    - `pnpm run doc-sync` (pairing records, catalogs, translation manifest,
      repository-reference check — commit hashes belong only in §11, not in
      source comments or other docs), `hygiene`, `lint`, `typecheck`.
    - The per-package suites of every touched package (plus any in-repo
-     consumer of changed types), then the recorded sessions
-     (`DSH_SNAPSHOT=refresh`, then a plain `test:snapshot` and
-     `test:expected`). A red in a touched package is a regression until a
+     consumer of changed types), then the recorded sessions, before the
+     commit so that what the refresh rewrites travels in it:
+     `DSH_SNAPSHOT=refresh`, then a plain `test:snapshot` and
+     `test:expected`. A red in a touched package is a regression until a
      run of the same spec at the fork's HEAD says otherwise (11.8,
-     "Baseline a red").
+     "Baseline a red"). The refresh needs two passes and its diff needs
+     reading when the port adds a tool (11.8, "Refresh twice, and read
+     the diff by category").
 5. Version: `dshFork.version`, `bundle/VERSION.txt`, `bundle/README.md`.
 6. Commit with the fork identity, then the clean-HEAD build and the leak
    sweep (§8, §10). `publint` reads each package's built `lib/index.js`, so
    a package the port added fails it until that build has run; re-run
-   `hygiene` at the clean HEAD. No release without the maintainer's word.
+   `hygiene` at the clean HEAD. The gates run the two recorded-session
+   suites in `lib` mode (`DSH_EXAMPLE_MODE=lib` — the snapshot suite then
+   also takes the five `apps/web/tests` scenarios, which need the build):
+   run both that way once more after it. An output that changes only then
+   goes in a follow-up commit, and a release is built from that one. No
+   release without the maintainer's word.
 
 ### 11.7 Ledger of the 2.4.39 port
 
@@ -1193,3 +1209,40 @@ drives the ported endpoint (FORK.md §2).
   `console` output from a forked worker is not always reported.
 - **`tsc` needs 8 GB** on this graph; the summary that hands work to the
   next session loses PR numbers — hence rule 8.
+- **Refresh twice, and read the diff by category.** A port that adds a
+  tool or touches the system prompt rewrites nearly every recorded
+  scenario. The tool-schema and system-prompt sidecars are owned by one
+  scenario (`systemPromptSource` / `toolSchemasSource` in the sharing
+  scenario's `snapshot.yml`) and read by every scenario of its header
+  class, so the first `DSH_SNAPSHOT=refresh` fails each sharing scenario
+  that runs before its owner has rewritten the sidecar — 75 this time,
+  all on the header's tool list; the second pass leaves only the owners
+  that cannot run on this machine. Two owners cannot rewrite their own:
+  `apps/web/tests/subagent-fork-schedule` pins
+  its own and its refresh block rewrites only the session fixtures, and
+  `persistent-pwsh-tool-turn` is `platform: pwsh`, one of the skips on a
+  Linux machine. Write those from a scenario that does run — a temporary
+  write in the test of the actual tool schemas and prompt, reverted the
+  same way it came (`git checkout -- <file>`, then `git diff --quiet` on
+  it) — and compare against the old sidecar first, so that the difference
+  is the port's and nothing else. Then classify every changed `*.jsonl`
+  by the leaf paths that differ. What stays is the port's: the new tool
+  in the header tool lists, `INVALID_TOOL_ARGUMENTS` in the retry
+  `policyKey`, the reminder events #9195 removes, and — under #8085 —
+  `call A, call B, result A, result B` where two read-only calls used to
+  run one after the other. What goes back is the refresh's own churn:
+  wall-clock values and stream deltas in `writer.expected.jsonl`, and the
+  killed job's settlement landing on either side of a step boundary.
+- **A red that comes and goes is a race the port exposed — force the
+  order before fixing it.** One plain run failed
+  `deepseek-messages-degraded-replay` on a job-completion notice the
+  fixture never had; ten isolated replays passed. Read the two
+  continuations that hang off one event — here the job's producer and the
+  foreground call, both on the managed range's settlement — and force the
+  losing order with a temporary delay: three failures in three at this
+  tree, and the same in a worktree at the fork's HEAD, so the race was
+  the fork's own and the port had only shifted the timing. Fix it so the
+  order no longer matters (the call holds its wait from its first line),
+  keep the forcing to prove it, then replace the forcing with a spec that
+  needs no delay — a stub whose result arrives after the settlement has
+  landed — and check that the spec fails on the old source.

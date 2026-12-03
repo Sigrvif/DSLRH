@@ -321,8 +321,26 @@ export function apply(ctx: Context, config: Config = {}): void {
       })
       return { id, process: () => proc, stopped: () => stopped, commandDone: settledCommand }
     }
-    /** Wait on a registered foreground command until it settles or the timeout passes. */
+    /**
+     * Wait on a registered foreground command until it settles or the timeout passes.
+     *
+     * fork(context-editor): the call holds one wait on its own job from its first line and
+     * releases it when it returns (2.4.39), as the bash tool's does: collected only where
+     * the result carries the settlement, the wait raced the registry's own settlement on
+     * the same range promise, and an un-awaited settlement repeated the foreground result
+     * as a completion notice.
+     */
     const waitOnJob = async (registry: JobRegistry, attached: StartedJob, exec: ToolExecution, spec: ShellExecSpec) => {
+      const collection = new AbortController()
+      const collected = registry.wait(attached.id, spec.timeoutMs, exec.agent?.id, collection.signal)
+      void collected.catch(() => {}) // the release below, when the call returns without the settlement
+      try {
+        return await settleForegroundCall(registry, attached, exec, spec)
+      } finally {
+        collection.abort()
+      }
+    }
+    const settleForegroundCall = async (registry: JobRegistry, attached: StartedJob, exec: ToolExecution, spec: ShellExecSpec) => {
       const owner = exec.agent?.id
       const timeoutMs = spec.timeoutMs
       /**

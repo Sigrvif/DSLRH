@@ -265,6 +265,47 @@ describe('foreground commands as jobs', () => {
     expect(seen.filter(type => type !== 'output')).toEqual(['registered', 'progress', 'settled:true', 'removed'])
   })
 
+  // fork(context-editor): the call holds its collection wait from its first line, so a
+  // settlement that lands while the call still awaits the command's result finds a waiter.
+  // Collected afterwards, the wait raced the registry's own settlement on the same range
+  // promise, and the un-awaited settlement repeated the foreground result as a completion
+  // notice (2.4.39).
+  it('a settlement that lands before the call collects it is still awaited', async () => {
+    const ctx = await setup()
+    const seen: string[] = []
+    ctx.jobs.events.subscribe({ owners: 'all' }, (event) => { seen.push(event.type === 'settled' ? `settled:${String(event.awaited)}` : event.type) })
+    let reportResult!: () => void
+    const process: ShellExecution = {
+      status: 'completed',
+      exitCode: 0,
+      signal: null,
+      // The range is gone at once; the result arrives only once the registry has settled the job.
+      rangeSettled: Promise.resolve(),
+      done: Promise.resolve(),
+      readOutput: () => ({ delta: '', lossy: false }),
+      observed: { stdout: silentReader, stderr: silentReader },
+      kill: () => false,
+      result: () => new Promise((resolve) => {
+        reportResult = () => {
+          resolve({
+            exitCode: 0, signal: null, timedOut: false, aborted: false, timeoutMs: 10_000,
+            stdout: { text: 'late\n', truncated: false }, stderr: { text: '', truncated: false },
+          })
+        }
+      }),
+    }
+    vi.spyOn(ctx.shell, 'execute').mockResolvedValue(process)
+    const pending = call(ctx, { command: 'late result', description: 'test command' })
+    await until(() => ctx.jobs.list().length === 1 && ctx.jobs.get(ctx.jobs.list()[0]!.id).status === 'completed' ? true : undefined)
+    reportResult()
+    const result = await pending
+    expect(result.isError).toBe(false)
+    if (result.isError) throw new Error('expected a foreground result')
+    expect(result.value).toMatchObject({ kind: 'foreground', exitCode: 0, stdout: { text: 'late\n' } })
+    expect(ctx.jobs.list()).toEqual([])
+    expect(seen.filter(type => type !== 'output')).toEqual(['registered', 'settled:true', 'removed'])
+  })
+
   it('a foreground command stopped from outside the call reports the reason instead of failing', async ({ task }) => {
     const ctx = await setup()
     const pending = call(ctx, { command: 'sleep 30', description: 'test command' })
