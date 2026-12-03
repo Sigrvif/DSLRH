@@ -45,6 +45,47 @@
   scrollbar-gutter: stable;
 }
 
+/* fork(upstream-port): the search field, its clear control, the failure block and the dimmed
+   directory part of a match. Upstream's equivalents live in its navigator stylesheet. */
+/* The search field under the header: the shared Input at the body's inset,
+   with the clear control beside it while the field holds text. */
+.searchBar {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  align-items: center;
+  padding: 8px 10px 0 8px;
+}
+
+.searchField {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The field's height sets the clear control's circle beside it. */
+.searchBar .tool {
+  width: 32px;
+  height: 32px;
+}
+
+/* A failed search: the reason, then the retry control under it. */
+.searchFailure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  padding-bottom: 6px;
+}
+
+.searchRetry {
+  margin-left: 10px;
+}
+
+/* The directory part of a search match's path, dimmed so the name leads. */
+.dim {
+  color: var(--dsw-alias-label-tertiary);
+}
+
 /* The bar also stops 2px short of the body's ends, matching its 2px edge
    offset. WebKit-only: the Firefox path has no track to inset. */
 .body::-webkit-scrollbar-track {

@@ -36,6 +36,17 @@ function isMaintained(file: string): boolean {
   return !excludedPrefixes.some(prefix => file.startsWith(prefix))
 }
 
+// fork(upstream-port): section 11 of UPSTREAM-UPDATE.md is the selective-port ledger. It names
+// upstream commits by design — the audit that produces it is keyed by them — so lines from its
+// heading to the end of the file are exempt from the commit scan, nowhere else in that file.
+const portLedger = { file: 'UPSTREAM-UPDATE.md', heading: '## 11. Selective ports ahead of a release' }
+
+function inPortLedger(file: string, lines: readonly string[], index: number): boolean {
+  if (file !== portLedger.file) return false
+  const start = lines.indexOf(portLedger.heading)
+  return start >= 0 && index >= start
+}
+
 /**
  * Inspect a maintained source file against known commit identifiers.
  * @param file - Repository-relative path used in diagnostics and exclusions.
@@ -50,10 +61,12 @@ export function findRepositoryReferences(
 ): RepositoryReference[] {
   if (!isMaintained(file)) return []
   const references: RepositoryReference[] = []
-  for (const [index, line] of source.split('\n').entries()) {
+  const lines = source.split('\n')
+  for (const [index, line] of lines.entries()) {
     if (organizationUrl.test(canonicalReferenceText(line).replace(kitRepositoryUrl, ''))) {
       references.push({ file, line: index + 1, kind: 'organization-url' })
     }
+    if (inPortLedger(file, lines, index)) continue
     if ([...line.matchAll(commitCandidate)].some(match => commits.has(match[0].toLowerCase()))) {
       references.push({ file, line: index + 1, kind: 'commit-hash' })
     }

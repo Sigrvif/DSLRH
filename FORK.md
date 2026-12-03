@@ -11,7 +11,14 @@ After rebasing onto a newer upstream, re-verify this inventory with:
 git diff --stat <upstream-baseline>..HEAD -- packages/core packages/client packages/bundle tsconfig.host.json tsconfig.client.json
 ```
 
-Every diff hunk in upstream files carries a `fork(context-editor):` marker.
+Every hunk the fork writes into an upstream file carries a `fork(<topic>):`
+marker and a row in §2 (§1 for a new package). The one exception is a
+**verbatim port**: a hunk taken byte-for-byte from a newer upstream commit
+carries no marker — a later merge must recognize it as upstream's own — and is
+recorded in the port ledger
+([UPSTREAM-UPDATE.md §11](UPSTREAM-UPDATE.md#11-selective-ports-ahead-of-a-release))
+instead. A port the fork had to adapt is a fork-written hunk like any other:
+it carries `fork(upstream-port):` and a §2 row.
 
 ## 1. New packages (upstream never touched)
 
@@ -34,6 +41,7 @@ Every diff hunk in upstream files carries a `fork(context-editor):` marker.
 | `packages/deliverables/change-report` | host | Per-turn change reports for the model: holds the latest `workspace/changes` announcement per session as pending and, on `agent/pre-step` (the job-sentinel seam — never wakes an idle session), appends one compact notice listing the turn's files (display path + counts, `detected`/`binary`/`oversized` markers, fold past 20, net totals); each announcement reports exactly once, at the session's next step; volatile `enabled` default **on**, read per fire (2.4.29) |
 | `packages/client/ui-fork-change-report` | web client | The "Change reports" Switch row on the General settings page (order 18, after Unrestricted mode): reads/writes the `change-report` namespace's volatile `enabled` through the shared configForms service; the row description explains the notice and names the small-model off case (2.4.29) |
 | `packages/client/ui-fork-info` | web client | The "Fork additions" tab in the Plugins settings page: names the additions (Context Editor, Context Fold, bundled workflow skills, auto-workflow toggle, workflow stage tracking, MCP Servers page, deliverable-style guidance, unrestricted-mode toggle, change reports) with summaries and the billion-context + superpowers + dsh-unrestricted/codex-keysmith attributions |
+| `packages/fs/fs-patch` | library | Codex-style patch parser and LF text updater (`parsePatch`, `applyHunks`), taken verbatim from upstream `dsh-v0.2.3-alpha.3` ahead of a release for `apply_patch` (2.4.39). Its `LICENSE` keeps upstream's OpenAI/Apache-2.0 attribution for the patch format. A port, not a fork-original package: it is listed in the port ledger ([UPSTREAM-UPDATE.md §11](UPSTREAM-UPDATE.md#11-selective-ports-ahead-of-a-release)), so the next merge finds it already identical to upstream |
 
 Fork user documentation lives in `docs/dslrh/` (six files, indexed by its
 `README.md`) and ships inside both offline bundles as `docs/`. AGENTS.md's
@@ -41,7 +49,7 @@ documentation contract requires it to be updated in the same change as any
 behavior it describes; it is the systematic record of what the shipped
 package is, does, and touches.
 
-## 2. Marked upstream edits (small, each hunk commented `fork(context-editor):`)
+## 2. Marked upstream edits (small, each hunk commented `fork(<topic>):`)
 
 | File | Change | Why |
 |---|---|---|
@@ -80,7 +88,7 @@ package is, does, and touches.
 | `packages/bundle/web-app/src/index.ts` | the host logger gains a stdout exporter (INFO and above, inline sink, no new dependency) — the composition previously mounted none, so `ctx.logger` lines buffered in memory and nothing the harness logged ever reached the terminal | "Every time it does something it should actually log it" presupposes logs exist |
 | `packages/core/agent-loop/src/index.ts` (+ `packages/session/session-persistence-jsonl/src/index.ts`, `packages/session-query/session-query/src/observation.ts`, `packages/session/session-projection/src/index.ts`, `packages/llm/token-meter/src/index.ts`, `packages/deliverables/workspace-changes/src/{recorder,index}.ts`) | fork-marked phase logs with durations along the resume window: log open/read/repair/prepare (resumeWith), decode size+events+duration and memo hits (persistence), cold read (session-query), big full folds and hydrate seeded-vs-folded counts (registry), first full meter replay (token-meter), per-turn snapshot+watcher (workspace-changes via a new `log` callback riding the host logger) (2.4.32) | The silent multi-minute window named nothing; now every phase reports its cost |
 | `scripts/product-package-policy.ts` | `fork(sandbox-removal):` optional-role declarations for the packages the fork composition deliberately leaves unmounted — bash-sandbox, pwsh-sandbox, fs-sandbox, ui-permission-presets, tool-executor-ptc, ptc-runtime, tool-workflow — plus superpowers-skills (skill data exposed through `DSH_BUNDLED_SKILL_DIR`, never imported) (2.4.33) | The product-classification gate's sanctioned "declare its maintained role" path: the packages stay maintained non-experimental code their tests exercise, and the gate stops flagging a deliberate composition decision as missing use |
-| `scripts/verify-repository-references.ts` | `python/sdk/uv.lock` excluded from the commit-reference scan, fork-marked (2.4.33) | The generated lockfile's decimal size literals read as hex candidates and this repository's larger object database resolves one to a unique commit prefix — a false positive a generated file cannot be hand-vetted against |
+| `scripts/verify-repository-references.ts` | `python/sdk/uv.lock` excluded from the commit-reference scan, fork-marked (2.4.33). `fork(upstream-port):` §11 of UPSTREAM-UPDATE.md — the port ledger — is exempt from the same scan from its heading to the end of the file (2.4.39) | The generated lockfile's decimal size literals read as hex candidates and this repository's larger object database resolves one to a unique commit prefix — a false positive a generated file cannot be hand-vetted against |
 | `scripts/no-unknown-casts.baseline.json` | 39 new fingerprints (2.4.33) | The grandfather set for the fork's remaining `as unknown` uses: test-fixture builders and two documented loose-boundary casts; new casts stay forbidden |
 | `tsconfig.base.json` | hand-written aliases for the seven `client-ui-*` fork packages beside the generator's region, fork-marked (2.4.33) | The paths generator derives aliases from `dsh-<directory>` names and cannot map prefixed client names; without the aliases the bundle rows resolve to built `lib/` instead of workspace source in tsx launches (and verify-cordis-config + verify-product-use fail) |
 | `packages/bundle/base/package.json` | `@deepseek-ai/dsh-bash-local` + `@deepseek-ai/dsh-pwsh-local` dependency rows (2.4.33) | The patch's executor mount rows must be declared in the bundle manifest (verify-cordis-config); they replaced the sandboxed executors in 2.4.5 without their dependency rows |
@@ -133,7 +141,7 @@ package is, does, and touches.
 | `packages/client/ui-sidebar/src/client/SidebarRoot.module.css` | `.brandIdentity`/`.brandName` fixed `height: 24px` → `min-height: 24px` (2.4.25); `.logoRow` height 60px → 76px so the 60px mark fits inside the 8px vertical padding (2.4.26) | the fixed boxes clipped taller occupants (the mark, the two-line plate) under the `.brand` button's and `.logoRow`'s overflow guards; upstream fallbacks fill exactly 24px and are pixel-identical |
 | `packages/client/ui-sidebar/tests/sidebar-styles.client.spec.ts` (+ `ui-fork-brand/tests/apply.client.spec.tsx`) | style pins move to `min-height` plus the logo-row height; the fork-brand mark spec pins the requested edge on the img (2.4.25, 2.4.26) | real behavior changes the specs must pin |
 | `packages/subprocess/subprocess/src/types.ts` | `SubprocessHandle` gains an optional informational `pid` (2.4.27) | the pid feeds job reports and the jobs UI; termination still rides `terminate` so containment stays authoritative |
-| `packages/subprocess/subprocess-local/src/{managed-owner,spawn,linux-scope,windows-job}.ts` | launch facts carry `directPid` and `bindManagedProcess` publishes it on the handle (2.4.27) | the spawned command's pid is known at each launch site; one common field carries it |
+| `packages/subprocess/subprocess-local/src/{managed-owner,spawn,linux-scope,windows-job}.ts` (+ `tests/local.spec.ts`) | launch facts carry `directPid` and `bindManagedProcess` publishes it on the handle (2.4.27); the baseline test's "no `pid` on the handle" assertion follows (2.4.39 — it had been red since 2.4.27) | the spawned command's pid is known at each launch site; one common field carries it |
 | `packages/shell/shell/src/types.ts` | `ShellProcess` gains an optional informational `pid` (2.4.27) | shell-level projection for reports and UI |
 | `packages/shell/{bash-local,pwsh-local}/src/index.ts` | the process literal carries `running?.pid` (2.4.27) | pass-through of the runtime handle's pid |
 | `packages/shell/{tool-bash,tool-pwsh}/src/index.ts` | the background-job run closure publishes `pid <n>` as the job's live progress line once the process exists (2.4.27) | `JobHandle.updateProgress` already renders in the jobs popover and rides the registry's event stream to the sentinel |
@@ -163,10 +171,41 @@ package is, does, and touches.
 | `packages/api/workspace-controller/src/directory-picker.ts` | `fork(picker-fallthrough):` the `pick` verb drops its host-side `directory picker failed` prefix; `cancellableFailure` loses its unused prefix parameter (2.4.16) | The client wraps the same text once more, so the error dialog showed the prefix doubled (`directory picker failed: directory picker failed: …`) — garbled text on the one dialog an operator actually reads |
 | `packages/api/workspace-controller/src/default-directory.ts` | `fork(picker-fallback):` when the Linux `xdg-user-dir DOCUMENTS` lookup fails with ENOENT (the `xdg-user-dirs` package is not installed), the first-use default falls back to `~/Documents` when it exists as a directory, else the home directory — bypassing upstream's home-report refusal, which stays in force for a system that ANSWERED and disabled the directory; every non-ENOENT failure keeps propagating (2.4.17) | A minimal Linux host without `xdg-user-dirs` rejected the `workspaces.initializeDefault` first-use RPC with a raw spawn error and started with no default workspace at all; `~/Documents`/home is a usable suggestion the picker pre-fills and the operator can change |
 
+The rows below are the **adapted** hunks of the 2.4.39 selective port, marked
+`fork(upstream-port):` in-file. The port's verbatim hunks carry no marker by
+design — they are byte-identical to upstream, so a later merge resolves them
+without conflict — and are listed in the port ledger
+([UPSTREAM-UPDATE.md §11](UPSTREAM-UPDATE.md#11-selective-ports-ahead-of-a-release)).
+
+| File | Change | Why |
+|---|---|---|
+| `packages/api/workspace-files/src/{search,index,types}.ts` + `ripgrep.ts` (new) (+ `package.json`, `tsconfig.host.json`) | `fork(upstream-port):` the `workspaceFiles.search` Remote — workspace-wide name and path search through the packaged ripgrep (`@vscode/ripgrep`), with `search` budgets in the service `Config` (`maxResults` 512, `maxEntries` 100 000, `graceMs` 3 000, `timeoutMs` 30 000, `stderrMaxBytes` 65 536). Upstream's two ripgrep helpers live in this package's `ripgrep.ts` (2.4.39) | The Files tab's search field needs a Host search. Upstream moved the helpers into a `util/ripgrep` package after this base; the fork keeps them beside their one consumer instead of adding a package |
+| `packages/client/ui-sidebar-files/src/client/{index,face,store,FilesBody}.ts(x)` + `FilesBody.module.css` + `locales.ts` | `fork(upstream-port):` a search field under the Files tab's header. The trimmed text is searched once the field rests 150 ms, one search per tab in flight; the tree gives way to a flat list of matches under a count — a file opens as a tree row does, a directory returns to the tree with its ancestors opened — with empty, truncation, incompleteness and failure-with-retry lines. Hidden entries match (the tree lists them); `.gitignore`d entries stay out (2.4.39) | Upstream's search belongs to its per-pane navigator rewrite (#6759), which the fork did not take; this drives the same endpoint from the base's tab-keyed tree |
+| `packages/mcp/mcp-client/src/{tools,connection}.ts` | `fork(upstream-port):` session-expiry recovery for Streamable HTTP servers: a POST refused because the server forgot the session (HTTP 404, or 400 naming the session) reconnects and sends the call once more on the new session, after at most the tool-call timeout; a refused event-stream GET pings the session before reconnecting. `McpSessionRefused` is a plain `Error` here (2.4.39) | A server that restarted mid-session failed every tool call until the next full reconnect. Upstream reaches the same behaviour through its `McpToolLoader` and diagnostic module, which this base lacks, so the supervisor side is written against the base's; the tool side (`sendAgain`) is upstream's own |
+| `packages/client/ui-tool/src/client/tool/{toolviews/file-mutation-row,components/ToolRow}.tsx` | `fork(upstream-port):` the rows for `apply_patch`, `edit` and `write` open their file targets without a context menu (2.4.39) | Upstream's rows take context-menu props from its `ui-context-menu` service, which this base does not have |
+| `packages/client/ui-chat/src/client/chat/step-process.ts` | `fork(upstream-port):` `thinkingTitle` titles an open step group from its completed work, without upstream's all-Context case (2.4.39) | This base has no Context process category (the upstream change that adds it, inside #7830, was not ported) |
+| `packages/llm/token-meter/src/index.ts`, `packages/compaction/compaction-basic/src/index.ts` | `fork(upstream-port):` `tokenMeter.answeredRoute(session)` names the route of the request that produced the latest assistant message, and compaction after a model switch summarizes on that route (2.4.39) | Upstream reads the route from an answered-route projection built on `LlmRequestPurposeMap`, which this base lacks; the meter's cached header already holds it |
+| `packages/client/ui-primitives/src/client/QuotePreview.tsx` | `fork(upstream-port):` the quote preview mounts without layout reads, without upstream's owner-supplied summary (2.4.39) | `QuoteSummary` belongs to a later quotes feature that was not ported |
+| `packages/client/ui-chat/src/client/chat/TurnTriggerNodeView.tsx` | `fork(upstream-port):` the import list gains only `IconPlayOutlineRegular`, the **Continue generating** receipt's icon (2.4.39) | Upstream's line also imports `IconUsersOutlineRegular`, which belongs to a subagent-UI change that rode in with the file and was not ported |
+| `packages/client/ui-conversation/src/client/skeleton/ConversationSession.tsx` | `fork(upstream-port):` the View-tab fold's `ResizeObserver` update is not wrapped in `startTransition` (2.4.39) | Upstream's wrapper addresses React 19's delivery of observer notifications; this base is on React 18 |
+| `packages/client/ui-conversation/src/client/skeleton/ConversationWidthControls.tsx` | `fork(upstream-port):` the width controls read the observer's `borderBoxSize` instead of `offsetWidth`, and keep publishing both width properties on the conversation's parent element (2.4.39) | Upstream sets them on the element itself for the registered-property axis of #8858's end-reserve half, which was not ported; the fork's CSS still reads them from the parent |
+| `packages/client/tsdown.client.ts` | `fork(upstream-port):` `fs-patch` joins the client bundle's `INLINE_SAFE` names (2.4.39) | The ported patch-row model parses patch text in the browser through `@deepseek-ai/dsh-fs-patch`; upstream's line also carries `util-time`, which this base's list never gained |
+| `import` adjustments | `fork(upstream-port):` one-line markers on import statements that differ from upstream's: `ImageVariantId` from the attachment root, where this base exports it (`attachment-local/src/request-image.ts`); no `extractTextContent` on this base (`llm-pi-ai/src/context.ts`); `SessionSnapshot` left out of the composer facade (`ui-conversation/src/client/input/facade.ts`); the upload-retry names left out (`llm-deepseek/src/config.ts`); the ripgrep helpers from this package (`workspace-files/src/search.ts`) (2.4.39) | A changed import is still a hunk upstream did not write; the marker keeps `grep -rn 'fork('` a complete inventory |
+| tests of the ported PRs | `fork(upstream-port):` one comment at the first line adjusted to this base — call-signature brands where upstream writes `brandString<T>(…)` (a style choice: `brandString` exists here, the tests keep the constructors they already import), `meta.parentSession` for `parentSource`, a row's direct `openFile` prop, #8085's concurrency assertions on this base's schedule tool set, #9145's checkpoint assertion on this base's session API, #7754's test without a deprecation directive (`cachedSnapshot` is not deprecated here), and three tests that keep or unpark the base's outcome where #9145's premise rests on an unported PR (the strict-variable turn, and two routeless subagent children). The tests of the fork-adapted ports (the Files tab search, MCP session expiry, `tokenMeter.answeredRoute`) are fork-written and marked at the top (2.4.39) | Same rule as for source: a line upstream did not write carries a marker |
+| `scripts/gen-client-catalog.ts` | `fork(upstream-port):` the per-slot report ceiling `MAX_ENTRY_LINES` 123 → 124 (2.4.39) | The ported `apply_patch` tool view is one more registered line in the widest Session-scope slot (`tool.call.toolview`), whose size sets the ceiling. Upstream's later 125 came with features the fork did not port |
+| `scripts/gen-tool-catalog.ts` | `fork(upstream-port):` the `tool-fs` entry of the generated catalog mounts the plugin, so `apply_patch` is listed, and its note ends with the `applyPatch` default sentence; upstream's sentence about the policy row shipping disabled is left out (2.4.39) | The fork keeps `fs-observation-policy` mounted, so the note must describe the fork's own default; the generated `docs/tool-catalog.*` follow the generator |
+| `packages/client/ui-settings-models/src/client/ProviderEditor.tsx` | `fork(upstream-port):` Apply refuses on the ported retry-policy editor's failure and on the fork's stream idle timeout alike (2.4.39) | Upstream's editor knows only the first; the fork's field must keep blocking a refused value |
+| `.agents/notes/implemented/feature/2026-09-28-apply-patch-file-editing.{md,zh.md}` | `fork(upstream-port):` upstream's apply-patch design note, opened by a port note in place of its two links to upstream's "shipped defaults" notes: the fork keeps `fs-observation-policy` mounted in `dsh-base` and ports only the derived `applyPatch` default (2.4.39) | `fs-patch`'s README links to the note. The two linked notes record upstream's decision to ship the policy disabled, which the fork did not take, so linking them would document a state the fork is not in |
+
 Upstream TEST files updated to the new contracts (marked in-file):
 `packages/core/session/tests/canonical-envelopes.spec.ts` (assistant citations
 validate like every other type), `packages/core/session/tests/surface.spec.ts`
 (same + a new fork-contract test),
+`packages/api/session-controller/tests/transport.client.spec.ts` (the wire
+acceptance table no longer lists an assistant message that cites sources as
+invalid — 2.4.39; the case had been red since the cited-replacement change),
+`packages/subprocess/subprocess-local/tests/local.spec.ts` (the handle
+publishes its pid — 2.4.39; red since 2.4.27),
 `packages/host/directory-picker-native/tests/native-picker.spec.ts` (two
 Linux contracts moved to the fallthrough semantics: a primitive error no
 longer surfaces as-is, and the adapter test pins the combined both-tiers
@@ -209,6 +248,17 @@ parts have been executed and which have not. Conflicts are legitimate only
 in the files listed in §2; the new packages (§1) do not conflict unless
 upstream adds a package of the same name, which is the procedure's
 Decision 2.
+
+A newer upstream release can also be mined **without** merging it: chosen
+fixes and features are ported commit by commit while `dshFork.base` stays
+put. That procedure — survey, tiering against what the fork refuses, the
+per-commit apply technique, the incompatibilities this base presents, the
+README and docs rules, and the ledger of every ported, adapted and skipped
+item — is
+[UPSTREAM-UPDATE.md §11](UPSTREAM-UPDATE.md#11-selective-ports-ahead-of-a-release);
+its first run is the 2.4.39 port. The ledger is also the input to a later
+full merge: a verbatim hunk is upstream history and merges clean, and an
+adapted one conflicts only in the file its §2 row names.
 
 ## 4. Known boundaries
 

@@ -15,15 +15,39 @@
  * @module
  */
 
-import { Client, type Transport } from '@modelcontextprotocol/client'
+import { Client, SdkErrorCode, SdkHttpError, type Transport } from '@modelcontextprotocol/client'
 import type { Context } from '@deepseek-ai/cordis'
 import { assertNever, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { ServerContext } from './server-context.ts'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import { createTransport } from './transport.ts'
-import { syncTools } from './tools.ts'
-import type { ToolBridgeOptions, ToolDisposers } from './tools.ts'
+import { McpSessionRefused, syncTools } from './tools.ts'
+import type { McpToolSend, ToolBridgeOptions, ToolDisposers } from './tools.ts'
 import type { Config } from './index.ts'
+
+// fork(upstream-port): the session-expiry recovery below follows upstream's Streamable HTTP
+// reconnect, written against this base's supervisor rather than upstream's McpToolLoader.
+/** Wording servers put in an HTTP 400 body when they no longer know the session. */
+const SESSION_REJECTION = /session|not initialized/i
+
+/**
+ * Whether the server rejected a POST because it no longer knows the Streamable HTTP session.
+ * HTTP 404 is the specified answer; HTTP 400 counts only when its body names the session.
+ */
+function sessionRejected(error: unknown): boolean {
+  if (!(error instanceof SdkHttpError) || error.code !== SdkErrorCode.ClientHttpNotImplemented) return false
+  if (error.status === 404) return true
+  const body = (error.data as { text?: unknown } | undefined)?.text
+  return error.status === 400 && typeof body === 'string' && SESSION_REJECTION.test(body)
+}
+
+/**
+ * Whether the server refused the event-stream GET. Servers without an event stream answer the GET
+ * of a live session with 404 or 400, so a ping is used to probe session liveness.
+ */
+function eventStreamRefused(error: unknown): boolean {
+  return error instanceof SdkHttpError && error.code === SdkErrorCode.ClientHttpFailedToOpenStream
+}
 
 /** Automatic reconnect policy for one MCP server connection. */
 export interface ReconnectConfig {
@@ -146,6 +170,13 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
   let client: Client | undefined
   /** Transport-aware close operation paired with {@link client}. */
   let closeClient: (() => Promise<boolean>) | undefined
+  /**
+   * Present once the server refused a request for the current generation's Streamable HTTP session.
+   * The generation stays current and open during the reconnect delay so in-flight calls get their own outcome.
+   */
+  let expiredReplacement: PromiseWithResolvers<ReadonlyMap<string, McpToolSend> | undefined> | undefined
+  /** Live tool-call attempts for the current connected generation. */
+  let sends: ReadonlyMap<string, McpToolSend> = new Map()
   /** Live tool registrations owned by this server; only {@link enqueueSync} and dispose swap it. */
   let disposers: ToolDisposers = new Map()
   let reconnectTimer: NodeJS.Timeout | undefined
@@ -159,6 +190,28 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
   /** A generation may act only while it is the current one on a live plugin. */
   const isCurrent = (generation: Client): boolean => !disposed && client === generation
 
+  function settleReplacement(nextSends: ReadonlyMap<string, McpToolSend> | undefined): void {
+    const pending = expiredReplacement
+    if (pending === undefined) return
+    expiredReplacement = undefined
+    pending.resolve(nextSends)
+  }
+
+  function syncOptionsFor(generation: Client, base: ToolBridgeOptions): ToolBridgeOptions {
+    return {
+      ...base,
+      recovery: {
+        refusal: (error) => {
+          if (client !== generation || expiredReplacement === undefined) return undefined
+          return sessionRejected(error) ? new McpSessionRefused(expiredReplacement.promise) : undefined
+        },
+        publish: (next) => {
+          if (isCurrent(generation)) sends = next
+        },
+      },
+    }
+  }
+
   /**
    * Serializes every syncTools call — initial syncs and notification re-syncs
    * across all generations — so two syncs can never interleave their
@@ -169,7 +222,7 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
   function enqueueSync(generation: Client, syncOpts: ToolBridgeOptions = opts): Promise<void> {
     const run = syncChain.then(async () => {
       if (!isCurrent(generation)) return
-      disposers = await syncTools(generation, ctx, syncOpts, disposers)
+      disposers = await syncTools(generation, ctx, syncOptionsFor(generation, syncOpts), disposers)
     })
     // The chain tail must survive a failed sync; the enqueuing caller owns reporting.
     syncChain = run.catch(() => {})
@@ -178,10 +231,21 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
 
   /** One disconnect decision per generation: the isCurrent guard makes racing close/error signals idempotent. */
   function generationDown(generation: Client): void {
-    if (!isCurrent(generation)) return
+    if (!isCurrent(generation) || expiredReplacement !== undefined) return
     client = undefined
     closeClient = undefined
+    sends = new Map()
     scheduleReconnect()
+  }
+
+  /** Close a generation whose Streamable HTTP session expired before connecting its replacement. */
+  async function releaseExpired(generation: Client, close: () => Promise<boolean>): Promise<boolean> {
+    if (client === generation) {
+      client = undefined
+      closeClient = undefined
+      sends = new Map()
+    }
+    return close()
   }
 
   /** Decide retry ownership after a failed connection's close barrier settles. */
@@ -238,7 +302,20 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
     ctx.logger.warn(`${label}: ${action} in ${delayMs}ms (attempt ${failedAttempts}/${policy.maxAttempts})`)
     reconnectTimer = setTimeout(() => {
       reconnectTimer = undefined
-      settling = connectGeneration(false)
+      const expired = client
+      const expiredClose = closeClient
+      if (expired !== undefined && expiredClose !== undefined && expiredReplacement !== undefined) {
+        settling = releaseExpired(expired, expiredClose).then((quiesced) => {
+          if (!quiesced) {
+            settleReplacement(undefined)
+            ctx.logger.error(`${label}: expired generation could not confirm transport closure — reconnect stopped to avoid overlapping server processes; reload the plugin or restart the Host to retry`)
+            return
+          }
+          return connectGeneration(false)
+        })
+      } else {
+        settling = connectGeneration(false)
+      }
     }, delayMs)
     // An armed reconnect timer must never hold the process open on its own.
     reconnectTimer.unref()
@@ -282,6 +359,31 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
       // A failed connect owns its close barrier in the catch path below. An
       // established generation can transition down directly from this signal.
       if (attemptSettled) generationDown(generation)
+    }
+    generation.onerror = (error) => {
+      // Before startup completes, and on a connection without a session id, these statuses are ordinary answers.
+      const sessionId = (generation.transport as { sessionId?: string } | undefined)?.sessionId
+      if (connectedAt === undefined || sessionId === undefined) return
+      if (sessionRejected(error)) {
+        if (!isCurrent(generation) || expiredReplacement !== undefined) return
+        expiredReplacement = Promise.withResolvers()
+        // Keep the expired generation open during the reconnect delay so refused calls get their own rejection.
+        scheduleReconnect()
+        if (reconnectTimer === undefined) {
+          // Reconnect disabled or budget exhausted: close on the next turn after the refused call rejects.
+          settleReplacement(undefined)
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = undefined
+            settling = releaseExpired(generation, closeGeneration).then(() => {})
+          })
+          reconnectTimer.unref()
+        }
+        return
+      }
+      if (eventStreamRefused(error)) {
+        // Probe session liveness; a rejected ping reports back through this handler.
+        void generation.ping({ timeout: config.toolCallTimeoutMs }).catch(() => undefined)
+      }
     }
     /** Unattached probes close through their transport; attached clients must also report transport closure. */
     async function closeGeneration(): Promise<boolean> {
@@ -328,17 +430,23 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
       if (isCurrent(generation)) ctx.logger.warn(`${label}: connection attempt failed: ${String(error)}`)
       const quiesced = await closeGeneration()
       attemptSettled = true
+      settleReplacement(undefined)
       settleFailedGeneration(generation, quiesced)
       return
     }
     attemptSettled = true
     if (hasClosed()) {
+      settleReplacement(undefined)
       generationDown(generation)
       return
     }
-    if (!isCurrent(generation)) return
+    if (!isCurrent(generation)) {
+      settleReplacement(undefined)
+      return
+    }
     serverInstructions = instructions
     connectedAt = Date.now()
+    settleReplacement(sends)
     if (failedAttempts > 0) ctx.logger.info(`${label}: reconnected and re-synced tools (attempt ${failedAttempts}/${policy.maxAttempts})`)
   }
 
@@ -395,6 +503,7 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
     async dispose(): Promise<void> {
       disposed = true
       serverInstructions = ''
+      settleReplacement(undefined)
       if (reconnectTimer !== undefined) {
         clearTimeout(reconnectTimer)
         reconnectTimer = undefined
@@ -402,6 +511,7 @@ export function startConnection(ctx: Context, config: Config, policy: ResolvedRe
       const close = closeClient
       client = undefined
       closeClient = undefined
+      sends = new Map()
       if (close !== undefined && !await close()) {
         ctx.logger.error(incompleteDisposalMessage)
       }

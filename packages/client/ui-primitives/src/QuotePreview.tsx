@@ -1,6 +1,5 @@
 /** Shared compact presentation for draft and sent text quotes. */
 
-import { useLayoutEffect, useRef, useState } from 'react'
 import type { JSX, MouseEvent as ReactMouseEvent } from 'react'
 import { IconCloseOutlineRegular } from './icons/index.tsx'
 import { HoverCard } from './HoverCard.tsx'
@@ -27,7 +26,7 @@ export interface QuotePreviewRemoval {
 
 /** Presentation inputs for one compact quote excerpt. */
 export interface QuotePreviewProps {
-  /** Exact selected text rendered inline and exposed in a popover while clipped. */
+  /** Exact selected text rendered inline on one ellipsized line and in full in the popover. */
   readonly text: string
   /** Composer-only removal action; omit for inert sent quotes. */
   readonly removal?: QuotePreviewRemoval | undefined
@@ -35,27 +34,14 @@ export interface QuotePreviewProps {
 
 /**
  * Render one width-capped quote preview shared by editable drafts and sent messages.
- * Clipped excerpts open a content-sized, scrollable popover that fits within the viewport.
+ * CSS ellipsizes the single inline line; hovering opens a content-sized, scrollable popover that fits within the viewport.
+ * The popover opens whether or not the line is clipped, so mounting a quote reads no layout.
  * @param props - selected text and optional localized removal action.
- * @returns a non-navigating quote preview with a full-text popover only while clipped.
+ * @returns a non-navigating quote preview with a full-text popover.
  */
+// fork(upstream-port): upstream's preview also renders an owner-supplied summary (`QuoteSummary`); this base has no
+// such type, so only the layout-free popover is ported.
 export function QuotePreview({ text, removal }: QuotePreviewProps): JSX.Element {
-  const sourceRef = useRef<HTMLSpanElement | null>(null)
-  const [truncated, setTruncated] = useState(false)
-  useLayoutEffect(() => {
-    const source = sourceRef.current
-    /* v8 ignore next -- the ref is attached before layout effects run. */
-    if (source === null) return
-    const measure = () => {
-      const clipped = source.scrollWidth > source.clientWidth
-      setTruncated(clipped)
-    }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
-    observer.observe(source)
-    return () => { observer.disconnect() }
-  }, [text])
   const remove = (event: ReactMouseEvent<HTMLButtonElement>): void => {
     event.preventDefault()
     event.stopPropagation()
@@ -86,7 +72,7 @@ export function QuotePreview({ text, removal }: QuotePreviewProps): JSX.Element 
             <IconCloseOutlineRegular size={12} className={css.closeMark} />
           </button>
         )}
-      <span ref={sourceRef} className={css.source} data-quote-preview-text="">{text}</span>
+      <span className={css.source} data-quote-preview-text="">{text}</span>
     </span>
   )
   return (
@@ -95,7 +81,6 @@ export function QuotePreview({ text, removal }: QuotePreviewProps): JSX.Element 
       grouped
       fitContent
       openDelayMs={0}
-      disabled={!truncated}
       anchor={preview}
       content={<span className={css.popoverText} data-quote-popover="" aria-hidden="true">{text}</span>}
     />

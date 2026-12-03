@@ -76,10 +76,15 @@ class ResizeObserverStub {
   disconnect(): void { this.targets.length = 0 }
 }
 
-/** Fires every recorded observer whose target list includes the element. */
-function fireResize(el: Element): void {
+/** Fires every recorded observer whose target list includes the element, with a border-box width. */
+function fireResize(el: Element, inlineSize = 0): void {
+  const size = [{ inlineSize, blockSize: 0 }]
+  const change: ResizeObserverEntry = {
+    target: el, contentRect: new DOMRectReadOnly(0, 0, inlineSize, 0),
+    borderBoxSize: size, contentBoxSize: size, devicePixelContentBoxSize: size,
+  }
   for (const entry of resizeObservers) {
-    if (entry.targets.includes(el)) entry.callback([], undefined as never)
+    if (entry.targets.includes(el)) entry.callback([change], undefined as never)
   }
 }
 
@@ -309,6 +314,7 @@ function mount(
           resolveDraftAttachments={() => []}
           toggleCommandMenu={vi.fn()}
           useBusyEnter={bindSnapshotSelector(createSnapshotStore<'queue' | 'steer'>('queue'))}
+          retry={undefined}
           useStopShortcut={bindSnapshotSelector(createSnapshotStore<readonly string[]>([]))}
           useNotices={bindSnapshotSelector(wiring.notices)}
           useLexicon={bindSnapshotSelector(wiring.lexicon)}
@@ -680,9 +686,9 @@ describe('ConversationRoot resident composer', () => {
   })
 
   it('keeps Chat outside at the narrowest width even when it registers after other Views', () => {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(180)
     const viewTabs = ['trajectory', 'timeline', 'chat', 'notes'].map(id => ({ id, label: id }))
     const b = mount(sessionSnapshotOf(), undefined, undefined, { viewTabs, entryActions: true })
+    act(() => { fireResize(b.view.getByRole('tablist').parentElement!, 180) })
     expect(within(b.view.getByRole('tablist')).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['chat'])
     fireEvent.click(b.view.getByRole('button', { name: zh['session.moreViews'] }))
     expect(b.actionsOwner().entries.map(entry => entry.id)).toEqual(['trajectory', 'timeline', 'notes'])
@@ -692,14 +698,13 @@ describe('ConversationRoot resident composer', () => {
     expect(b.actionsOwner().entries.find(entry => entry.id === 'trajectory')?.active).toBe(true)
   })
 
-  it('calculates the initial tab budget when ResizeObserver is unavailable', () => {
+  it('keeps every preferred View outside when ResizeObserver is unavailable', () => {
     vi.stubGlobal('ResizeObserver', undefined)
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
     const viewTabs = ['chat', 'trajectory', 'timeline'].map(id => ({ id, label: id }))
     const b = mount(sessionSnapshotOf(), undefined, undefined, { viewTabs, entryActions: true, headerOnly: true })
-    expect(within(b.view.getByRole('tablist')).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['chat', 'trajectory'])
+    expect(within(b.view.getByRole('tablist')).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['chat', 'trajectory', 'timeline'])
     fireEvent.click(b.view.getByRole('button', { name: zh['session.moreViews'] }))
-    expect(b.actionsOwner().entries.map(entry => entry.id)).toEqual(['timeline'])
+    expect(b.actionsOwner().entries).toEqual([])
   })
 
   it('keeps an unpinned View selected without exposing its tab', () => {
@@ -753,8 +758,7 @@ describe('ConversationRoot resident composer', () => {
   })
 
   it('reuses the width budget on View roster and selection changes without a window resize listener', () => {
-    let width = 480
-    const readWidth = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
+    const readWidth = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
     const viewTabs: ViewTab[] = [
       { id: 'chat', label: 'Chat' },
       { id: 'trajectory', label: 'Trajectory' },
@@ -763,6 +767,10 @@ describe('ConversationRoot resident composer', () => {
     ]
     const b = mount(sessionSnapshotOf(), undefined, undefined, { viewTabs, entryActions: true })
     const external = () => within(b.view.getByRole('tablist')).getAllByRole('tab').map(tab => tab.textContent)
+    const row = b.view.getByRole('tablist').parentElement!
+    // Every preferred View stays outside until the first delivery; the budget never reads layout.
+    expect(external()).toEqual(['Chat', 'Trajectory', 'Timeline', 'Inspector'])
+    act(() => { fireResize(row, 480) })
     expect(external()).toEqual(['Chat', 'Trajectory', 'Timeline'])
     fireEvent.click(b.view.getByRole('button', { name: zh['session.moreViews'] }))
     expect(b.actionsOwner().entries.map(entry => entry.id)).toEqual(['inspector'])
@@ -770,37 +778,32 @@ describe('ConversationRoot resident composer', () => {
     expect(external()).toEqual(['Chat', 'Trajectory', 'Timeline'])
     expect(b.actionsOwner().entries.find(entry => entry.id === 'inspector')?.active).toBe(true)
     expect(b.view.getByRole('button', { name: zh['session.moreViews'] })).toBeTruthy()
-    const reads = readWidth.mock.calls.length
-    width = 1000
     fireEvent(window, new Event('resize'))
     act(() => { b.store.actions.setView('timeline') })
-    expect(readWidth).toHaveBeenCalledTimes(reads)
     expect(external()).toEqual(['Chat', 'Trajectory', 'Timeline'])
     viewTabs.splice(1, 1)
     act(() => { b.store.actions.setView('chat') })
     expect(external()).toEqual(['Chat', 'Timeline', 'Inspector'])
-    expect(readWidth).toHaveBeenCalledTimes(reads)
+    expect(readWidth.mock.contexts).not.toContain(row)
     expect(b.actionsOwner().entries).toEqual([])
     expect(b.setPinned).not.toHaveBeenCalled()
   })
 
   it('folds and restores Views on container resize without changing selection, and disconnects on unmount', () => {
-    let width = 1000
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
     const viewTabs = ['chat', 'trajectory', 'timeline', 'inspector', 'notes'].map(id => ({ id, label: id }))
     const b = mount(sessionSnapshotOf(), undefined, undefined, { viewTabs, entryActions: true })
     const row = b.view.getByRole('tablist').parentElement!
     const external = () => within(b.view.getByRole('tablist')).getAllByRole('tab').map(tab => tab.textContent)
+    act(() => { fireResize(row, 1000) })
     expect(external()).toEqual(viewTabs.map(tab => tab.label))
     act(() => { b.store.actions.setView('notes') })
-    width = 300
-    act(() => { fireResize(row) })
+    // fork(upstream-port): #9328's ResizeObserver delivery under this base's React 18 test setup.
+    act(() => { fireResize(row, 300) })
     expect(external()).toEqual(['chat', 'trajectory'])
     fireEvent.click(b.view.getByRole('button', { name: zh['session.moreViews'] }))
     expect(b.actionsOwner().entries.map(entry => entry.id)).toEqual(['timeline', 'inspector', 'notes'])
     expect(b.actionsOwner().entries.find(entry => entry.id === 'notes')?.active).toBe(true)
-    width = 1000
-    act(() => { fireResize(row) })
+    act(() => { fireResize(row, 1000) })
     expect(external()).toEqual(viewTabs.map(tab => tab.label))
     expect(b.view.getByRole('tab', { name: 'notes' }).getAttribute('aria-selected')).toBe('true')
     expect(b.actionsOwner().entries).toEqual([])
@@ -812,9 +815,9 @@ describe('ConversationRoot resident composer', () => {
   })
 
   it('keeps all five Views outside when the sampled width budget is sufficient', () => {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
     const viewTabs = ['chat', 'trajectory', 'timeline', 'inspector', 'notes'].map(id => ({ id, label: id }))
     const b = mount(sessionSnapshotOf(), undefined, undefined, { viewTabs, entryActions: true })
+    act(() => { fireResize(b.view.getByRole('tablist').parentElement!, 1000) })
     expect(within(b.view.getByRole('tablist')).getAllByRole('tab').map(tab => tab.textContent))
       .toEqual(viewTabs.map(tab => tab.label))
     fireEvent.click(b.view.getByRole('button', { name: zh['session.moreViews'] }))
@@ -903,11 +906,11 @@ describe('ConversationRoot resident composer', () => {
     const b = mount(sessionSnapshotOf())
     const content = b.view.container.querySelector('[data-conversation-content]') as HTMLElement
     const root = content.parentElement as HTMLElement
-    // jsdom offsetWidth is 0 until faked: the observer publishes whatever the
-    // layout reports, and the CSS clamp() floors the axis at 680px either way.
-    Object.defineProperty(content, 'offsetWidth', { value: 1200, configurable: true })
-    act(() => { fireResize(content) })
+    const readWidth = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+    // The delivered border-box width, rounded; the delivery does not re-read layout.
+    act(() => { fireResize(content, 1199.75) })
     expect(root.style.getPropertyValue('--dsh-conversation-column-width')).toBe('1200px')
+    expect(readWidth.mock.contexts).not.toContain(content)
     // No dragged preference: the user-width override stays absent so the
     // adaptive clamp term applies.
     expect(root.style.getPropertyValue('--dsh-chat-user-width')).toBe('')
@@ -918,7 +921,7 @@ describe('ConversationRoot resident composer', () => {
     const content = b.view.container.querySelector('[data-conversation-content]') as HTMLElement
     const root = content.parentElement as HTMLElement
     Object.defineProperty(content, 'offsetWidth', { value: 1600, configurable: true })
-    act(() => { fireResize(content) })
+    act(() => { fireResize(content, 1600) })
     const handle = b.view.container.querySelector('[data-width-handle="right"]') as HTMLElement
     expect(handle).not.toBeNull()
     // jsdom lacks pointer capture: emulate per-element so hasPointerCapture
@@ -945,7 +948,7 @@ describe('ConversationRoot resident composer', () => {
       // Window shrinks: the displayed width re-clamps (900 − 176 = 724) but the
       // preference stays.
       Object.defineProperty(content, 'offsetWidth', { value: 900, configurable: true })
-      act(() => { fireResize(content) })
+      act(() => { fireResize(content, 900) })
       expect(root.style.getPropertyValue('--dsh-chat-user-width')).toBe('724px')
       expect(localStorage.getItem('dsh.conversation.contentWidth')).toBe('970')
       // A press without travel (a real double-click delivers two such

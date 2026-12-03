@@ -1,3 +1,4 @@
+// fork(upstream-port): answeredRoute is the fork's stand-in for upstream's answered-route projection (#8373, 2.4.39).
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AssistantStreamAccumulator, createAssistantMessage, createUserMessage, createSystemMessage, ToolCallId, createMessage } from '@deepseek-ai/dsh-llm'
@@ -137,11 +138,15 @@ describe('TokenMeter configuration and registration', () => {
     const fiber = await ctx.plugin(TokenMeter)
     expect(ctx.get('tokenMeter')).toBeInstanceOf(TokenMeter)
     const session = ctx.sessions.create()
-    expect(Object.keys(ctx.sessionProjections.checkpoint(session)).sort())
+    const rows = ctx.sessionProjections.checkpoint(session)
+    expect(Object.keys(rows).sort())
       .toEqual(['contextBreakdown', 'contextPressure', 'tokenMeasurement', 'tokenUsage'])
     await fiber.dispose()
     expect(ctx.get('tokenMeter')).toBeUndefined()
-    expect(ctx.sessionProjections.checkpoint(session)).toEqual({})
+    session.append('turn/start', { turn: 1 })
+    // The released units keep their last rows and fold no event after the unload.
+    expect(ctx.sessionProjections.checkpoint(session)).toEqual(rows)
+    expect(ctx.sessionProjections.checkpoint(ctx.sessions.create())).toEqual({})
     await ctx.fiber.dispose()
   })
 })
@@ -382,6 +387,40 @@ describe('replay anchors and surface folds', () => {
     const switchedBack = service.measure(session)
     expect(switchedBack.baseline.kind).toBe('estimated')
     expect(switchedBack.surfaceDeltaTokens).toBe(0)
+  })
+
+  it('reports the route of the latest assistant message, unchanged by later unanswered headers', () => {
+    const service = meter()
+    const session = Session.create(SessionId('answered-route'))
+    expect(service.answeredRoute(session)).toBeUndefined()
+
+    appendHeader(session, header('alpha'))
+    expect(service.answeredRoute(session)).toBeUndefined()
+
+    appendSuccessfulCall(session, header('alpha'))
+    expect(service.answeredRoute(session)).toEqual({ provider: 'mock', model: 'alpha' })
+
+    appendHeader(session, header('beta'))
+    expect(session.requestHeader()?.config.model).toBe('beta')
+    const unanswered = service.answeredRoute(session)
+    expect(unanswered).toEqual({ provider: 'mock', model: 'alpha' })
+    expect(service.answeredRoute(session)).not.toBe(unanswered)
+
+    appendSuccessfulCall(session, header('beta'), { turn: 1, step: 2 })
+    expect(service.answeredRoute(session)).toEqual({ provider: 'mock', model: 'beta' })
+  })
+
+  it('reports no answered route for an assistant message without a preceding header', () => {
+    const service = meter()
+    const session = Session.create(SessionId('headerless-answer'))
+    session.append('step/start', { turn: 1, step: 1 })
+    session.append('assistant/message', {
+      stream: [],
+      turn: 1,
+      step: 1,
+      message: createAssistantMessage({ content: [{ type: 'text', text: 'answer' }], source: { provider: 'mock', model: 'mock' } }),
+    }, { surfaceOp: 'append' })
+    expect(service.answeredRoute(session)).toBeUndefined()
   })
 
   it('invalidates usage for any canonical envelope change or explicit override', () => {

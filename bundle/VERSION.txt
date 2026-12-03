@@ -1,3 +1,70 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.39 (2026-12-03)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+      + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Selective port of 41 upstream fixes and features (2.4.39)
+                      The base stays at 0.2.2-alpha.2; chosen
+                      commits from upstream's later releases come
+                      in one by one. The ledger of every ported,
+                      adapted and skipped item is UPSTREAM-UPDATE.md
+                      section 11 in the repository.
+                      Model-facing: (1) apply_patch edits several
+                      files or separated regions in one call
+                      (Codex-style add/update/delete/move hunks);
+                      offered wherever edit is; the whole patch is
+                      checked before anything is written, and
+                      applying stops at the first failure without
+                      rollback. (2) A malformed tool call
+                      (INVALID_TOOL_ARGUMENTS) is retried like the
+                      other transient failures. (3) glob, grep,
+                      job_list, schedule_list, list_agents and
+                      list_subagent_models run side by side in a
+                      batch. (4) A successful job_output or
+                      ask_user_question call no longer feeds the
+                      repeated-tool-call reminders. (5) An
+                      oversized image is re-encoded toward the byte
+                      cap instead of being refused.
+                      UI: (6) A search field under the Files tab's
+                      header finds files and folders by name or
+                      path (hidden files included, git-ignored
+                      paths not). (7) Continue generating: a play
+                      action in the empty composer after a transient
+                      failure starts the next turn. (8) Settings ->
+                      Models: a per-provider Retry policy
+                      (transient or all errors, retry count, error
+                      codes, backoff). (9) ArrowUp/ArrowDown in an
+                      empty composer recall earlier prompts; a quote
+                      shows its full text on hover; a running step
+                      group's header names its finished work; draft
+                      attachments survive a session switch; long
+                      sessions mount faster.
+                      Fixes: a prompt retry no longer duplicates
+                      the input; a prompt whose turn fails before
+                      its step starts returns to the head of the
+                      queue; a Streamable HTTP MCP server that
+                      forgot its session is reconnected and the
+                      call sent once more; a failed incremental
+                      conversation update rebuilds the window; Load
+                      earlier keeps working on long sessions; text
+                      previews keep their reading position; job
+                      polls read one /proc entry instead of the
+                      whole table; copy falls back when the
+                      clipboard permission is refused; the
+                      changed-files card's git snapshot gives up
+                      after 3 s instead of 30.
+                      Upgrading from 2.4.38: nothing in settings,
+                      sessions or data changed. One hand-edit note:
+                      a DeepSeek-route model entry that names
+                      imageMaxBytes must rename it to
+                      imageTargetBytes (at most 32 MiB); the Models
+                      page never wrote that field. New process: the
+                      Files tab search starts one short-lived
+                      rg --files per search (30 s cap). To remove
+                      apply_patch alone, set applyPatch: false on
+                      the tool-fs row.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.38 (2026-12-02)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
       + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)

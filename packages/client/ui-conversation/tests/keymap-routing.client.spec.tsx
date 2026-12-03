@@ -23,7 +23,7 @@ describe('keymap keydown routing', () => {
     })
     editor.setRootElement(first)
     const unregister = registerComposerKeymap(editor, {
-      arbitrate: () => 'pass', space: () => false, dismissPopup: () => {},
+      arbitrate: () => 'pass', space: () => false, dismissPopup: () => {}, recallHistory: () => false,
       canSubmit: () => false, submit: () => {}, intakeFiles: () => {}, pasteText: () => {},
     })
     onTestFinished(unregister)
@@ -56,6 +56,8 @@ describe('keymap keydown routing', () => {
       arbitrate: () => 'pass',
       space: () => false,
       dismissPopup: () => {},
+      // fork(upstream-port): the fake keyboard answers the recall method #8359 adds to the base's contract.
+      recallHistory: () => false,
       canSubmit: () => true,
       submit,
       intakeFiles: () => {},
@@ -86,7 +88,7 @@ describe('keymap keydown routing', () => {
     const submit = vi.fn()
     const arbitrate = vi.fn(() => 'pass' as const)
     onTestFinished(registerComposerKeymap(editor, {
-      arbitrate, space: () => false, dismissPopup: () => {}, canSubmit: () => true,
+      arbitrate, space: () => false, dismissPopup: () => {}, recallHistory: () => false, canSubmit: () => true,
       submit, intakeFiles: () => {}, pasteText: () => {},
     }))
     editor.update(() => {
@@ -124,6 +126,7 @@ describe('keymap keydown routing', () => {
       arbitrate,
       space: () => false,
       dismissPopup: () => {},
+      recallHistory: () => false,
       canSubmit: () => true,
       submit: () => {},
       intakeFiles: () => {},

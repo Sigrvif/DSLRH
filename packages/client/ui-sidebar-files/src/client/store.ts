@@ -1,6 +1,6 @@
 /**
  * The file tree's view state: which directories are expanded, what each
- * loaded level contains, and where the body is scrolled to.
+ * loaded level contains, where the body is scrolled to, and the tab's search.
  *
  * The tree is not one resource. A directory listing per level, expanded lazily,
  * is state the type owns — so it lives in a Slot-standard exclusive store
@@ -13,7 +13,7 @@
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
 import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
-import type { WorkspaceDirectoryEntry } from '@deepseek-ai/dsh-api-workspace-files/types'
+import type { WorkspaceDirectoryEntry, WorkspaceFileSearchMatch } from '@deepseek-ai/dsh-api-workspace-files/types'
 
 /**
  * One directory's contents, as one expanded level of the tree.
@@ -34,6 +34,27 @@ export type LevelState =
   | { readonly kind: 'ready'; readonly level: DirLevel; readonly failure?: RemoteFailure }
   | { readonly kind: 'failed'; readonly failure: RemoteFailure }
 
+// fork(upstream-port): the search state of the Files tab, shaped for this base's tab-keyed tree.
+/**
+ * One search the tree asked the Host for, by outcome. Matches are
+ * workspace-relative, `/`-joined paths, as the endpoint returns them.
+ */
+export type FilesSearchRun =
+  | { readonly kind: 'searching' }
+  | { readonly kind: 'found'; readonly matches: readonly WorkspaceFileSearchMatch[]; readonly truncated: boolean; readonly incomplete: boolean }
+  | { readonly kind: 'failed'; readonly failure: RemoteFailure }
+
+/**
+ * A tab's workspace search: the text in its field, and the search last asked
+ * for that text.
+ */
+export interface FilesSearch {
+  /** The field's text, untrimmed. */
+  readonly query: string
+  /** Absent while the text is blank, and until a change to it has been asked. */
+  readonly run?: FilesSearchRun
+}
+
 /**
  * One tab's tree: its root, the levels it has asked for, and what is open.
  *
@@ -50,6 +71,8 @@ export interface FilesTabState {
   expanded: string[]
   /** The body's scroll offset in px, so a remounted tree comes back where the reader was. */
   scrollTop: number
+  /** The tab's search, from the first keystroke in its field until the field is blanked. */
+  search?: FilesSearch
 }
 
 /** Every tab's tree, keyed by tab id. */
@@ -79,6 +102,9 @@ type FilesActions = {
   failed: (draft: FilesState, tabId: TabId, path: string, failure: RemoteFailure) => void
   toggled: (draft: FilesState, tabId: TabId, path: string) => void
   scrolled: (draft: FilesState, tabId: TabId, scrollTop: number) => void
+  query: (draft: FilesState, tabId: TabId, text: string) => void
+  searching: (draft: FilesState, tabId: TabId) => void
+  searched: (draft: FilesState, tabId: TabId, run: FilesSearchRun) => void
   reset: (draft: FilesState, tabId: TabId) => void
   forget: (draft: FilesState, tabId: TabId) => void
 }
@@ -171,6 +197,41 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
        */
       scrolled: (d, tabId: TabId, scrollTop: number) => {
         bucket(d, tabId).scrollTop = scrollTop
+      },
+      /**
+       * Record the search field's text. Blank text ends the search; other text
+       * keeps the last search's outcome on screen until the next one is asked.
+       * @param d - draft state.
+       * @param tabId - the tab being drawn.
+       * @param text - the field's text.
+       */
+      query: (d, tabId: TabId, text: string) => {
+        const tree = bucket(d, tabId)
+        if (text.trim() === '') {
+          delete tree.search
+          return
+        }
+        const run = tree.search?.run
+        tree.search = run === undefined ? { query: text } : { query: text, run }
+      },
+      /**
+       * Mark that the text's search is under way.
+       * @param d - draft state.
+       * @param tabId - the tab being drawn.
+       */
+      searching: (d, tabId: TabId) => {
+        const search = bucket(d, tabId).search
+        if (search !== undefined) bucket(d, tabId).search = { query: search.query, run: { kind: 'searching' } }
+      },
+      /**
+       * Record how the text's search settled.
+       * @param d - draft state.
+       * @param tabId - the tab being drawn.
+       * @param run - the outcome to draw in the tree's place.
+       */
+      searched: (d, tabId: TabId, run: FilesSearchRun) => {
+        const search = bucket(d, tabId).search
+        if (search !== undefined) bucket(d, tabId).search = { query: search.query, run }
       },
       /**
        * Drop every loaded level, keeping what is expanded.

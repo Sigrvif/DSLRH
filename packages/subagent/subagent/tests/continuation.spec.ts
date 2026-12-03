@@ -194,6 +194,16 @@ async function waitNoActivation(ctx: Context, childId: SessionId): Promise<void>
   }, { timeout: 5_000 })
 }
 
+// fork(upstream-port): #9145 parks the input of a turn that fails before its step starts. A child without a
+// model route fails there, so its prompt stays queued and its Activation never settles; upstream rejects a
+// routeless activation outright since #9006 and dropped these cases. Remove the parked prompt so the child can.
+async function unparkPromptOfRoutelessChild(ctx: Context, childId: SessionId): Promise<void> {
+  const child = ctx.agents.get(childId)!
+  await child.whenIdle()
+  expect(child.inbox.nextTurn).toHaveLength(1)
+  expect(child.inbox.remove(child.inbox.nextTurn[0]!.id)).toBe(true)
+}
+
 /** Wait until the settlement watcher has checked the child's current idle state. */
 async function passSettlementCheck(ctx: Context, childId: SessionId): Promise<void> {
   const manager = childLocks(ctx)
@@ -810,6 +820,7 @@ describe('SubagentRuntime.startActivation', () => {
     const { ctx, root } = await setup([textResponse('first')])
     const routeless = await ctx.agentLoop.create(SessionId('routeless-resume'), {})
     const started = await ctx.subagents.startActivation({ ...startSpec(routeless), delivery: 'parent' })
+    await unparkPromptOfRoutelessChild(ctx, started.childId)
     await waitNoActivation(ctx, started.childId)
     // End the first lifecycle so its write leases release before the fresh
     // context re-creates the parent identity and cold-resumes the child.
@@ -838,6 +849,9 @@ describe('SubagentRuntime.startActivation', () => {
     })
     expect(resumed.options.provider).toBeUndefined()
     expect(resumed.options.model).toBeUndefined()
+    // The resumed prompt is parked the same way.
+    await resumed.whenIdle()
+    expect(resumed.inbox.nextTurn.map(queued => queued.content)).toEqual([message('resume routeless')])
     await drainManager(fresh)
   })
 
@@ -986,6 +1000,7 @@ describe('continuable image Queue prompts', () => {
     const { ctx } = await setup([])
     const routeless = await ctx.agentLoop.create(SessionId('routeless-image'), {})
     const started = await ctx.subagents.startActivation({ ...startSpec(routeless), delivery: 'parent' })
+    await unparkPromptOfRoutelessChild(ctx, started.childId)
     await waitNoActivation(ctx, started.childId)
     const resolve = vi.spyOn(ctx.llm, 'resolveModelInfo')
 
@@ -3079,7 +3094,7 @@ describe('continuable settlement delivery', () => {
     )
   })
 
-  it('reports a turn that failed before reaching its first step', async () => {
+  it('keeps input from a failed pre-step parked until the caller clears it', async () => {
     const releaseFirst = Promise.withResolvers<undefined>()
     const adapter = new GatedAdapter([
       { chunks: textResponse('the answer'), gate: releaseFirst.promise },
@@ -3096,12 +3111,18 @@ describe('continuable settlement delivery', () => {
 
     const started = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
     await queuePrompt(ctx, parent, started.childId, message('second task'))
+    const liveChild = ctx.agents.get(started.childId)!
     releaseFirst.resolve(undefined)
+    await liveChild.whenIdle()
+    await passSettlementCheck(ctx, started.childId)
+    const [queued] = liveChild.inbox.nextTurn
+    expect(queued?.content).toEqual(message('second task'))
+    expect(ctx.agents.get(started.childId)).toBe(liveChild)
+    expect(settlementNotices(parent)).toHaveLength(0)
+    expect(liveChild.inbox.remove(queued!.id)).toBe(true)
     await waitNoActivation(ctx, started.childId)
 
     await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })
-    // The parent must not be told the child finished: the delivery it is still
-    // waiting on was claimed out of the inbox and then swallowed by the failure.
     const child = await loadStoredSession(ctx.sessionPersistence, started.childId)
     expect(hasUserText(child.events, 'second task')).toBe(false)
     expect(settlementNotices(parent)[0]!.text).toBe(
@@ -3170,7 +3191,7 @@ describe('continuable settlement delivery', () => {
     )
   })
 
-  it('reports a child an ancestor interrupted before its first step as stopped', async () => {
+  it('keeps an ancestor-stopped child resident while its first input is queued', async () => {
     const atCheckpoint = Promise.withResolvers<undefined>()
     const releaseCheckpoint = Promise.withResolvers<undefined>()
     const adapter = new GatedAdapter([{ chunks: textResponse('parent ack') }])
@@ -3187,7 +3208,14 @@ describe('continuable settlement delivery', () => {
     // The shipped interrupt path: nothing about it runs inside this manager, so
     // no pre-cancel sample could see it — the child's own log has to say so.
     ctx.subagents.interrupt(started.childId, { kind: 'ancestor', agent: parent })
+    const child = ctx.agents.get(started.childId)!
     releaseCheckpoint.resolve(undefined)
+    await child.whenIdle()
+    await passSettlementCheck(ctx, started.childId)
+    expect(child.inbox.nextTurn).toHaveLength(1)
+    expect(ctx.agents.get(started.childId)).toBe(child)
+    expect(settlementNotices(parent)).toHaveLength(0)
+    child.inbox.clear()
     await waitNoActivation(ctx, started.childId)
 
     await vi.waitFor(() => { expect(settlementNotices(parent)).toHaveLength(1) })

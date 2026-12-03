@@ -5,6 +5,8 @@
  * framework-injected and never touched here, so one documented cast keeps the
  * harness to what is actually exercised.
  */
+// fork(upstream-port): the scripted search the mount lends the Files tab search tests (2.4.39).
+
 import { useSyncExternalStore } from 'react'
 import { render } from '@testing-library/react'
 import type { RenderResult } from '@testing-library/react'
@@ -22,6 +24,8 @@ import { zh } from '../src/client/locales.ts'
 import { createFilesStore } from '../src/client/store.ts'
 import { scriptedList } from './scripted-list.client.ts'
 import type { ScriptedList } from './scripted-list.client.ts'
+import { scriptedSearch } from './scripted-search.client.ts'
+import type { ScriptedSearch } from './scripted-search.client.ts'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 
 export const SESSION = 's-test' as SessionId
@@ -51,6 +55,7 @@ export interface Mounted {
   readonly view: RenderResult
   readonly instance: FilesStoreInstance
   readonly script: ScriptedList
+  readonly searches: ScriptedSearch
   readonly face: FilesInjected
   readonly controller: AbortController
   readonly tabActions: MockedTabActions
@@ -62,11 +67,13 @@ export interface Mounted {
 function harness(cwd: string | null, refreshShortcut?: ReturnType<FilesBodyProps['useTabInfo']>['tab']['refreshShortcut']) {
   const instance = createFilesStore().create()
   const script = scriptedList()
-  const face = filesFace(script.list, script.watch)(SESSION, instance.actions)
+  const searches = scriptedSearch()
+  const face = filesFace(script.list, script.watch, searches.search)(SESSION, instance.actions)
   const controller = new AbortController()
   onTestFinished(async () => {
     controller.abort()
     await script.dispose()
+    await searches.dispose()
   })
   const tabActions: MockedTabActions = {
     bindCommands: vi.fn(() => vi.fn()),
@@ -95,7 +102,7 @@ function harness(cwd: string | null, refreshShortcut?: ReturnType<FilesBodyProps
     ...face,
     t: makeTranslate(zh),
   }
-  return { instance, script, face, controller, tabActions, shared }
+  return { instance, script, searches, face, controller, tabActions, shared }
 }
 
 /**

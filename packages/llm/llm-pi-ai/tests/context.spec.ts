@@ -323,6 +323,34 @@ describe('pi-ai request context conversion', () => {
     ])
     expect(readImageRequest).toHaveBeenCalledTimes(1)
   })
+  it('starts distinct reads together and keeps repeated images in wire order', async () => {
+    // fork(upstream-port): call-signature brands (#8716's test on this base).
+    const second = { ...ref, attachmentId: AttachmentId(`sha256:${'c'.repeat(64)}`) }
+    const firstStarted = Promise.withResolvers<undefined>()
+    const releaseFirst = Promise.withResolvers<undefined>()
+    const read = vi.fn(async (attachment: ImageAttachmentRef) => {
+      if (attachment.attachmentId === ref.attachmentId) {
+        firstStarted.resolve(undefined)
+        await releaseFirst.promise
+      }
+      return requestImage(attachment, Uint8Array.of(attachment.attachmentId === ref.attachmentId ? 1 : 2))
+    })
+    const pending = toPiContext(request([user([
+      { type: 'image', attachment: { ...ref, name: 'first.png' } }, { type: 'image', attachment: second },
+      { type: 'image', attachment: { ...ref, name: 'again.png' } },
+    ])]), imageContext(projectionStore(read)))
+    await firstStarted.promise
+    const started = read.mock.calls.map(([attachment]) => attachment.attachmentId)
+    releaseFirst.resolve(undefined)
+    const context = await pending
+    expect(started).toEqual([ref.attachmentId, second.attachmentId])
+    expect(context.messages[0]).toMatchObject({ content: [
+      { type: 'text', text: expect.stringContaining('first.png') as string }, { type: 'image', data: 'AQ==' },
+      { type: 'text' }, { type: 'image', data: 'Ag==' },
+      { type: 'text', text: expect.stringContaining('again.png') as string }, { type: 'image', data: 'AQ==' },
+    ] })
+  })
+
   it('does not prepare a surface-offloaded image', async () => {
     const old = { ...ref, attachmentId: AttachmentId(`sha256:${'c'.repeat(64)}`), bytes: 3 }
     const recent = { ...ref, attachmentId: AttachmentId(`sha256:${'d'.repeat(64)}`), bytes: 3 }
@@ -358,6 +386,20 @@ describe('pi-ai request context conversion', () => {
     ]), imageContext(projectionStore(readImageRequest), { maxRequestImageBytes: 4 })))
       .rejects.toMatchObject({ code: 'IMAGE_OFFLOAD_REQUIRED', failure: { offloadImages: 1 } })
     expect(readImageRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it('fails with the count to offload when retained occurrences exceed the image-count bound', async () => {
+    const sized: ImageAttachmentRef = { ...ref, bytes: 3 }
+    const images = (count: number, offloaded = 0): Message[] => Array.from({ length: count }, (_, index) => (
+      user([{ type: 'image', attachment: sized, ...index < offloaded ? { offloaded: true } : {} }])
+    ))
+
+    await expect(toPiContext(request(images(5)), imageContext(attachments, { maxRequestImages: 3 })))
+      .rejects.toMatchObject({ code: 'IMAGE_OFFLOAD_REQUIRED', failure: { offloadImages: 2 } })
+    await expect(toPiContext(request(images(5)), imageContext(attachments, { maxRequestImages: 4, imageOffloadCountQuantum: 3 })))
+      .rejects.toMatchObject({ code: 'IMAGE_OFFLOAD_REQUIRED', failure: { offloadImages: 3 } })
+    const fitted = await toPiContext(request(images(5, 2)), imageContext(attachments, { maxRequestImages: 3 }))
+    expect(JSON.stringify(fitted.messages).match(/"type":"image"/g)).toHaveLength(3)
   })
 
   it('renders an offloaded occurrence with independently resolved access', async () => {

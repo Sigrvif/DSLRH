@@ -127,6 +127,21 @@ export class TokenMeter extends Service {
     }
   }
 
+  // fork(upstream-port): upstream's compaction reads this route from an answered-route projection built on
+  // LlmRequestPurposeMap, which this base lacks; the meter answers it from its own cached header instead.
+  /**
+   * Read the route of the request that produced the latest assistant message.
+   * A request that failed before recording an assistant message leaves it unchanged.
+   * @param session - Session whose durable history is read.
+   * @returns a detached provider/model pair, or `undefined` before any assistant message or when no request header preceded it.
+   */
+  answeredRoute(session: Session): { provider: string; model: string } | undefined {
+    const { prices, measurement } = this._sync(session)
+    if (measurement.anchor === null) return undefined
+    const config = this._cachedHeader(prices, measurement.anchor.headerSeq)?.config
+    return config === undefined ? undefined : { provider: config.provider, model: config.model }
+  }
+
   /**
    * Measure current request pressure and surface through the durable tail.
    *

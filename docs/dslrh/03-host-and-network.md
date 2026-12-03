@@ -8,7 +8,7 @@ The honest ledger. DSLRH runs **without a command sandbox on purpose**: shell an
 |---|---|
 | `bash -c <cmd>` / `pwsh -NoLogo -NoProfile -NonInteractive -Command <cmd>` | Every `bash`/`pwsh` tool call; runs in your name, unconfined, in the session's working directory (so: also whenever the model decides) |
 | node-pty shell | An interactive terminal tab is opened in the Web UI |
-| ripgrep (`rg`) | `glob`/`grep` tool calls |
+| ripgrep (`rg`) | `glob`/`grep` tool calls; the Files tab's search field (2.4.39) — one short-lived `rg --files --hidden` per search, listing the session's workspace (git-ignored paths stay out, hidden files included) for a name/path match, 30 s cap, first 512 matches |
 | pnpm | Plugin install/remove (`plugin_manager` tool, Plugins page, `dsh plugin`) |
 | **Configured MCP server commands** (2.4.14) | One child process per enabled stdio MCP server (Settings → MCP Servers or a profile row), spawned when the server connects and killed on disable/remove/shutdown; `streamable-http` servers are outbound HTTP instead |
 | LibreOffice (bundled kit) | Rendering an Office/PDF preview in the sidebar |
@@ -22,7 +22,7 @@ Subagents are **in-process**, not OS processes. Nothing runs at boot beyond the 
 
 | Where | What | When |
 |---|---|---|
-| The chosen project folder (anywhere on disk) | Whatever the agent writes — by design | `write`/`edit`/shell commands |
+| The chosen project folder (anywhere on disk) | Whatever the agent writes — by design | `write`/`edit`/`apply_patch`/shell commands |
 | OS temp dir: `dsh-spill-*` | Command output beyond 64 KB, then up to 64 MB | Long tool outputs; swept automatically by later launches, not at exit |
 | OS temp dir: `dsh-office-to-pdf-*` | Source + rendered PDF for Office previews | Removed after each conversion |
 | pnpm's per-user store and config (`~/.local/share/pnpm`, `~/.npmrc`, Windows equivalents) | Package cache/config | Only if you install plugins |

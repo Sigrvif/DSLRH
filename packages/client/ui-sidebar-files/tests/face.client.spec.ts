@@ -1,14 +1,19 @@
-/** Directory subscriptions and read settlements through the face's real store actions. */
-import { describe, expect, it, onTestFinished, vi } from 'vitest'
+/** Directory subscriptions, read settlements, and workspace searches through the face's real store actions. */
+// fork(upstream-port): the search tests of the adapted Files tab search field (2.4.39).
+
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceDirectoryListing } from '@deepseek-ai/dsh-api-workspace-files/types'
-import { childPath, createList, filesFace } from '../src/client/face.ts'
-import type { WorkspaceFilesListRemote } from '../src/client/face.ts'
+import {
+  childPath, createList, createSearch, filesFace, SEARCH_DEBOUNCE_MS, SEARCH_FILTERS,
+} from '../src/client/face.ts'
+import type { WorkspaceFilesListRemote, WorkspaceFilesSearchRemote } from '../src/client/face.ts'
 import { createFilesStore } from '../src/client/store.ts'
 import type { DirLevel } from '../src/client/store.ts'
 import { DirectoryNode } from '../src/client/directory-node.ts'
 import { scriptedList } from './scripted-list.client.ts'
+import { scriptedSearch } from './scripted-search.client.ts'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 
 const SESSION = 's-1' as SessionId
@@ -20,13 +25,15 @@ const LEVEL: DirLevel = { entries: [{ name: 'src', type: 'directory' }], truncat
 function mount() {
   const instance = createFilesStore().create()
   const script = scriptedList()
-  const face = filesFace(script.list, script.watch)(SESSION, instance.actions)
+  const searches = scriptedSearch()
+  const face = filesFace(script.list, script.watch, searches.search)(SESSION, instance.actions)
   const controller = new AbortController()
   onTestFinished(async () => {
     controller.abort()
     await script.dispose()
+    await searches.dispose()
   })
-  return { ...script, face, controller, instance, actions: instance.actions, snapshot: () => instance.getSnapshot().byTab[TAB] }
+  return { ...script, searches, face, controller, instance, actions: instance.actions, snapshot: () => instance.getSnapshot().byTab[TAB] }
 }
 
 describe('filesFace', () => {
@@ -215,7 +222,31 @@ describe('filesFace', () => {
     await stream.released.promise
   })
 
-  it('does not publish a watch failure when the tab closes during its fallback list', async () => {
+  it('records a watch failure the Host reported under its own code', async () => {
+    const h = mount()
+    const reported = Promise.withResolvers<undefined>()
+    const unsubscribe = h.instance.subscribe(() => {
+      const level = h.snapshot()?.levels[ROOT]
+      if (level?.kind === 'ready' && level.failure !== undefined) reported.resolve(undefined)
+    })
+    onTestFinished(unsubscribe)
+    h.face.start(TAB, ROOT, h.controller.signal)
+    const stream = await h.watches.forPath(ROOT)
+    // The Remote face's bundle throws its own copy of the class, which fails `instanceof` in this one.
+    stream.fail(Object.assign(new Error('no entry at "/work/app"'), {
+      isDSHRemoteError: true, code: 'workspace-file/not-found', details: { path: ROOT },
+    }))
+    expect((await h.waitForList(0)).path).toBe(ROOT)
+    await h.settle({ ok: true, value: LEVEL })
+    await reported.promise
+    expect(h.snapshot()!.levels[ROOT]).toMatchObject({
+      kind: 'ready', level: LEVEL,
+      failure: { code: 'workspace-file/not-found', message: 'no entry at "/work/app"', details: { path: ROOT } },
+    })
+    await stream.released.promise
+  })
+
+  it('does not publish a watch failure when the pane closes during its fallback list', async () => {
     const close = vi.spyOn(DirectoryNode.prototype, 'close')
     onTestFinished(() => { close.mockRestore() })
     const h = mount()
@@ -311,5 +342,128 @@ describe('childPath', () => {
     expect(childPath('/work/app/', 'src')).toBe('/work/app/src')
     expect(childPath('/', 'etc')).toBe('/etc')
     expect(childPath('C:\\work\\', 'src')).toBe('C:\\work/src')
+  })
+})
+
+describe('filesFace search', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  /** Let the field rest: the debounce elapses and the search is asked. */
+  const rest = async (): Promise<void> => { await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS) }
+  const FOUND = { matches: [{ path: 'README.md', type: 'file' as const }], truncated: false, incomplete: false }
+
+  it('asks once the field rests, for the trimmed text under the tree\'s filters', async () => {
+    const { face, searches, controller, snapshot } = mount()
+    face.start(TAB, ROOT, controller.signal)
+    face.search(TAB, '  read  ', controller.signal)
+    expect(snapshot()!.search).toEqual({ query: '  read  ' })
+    expect(searches.search).not.toHaveBeenCalled()
+    await rest()
+    expect(searches.search).toHaveBeenCalledTimes(1)
+    const [sessionId, request, signal] = searches.search.mock.calls[0]!
+    expect(sessionId).toBe(SESSION)
+    expect(request).toEqual({ query: 'read', ...SEARCH_FILTERS })
+    expect(signal.aborted).toBe(false)
+    expect(snapshot()!.search).toEqual({ query: '  read  ', run: { kind: 'searching' } })
+    await searches.settle({ ok: true, value: FOUND })
+    expect(snapshot()!.search).toEqual({ query: '  read  ', run: { kind: 'found', ...FOUND } })
+  })
+
+  it('coalesces typing into one search', async () => {
+    const { face, searches, controller } = mount()
+    face.start(TAB, ROOT, controller.signal)
+    face.search(TAB, 'r', controller.signal)
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS / 2)
+    face.search(TAB, 're', controller.signal)
+    await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS / 2)
+    face.search(TAB, 'rea', controller.signal)
+    await rest()
+    expect(searches.search).toHaveBeenCalledTimes(1)
+    expect(searches.search.mock.calls[0]![1].query).toBe('rea')
+  })
+
+  it('asks nothing for blank text, and blanking retires the search in flight', async () => {
+    const { face, searches, controller, snapshot } = mount()
+    face.start(TAB, ROOT, controller.signal)
+    face.search(TAB, 'read', controller.signal)
+    await rest()
+    face.search(TAB, ' ', controller.signal)
+    expect(snapshot()!.search).toBeUndefined()
+    expect(searches.callFor('read').signal.aborted).toBe(true)
+    await searches.settle({ ok: true, value: FOUND })
+    expect(snapshot()!.search).toBeUndefined()
+    face.search(TAB, '\t', controller.signal)
+    await rest()
+    expect(searches.search).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps one search in flight: newer text aborts the older, whose answer writes nothing', async () => {
+    const { face, searches, controller, snapshot } = mount()
+    face.start(TAB, ROOT, controller.signal)
+    face.search(TAB, 're', controller.signal)
+    await rest()
+    face.search(TAB, 'read', controller.signal)
+    // The older search stays drawn until the newer one is asked.
+    expect(snapshot()!.search).toEqual({ query: 'read', run: { kind: 'searching' } })
+    await rest()
+    expect(searches.callFor('re').signal.aborted).toBe(true)
+    expect(searches.callFor('read').signal.aborted).toBe(false)
+    await searches.settle({ ok: true, value: FOUND })
+    expect(snapshot()!.search).toEqual({ query: 'read', run: { kind: 'searching' } })
+    const found = { matches: [{ path: 'src/readme.ts', type: 'file' as const }], truncated: true, incomplete: false }
+    await searches.settle({ ok: true, value: found })
+    expect(snapshot()!.search).toEqual({ query: 'read', run: { kind: 'found', ...found } })
+  })
+
+  it('records a failure as the endpoint reported it', async () => {
+    const { face, searches, controller, snapshot } = mount()
+    face.start(TAB, ROOT, controller.signal)
+    face.search(TAB, 'read', controller.signal)
+    await rest()
+    const error = new RemoteError('workspace-file/search-failed', 'rg missing', {})
+    await searches.settle({ ok: false, error })
+    expect(snapshot()!.search).toEqual({ query: 'read', run: { kind: 'failed', failure: error } })
+  })
+
+  it('reports a call that rejects, rather than staying under way', async () => {
+    const { face, searches, controller, snapshot } = mount()
+    searches.search.mockRejectedValueOnce(new Error('assembly fault'))
+    face.start(TAB, ROOT, controller.signal)
+    face.search(TAB, 'read', controller.signal)
+    await rest()
+    const failure: unknown = expect.objectContaining({ code: 'gateway/internal', message: 'assembly fault' })
+    expect(snapshot()!.search).toEqual({ query: 'read', run: { kind: 'failed', failure } })
+  })
+
+  it('forgets the search with the record, so its late answer writes nothing', async () => {
+    const { face, searches, controller, instance } = mount()
+    face.start(TAB, ROOT, controller.signal)
+    face.search(TAB, 'read', controller.signal)
+    await rest()
+    controller.abort()
+    expect(searches.callFor('read').signal.aborted).toBe(true)
+    await searches.settle({ ok: true, value: FOUND })
+    expect(instance.getSnapshot().byTab[TAB]).toBeUndefined()
+  })
+
+  it('asks nothing for a record that already ended', async () => {
+    const { face, searches, controller } = mount()
+    controller.abort()
+    face.search(TAB, 'read', controller.signal)
+    await rest()
+    expect(searches.search).not.toHaveBeenCalled()
+  })
+})
+
+describe('createSearch', () => {
+  it('passes the session, the request, and the signal through', async () => {
+    const search = vi.fn<WorkspaceFilesSearchRemote['workspaceFiles']['search']>()
+      .mockResolvedValue({ ok: true, value: { matches: [], truncated: false, incomplete: false } })
+    const request = { query: 'read', ...SEARCH_FILTERS }
+    const signal = new AbortController().signal
+    const result = await createSearch({ workspaceFiles: { search } })(SESSION, request, signal)
+    expect(search).toHaveBeenCalledWith(SESSION, request, signal)
+    expect(result.ok).toBe(true)
   })
 })

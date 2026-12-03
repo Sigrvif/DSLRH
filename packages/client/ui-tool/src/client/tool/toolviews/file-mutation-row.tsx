@@ -50,18 +50,22 @@ export function FileMutationRow({ toolName, block, cwd, home, openFile, inspect,
       diff={diff}
       state={model.state}
       filePath={model.filePath}
+      fileTargets={model.fileTargets}
       onOpenFile={openFile}
       inspect={inspect}
     />
   )
 }
 
-/** Registers the edit and write conversation rows. */
+/** Registers file-mutation conversation rows. */
+// fork(upstream-port): upstream injects its ui-context-menu file menu into these rows
+// (toolFileInject), a service this base does not have; the rows open files without a context menu.
 export const fileMutationToolview = {
   name: 'file-mutation-toolview',
   inject: ['slots'],
   apply(ctx: Context): void {
     ctx.slots.inject('tool.call.toolview', function* () {
+      yield ctx.slots.register({ name: 'tool.call.toolview', key: 'apply_patch', locale: NS }, FileMutationRow)
       yield ctx.slots.register({ name: 'tool.call.toolview', key: 'edit', locale: NS }, FileMutationRow)
       yield ctx.slots.register({ name: 'tool.call.toolview', key: 'write', locale: NS }, FileMutationRow)
     })

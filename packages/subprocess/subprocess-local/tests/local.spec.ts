@@ -882,7 +882,8 @@ describe('LocalSubprocessRuntime', () => {
     const ctx = new Context()
     const fiber = await ctx.plugin(LocalSubprocessRuntime)
     const handle = ctx.subprocess.spawn(spec('echo managed'))
-    expect(handle).not.toHaveProperty('pid')
+    // fork(context-editor): the handle publishes the spawned command's pid (2.4.27).
+    expect(handle).toHaveProperty('pid')
     const result = await handle.done
     expect(result.exitCode).toBe(0)
     expect(handle.collected.stdout!.readFrom(0).text).toBe('managed\n')

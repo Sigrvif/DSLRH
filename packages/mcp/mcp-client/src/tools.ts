@@ -24,12 +24,60 @@ import { assertSupportedJsonSchema } from '@deepseek-ai/dsh-tools'
 import type { JsonSchemaNode } from '@deepseek-ai/dsh-tools'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 
+/**
+ * One attempt of an upstream tool call on the connection generation that listed the tool.
+ * @param args - model arguments admitted by the ToolRuntime.
+ * @param execution - exact ToolRuntime invocation, including its Agent and cancellation.
+ * @returns the raw MCP result. Rejects with {@link McpSessionRefused} when the server refused the attempt's own
+ *   request because it no longer knows the session.
+ */
+export type McpToolSend = (args: Record<string, unknown>, execution: ToolExecution) => Promise<unknown>
+
+// fork(upstream-port): session-expiry recovery (#8938). McpSessionRefused is a plain Error here: upstream's
+// McpToolError and its codes belong to the tool-error consolidation this fork did not port.
+/** What a request reports when the server refused it for its session and no second attempt returned a result. */
+const SESSION_EXPIRED_NOT_RUN = 'MCP server session expired; this call was not run. A new call may succeed after the client reconnects. State the server kept for the expired session may be lost.'
+
+/**
+ * The server refused a request because it no longer knows the session, so the request did not run.
+ */
+export class McpSessionRefused extends Error {
+  constructor(
+    /**
+     * Resolves to the attempts of the connection that replaces the refused one, keyed by raw tool name, or to
+     * undefined when the next connection attempt does not connect.
+     */
+    readonly replacement: Promise<ReadonlyMap<string, McpToolSend> | undefined>,
+  ) {
+    super(SESSION_EXPIRED_NOT_RUN)
+    this.name = 'McpSessionRefused'
+  }
+}
+
+/** Supervisor state a tool call needs to be sent again on a replacement connection. */
+export interface McpCallRecovery {
+  /**
+   * Classify the rejection of one request sent on the generation being synchronized.
+   * @param error - the value the request rejected with.
+   * @returns the failure to report when the server refused that request for its session; undefined for any other
+   *   rejection.
+   */
+  refusal(error: unknown): McpSessionRefused | undefined
+  /**
+   * Receive a generation's attempts once its tools are registered.
+   * @param sends - one attempt function per raw tool name.
+   */
+  publish(sends: ReadonlyMap<string, McpToolSend>): void
+}
+
 /** Resolved options relevant to tool bridging. */
 export interface ToolBridgeOptions {
   /** Whether a registry conflict is contained or rejects this synchronization. */
   registrationFailure: 'contain' | 'throw'
   serverName: string
   toolCallTimeoutMs: number
+  /** Supervised connection: lets a call the server refused for its session be sent once more after the reconnect. */
+  recovery?: McpCallRecovery
 }
 
 /** State for one sync generation: the current set of disposers keyed by public name. */
@@ -118,6 +166,7 @@ export async function syncTools(
 ): Promise<ToolDisposers> {
   // Phase 1: fetch and build the next generation without touching the registry.
   const definitions = new Map<string, ToolDefinition>()
+  const sends = new Map<string, McpToolSend>()
   const response = client.getServerCapabilities()?.tools === undefined
     ? { tools: [] }
     : await client.listTools(undefined, { cacheMode: 'refresh' })
@@ -128,6 +177,20 @@ export async function syncTools(
         `mcp-client(${opts.serverName}): server listed tool "${tool.name}" more than once — invalid tool list`,
       )
     }
+    const send: McpToolSend = async (args, execution) => {
+      try {
+        return await client.callTool(
+          { name: tool.name, arguments: args },
+          { signal: execution.signal, timeout: opts.toolCallTimeoutMs, toolDefinition: tool },
+        )
+      } catch (error) {
+        execution.signal.throwIfAborted()
+        const refused = opts.recovery?.refusal(error)
+        if (refused !== undefined) throw refused
+        throw error
+      }
+    }
+    sends.set(tool.name, send)
     definitions.set(publicName, createMcpToolDefinition(ctx, {
       name: publicName,
       rawName: tool.name,
@@ -135,10 +198,14 @@ export async function syncTools(
       inputSchema: tool.inputSchema,
       outputSchema: tool.outputSchema,
       taskRequired: tool.execution?.taskSupport === 'required',
-      call: (args, execution) => client.callTool(
-        { name: tool.name, arguments: args },
-        { signal: execution.signal, timeout: opts.toolCallTimeoutMs, toolDefinition: tool },
-      ),
+      call: async (args, execution) => {
+        try {
+          return await send(args, execution)
+        } catch (error) {
+          if (!(error instanceof McpSessionRefused)) throw error
+          return await sendAgain(tool.name, error, args, execution, opts.toolCallTimeoutMs)
+        }
+      },
     }))
   }
 
@@ -158,7 +225,41 @@ export async function syncTools(
     if (opts.registrationFailure === 'throw') throw error
     return new Map()
   }
+  opts.recovery?.publish(sends)
   return disposers
+}
+
+/**
+ * Send a call the server refused for its session once more, on the connection that replaces the refused one. The
+ * wait for that connection ends with the caller's cancellation or after `timeoutMs`.
+ * @param rawName - the refused call's upstream tool name.
+ * @param refused - the first attempt's rejection.
+ * @param args - the refused call's arguments, sent unchanged.
+ * @param execution - the refused call's ToolRuntime invocation.
+ * @param timeoutMs - longest wait for the replacement connection.
+ * @returns the second attempt's raw MCP result. Rejects with `refused` when no replacement connects in time or the
+ *   replacement does not list the tool; the second attempt's failures are rejected unchanged, including its own
+ *   {@link McpSessionRefused}.
+ */
+async function sendAgain(
+  rawName: string,
+  refused: McpSessionRefused,
+  args: Record<string, unknown>,
+  execution: ToolExecution,
+  timeoutMs: number,
+): Promise<unknown> {
+  // An abort listener added after the abort never runs.
+  execution.signal.throwIfAborted()
+  const ended = AbortSignal.any([execution.signal, AbortSignal.timeout(timeoutMs)])
+  const waited: PromiseWithResolvers<undefined> = Promise.withResolvers()
+  const stop = (): void => { waited.resolve(undefined) }
+  ended.addEventListener('abort', stop, { once: true })
+  const sends = await Promise.race([refused.replacement, waited.promise])
+  ended.removeEventListener('abort', stop)
+  execution.signal.throwIfAborted()
+  const send = sends?.get(rawName)
+  if (send === undefined) throw refused
+  return await send(args, execution)
 }
 
 /** Fields read from canonical content, including policy-owned value replacements. */

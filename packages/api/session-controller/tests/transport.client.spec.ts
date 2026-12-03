@@ -176,7 +176,8 @@ const invalidWireEvents: [string, unknown][] = [
     [`known ignorable ${type} operation`, { type, seq: 10, time: 10, data: {}, ignorable: true, surfaceOp: { opaque: true } }],
     [`known ignorable ${type} sources`, { type, seq: 10, time: 10, data: {}, ignorable: true, sourceEventSeqs: { opaque: true } }],
   ] as [string, unknown][]),
-  ['assistant sources', { ...surfaceEvent('assistant/message'), sourceEventSeqs: [0] }],
+  // fork(context-editor): upstream also lists an assistant/message carrying sourceEventSeqs as
+  // invalid; the Context Editor's cited assistant replacements made that a valid wire event.
   ...[[], [0, 0], [-1], [-0], [0.5], [10], [11], [Number.MAX_SAFE_INTEGER + 1]].map(
     (sourceEventSeqs): [string, unknown] => [`invalid sources ${JSON.stringify(sourceEventSeqs)}`, { ...surfaceEvent(), sourceEventSeqs }],
   ),

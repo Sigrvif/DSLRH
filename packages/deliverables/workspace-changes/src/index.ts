@@ -62,7 +62,7 @@ export interface Config {
 
 /** Schemastery validation for {@link Config}. */
 export const Config: z<Config> = z.object({
-  timeoutMs: z.number().default(30_000),
+  timeoutMs: z.number().default(3_000),
   outputMaxBytes: z.number().default(8 * 1024 * 1024),
   maxFiles: z.number().default(500),
   maxFileBytes: z.number().default(2 * 1024 * 1024),
@@ -189,6 +189,11 @@ export function apply(ctx: Context, config: Config): void {
     return intent
   }, { prepend: true })
   ctx.on('fs/edit-intent', async (target, actor, next) => {
+    const intent = await next()
+    await capture(target, actor)
+    return intent
+  }, { prepend: true })
+  ctx.on('fs/delete-intent', async (target, actor, next) => {
     const intent = await next()
     await capture(target, actor)
     return intent

@@ -4,7 +4,7 @@ DSLRH is a local fork of **DeepSeek Harness v0.2.2-alpha.2** (branch `context-ed
 
 ## Fork rules
 
-- Every hunk in an upstream file carries a `fork(<topic>):` marker. A new package gets a [FORK.md](FORK.md) §1 row and a marked edit a §2 row, in the same change. Look up the file you are touching there before you change it.
+- Every hunk the fork writes in an upstream file carries a `fork(<topic>):` marker. A new package gets a [FORK.md](FORK.md) §1 row and a marked edit a §2 row, in the same change. Look up the file you are touching there before you change it. One exception: a **verbatim port** — a hunk byte-identical to a newer upstream commit — carries no marker and is recorded in the port ledger ([UPSTREAM-UPDATE.md §11](UPSTREAM-UPDATE.md#11-selective-ports-ahead-of-a-release)).
 - Documentation calls the project DSLRH. Package names, plugin ids and CLI names stay `@deepseek-ai/dsh-*` / upstream-shaped; do not rename code identifiers.
 - A change to shipped behavior, composition, data, settings, the model-facing surface, or the host/network footprint updates the matching [docs/dslrh/](docs/dslrh/README.md) file in the same change. [03-host-and-network.md](docs/dslrh/03-host-and-network.md) is exhaustive by design: every spawned process, write outside `DSH_HOME`, and reachable endpoint carries a row with its trigger and off switch. Doc claims are verified against the shipped composition, not source comments. Accuracy over reassurance: where a guard is absent, the doc says so.
 - Every shipped change bumps `dshFork.version` (root `package.json`), `bundle/VERSION.txt` and `bundle/README.md`.
@@ -12,7 +12,7 @@ DSLRH is a local fork of **DeepSeek Harness v0.2.2-alpha.2** (branch `context-ed
 - A new English-only document is recorded in `scripts/translation-pairing.manifest.json`, or `pnpm run doc-sync` fails.
 - Commits: `git -c user.name=fork -c user.email=fork@local commit …`. Build only at a clean HEAD — a dirty tree stamps `-dirty` into the client build.
 - Bundles are assembled, verified and published only through the scripts in [bundle-tools/](bundle-tools/README.md), never by hand.
-- A newer upstream release comes in only through [UPSTREAM-UPDATE.md](UPSTREAM-UPDATE.md): a second import commit on the previous one, merged and resolved by conflict class. Never merge upstream ad hoc, never copy upstream files in by hand.
+- A newer upstream release comes in only through [UPSTREAM-UPDATE.md](UPSTREAM-UPDATE.md): a second import commit on the previous one, merged and resolved by conflict class, or — between releases — chosen commits ported one at a time under its §11 and recorded in its ledger. Never merge upstream ad hoc, never copy upstream files in by hand.
 
 ## Commands
 
@@ -56,7 +56,7 @@ Upstream's coding standards govern every edit. The full list as the fork inherit
 
 | Subject | Document |
 |---|---|
-| Moving the fork to a newer DeepSeek Harness release: survey, import, merge, conflict classes, posture, release | [UPSTREAM-UPDATE.md](UPSTREAM-UPDATE.md) |
+| Moving the fork to a newer DeepSeek Harness release: survey, import, merge, conflict classes, posture, release; porting single commits ahead of a release (§11) | [UPSTREAM-UPDATE.md](UPSTREAM-UPDATE.md) |
 | Fork inventory, upstream sources, known boundaries | [FORK.md](FORK.md) |
 | Assembling, verifying, packing and publishing the bundles; wire checks | [bundle-tools/README.md](bundle-tools/README.md) |
 | What the shipped package is, does and touches: processes, files, endpoints, settings, environment variables | [docs/dslrh/](docs/dslrh/README.md) |

@@ -6,9 +6,9 @@
  * the keyed `sidebar.right.pane.tab.title` seat, both under the type's `id`.
  *
  * The file split is this package's layering: what the type IS
- * (`definition.tsx`), what it keeps (`store.ts`), how it lists (`face.ts`), what
- * it draws (`FilesBody.tsx`, `FilesTitle.tsx`), what it says (`locales.ts`),
- * and this module, which only wires them together.
+ * (`definition.tsx`), what it keeps (`store.ts`), how it lists and searches
+ * (`face.ts`), what it draws (`FilesBody.tsx`, `FilesTitle.tsx`), what it says
+ * (`locales.ts`), and this module, which only wires them together.
  */
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
@@ -17,15 +17,18 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { FILES_ID, filesDefinition } from './definition.tsx'
-import { createList, createWatch, filesFace } from './face.ts'
+// fork(upstream-port): createSearch and the search types exported below belong to the Files tab's search field (2.4.39).
+import { createList, createSearch, createWatch, filesFace } from './face.ts'
 import { FilesBody } from './FilesBody.tsx'
 import { FilesTitle } from './FilesTitle.tsx'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 import { createFilesStore } from './store.ts'
 
 export type { SidebarFilesKey } from './locales.ts'
-export type { DirLevel, FilesState, FilesTabState, LevelState } from './store.ts'
-export type { FilesInjected, ListWorkspaceDirectory, WorkspaceFilesListRemote } from './face.ts'
+export type { DirLevel, FilesSearch, FilesSearchRun, FilesState, FilesTabState, LevelState } from './store.ts'
+export type {
+  FilesInjected, ListWorkspaceDirectory, SearchWorkspace, WorkspaceFilesListRemote, WorkspaceFilesSearchRemote,
+} from './face.ts'
 export type { FilesBodyProps } from './FilesBody.tsx'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -82,7 +85,7 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-sidebar-files: dictionaries')
 
   const store = createFilesStore()
-  const inject = filesFace(createList(ctx.remote), createWatch(ctx.remote))
+  const inject = filesFace(createList(ctx.remote), createWatch(ctx.remote), createSearch(ctx.remote))
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
     {
       name: 'sidebar.right.pane.tab', key: FILES_ID, locale: NS, store, inject,

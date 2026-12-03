@@ -30,7 +30,7 @@ Main namespaces the UI writes:
 
 | Namespace | Controls |
 |---|---|
-| `llm-pi-ai` | Custom model providers (the SLR Runtime preset): base URL, key env, model catalog, compat flags, stream idle timeout (editable per provider in the Models page's customized section) |
+| `llm-pi-ai` | Custom model providers (the SLR Runtime preset): base URL, key env, model catalog, compat flags, stream idle timeout (editable per provider in the Models page's customized section), retry policy (2.4.39: mode — transient or all errors —, retry count, error codes, backoff) |
 | `agent-default-model` | Provider/model for new sessions |
 | `llm-deepseek*` | DeepSeek route (base URL, thinking, models) |
 | `web`, `web-search-deepseek`, `web-deepseek-api` | Web search/fetch providers and their keys |
@@ -45,6 +45,8 @@ Main namespaces the UI writes:
 | `agent-preset-registry` | Default agent preset |
 
 Most fields are *volatile*: edits apply live without a restart.
+
+One switch is hand-edit only: the `tool-fs` row's `applyPatch` (2.4.39). It has no default of its own — an unset value follows `edit` — so `applyPatch: false` on that row removes `apply_patch` while `edit` stays.
 
 ## Credentials
 

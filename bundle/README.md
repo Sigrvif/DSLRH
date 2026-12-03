@@ -198,6 +198,20 @@ attention (`job_kill` stops one; `job_output`/`job_list` inspect). Closing
 the harness kills the whole process tree of everything it started; MCP
 servers and the included browser terminate through their own lifecycle.
 
+## Upstream fixes and features, ported (2.4.39)
+
+The engine under DSLRH is still DeepSeek Harness 0.2.2-alpha.2, but this package brings in selected fixes and small features from upstream's later releases — each ported on its own, nothing taken merely because it exists upstream.
+
+- **`apply_patch`** — the model can edit several files or separated regions in one call (Codex-style add / update / delete / move hunks). The whole patch is checked before anything is written; once applying starts it stops at the first failure without rolling back what already applied. Offered wherever `edit` is, under the same read-before-edit rule. To remove just this tool, set `applyPatch: false` on the `tool-fs` row of the profile patch.
+- **Files tab search** — a search field under the Files tab's header finds files and folders by name or path across the workspace; hidden files are included, git-ignored paths are not. Click a file to open it, a folder to reveal it in the tree.
+- **Continue generating** — after a turn ends in a transient failure (rate limit, server error, timeout, network drop, empty answer, malformed tool call), the empty composer shows a play button that starts the next turn without retyping.
+- **Retry policy** — Settings → Models → provider gains a **Retry policy** section: transient or all errors, the retry count, the error codes, and the backoff. A malformed tool call is now retried like the other transient failures.
+- **Conversation** — ↑/↓ in an empty composer recalls earlier prompts; a quote shows its full text on hover; a running step group's header names the work it already finished; drafts keep their attachments when you switch sessions; long sessions open faster.
+- **Read-only tools in parallel** — `glob`, `grep`, `job_list`, `schedule_list`, `list_agents` and `list_subagent_models` run side by side with the other read-only calls; a successful `job_output` / `ask_user_question` wait no longer triggers the repeated-call reminders.
+- **Fixes** — a prompt retry no longer duplicates the input; a prompt whose turn fails before it starts returns to the front of the queue; an MCP server (Streamable HTTP) that forgot its session is reconnected and the call sent once more; an oversized image is shrunk toward the byte limit instead of refused; a failed conversation update rebuilds the view; *Load earlier* keeps working on long sessions; text previews keep their scroll position; background-job checks are cheaper; copying falls back when the clipboard permission is refused; the changed-files summary's git step gives up after 3 s instead of 30.
+
+Upgrading from 2.4.38: nothing in settings, sessions or data changes. The one note is for a hand-written DeepSeek-route model entry that names `imageMaxBytes`: rename it to `imageTargetBytes` (at most 32 MiB) — the Models page never wrote that field.
+
 ## Fast resume; the harness logs its work (2.4.32)
 
 Resuming a large session re-folded its entire history through every

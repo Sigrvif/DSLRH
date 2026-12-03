@@ -305,3 +305,20 @@ export function createToolResultMessage(input: ToolResultMessageInput): ToolResu
     isError: input.isError,
   })
 }
+/**
+ * Extract and join only text blocks in content order, preserving their whitespace unless `trim` is set.
+ * Non-text blocks contribute neither text nor separators; content is not modified.
+ * Import from `@deepseek-ai/dsh-llm/message` in Host and browser code.
+ * @param content - source blocks to read in their existing order.
+ * @param options - optional text extraction settings.
+ * @param options.separator - text inserted between text blocks; defaults to an empty string.
+ * @param options.trim - trim each text block and omit blocks left empty, so they add no separator.
+ * @returns joined text, or an empty string when no text blocks are present.
+ */
+export function extractTextContent(content: readonly ContentBlock[], options?: { separator?: string; trim?: boolean }): string {
+  let texts = content.filter(block => block.type === 'text').map(block => block.text)
+  if (options?.trim === true) texts = texts.map(text => text.trim()).filter(Boolean)
+  return texts.join(options?.separator ?? '')
+}
+
+export { requestImageBudgetFailure, uniqueRequestImageRefs } from './request-images.ts'

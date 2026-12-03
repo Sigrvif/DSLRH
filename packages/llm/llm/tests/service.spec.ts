@@ -239,8 +239,13 @@ describe('LlmRuntime', () => {
         tools: [search],
         toolHistory: { tools: [], updates: [{ messageId: added.id, additions: [search] }] },
       }))
-      expect(adapter.lastOptions?.tools).toEqual([{ ...search, deferLoading: true }])
-      expect(adapter.lastOptions?.messages).toEqual([added])
+      if (mode === 'in-history') {
+        expect(adapter.lastOptions?.tools).toEqual([{ ...search, deferLoading: true }])
+        expect(adapter.lastOptions?.messages).toEqual([added])
+      } else {
+        expect(adapter.lastOptions?.tools).toEqual([search])
+        expect(adapter.lastOptions?.messages).toEqual([])
+      }
 
       const afterRemoval = await ctx.llm.prepareCall({ provider: 'test-provider', model: 'test-model' })
       await collect(afterRemoval.stream({
@@ -427,7 +432,7 @@ describe('LlmRuntime', () => {
   })
 
   it.each(['done', 'value'] as const)('normalizes a throwing IteratorResult.%s getter', async (field) => {
-    const original = new LlmError(`${field} getter failed`, 'RESULT_GETTER_FAILED')
+    const original = LlmError.fromFailure({ message: `${field} getter failed`, code: 'RESULT_GETTER_FAILED' })
     const result = field === 'done' ? {} : { done: false }
     Object.defineProperty(result, field, { get: () => { throw original } })
     let cleanupLookups = 0
@@ -466,7 +471,7 @@ describe('LlmRuntime', () => {
   })
 
   it.each(['dispatch', 'iterator'] as const)('normalizes synchronous adapter %s failures', async (boundary) => {
-    const original = new LlmError(`${boundary} failed`, 'BOUNDARY_FAILED')
+    const original = LlmError.fromFailure({ message: `${boundary} failed`, code: 'BOUNDARY_FAILED' })
     const adapter = new class extends LlmAdapter {
       stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
         if (boundary === 'dispatch') throw original
@@ -1585,7 +1590,7 @@ describe('LlmRuntime', () => {
   })
 
   it('creates LlmError with a code for programmatic handling', () => {
-    const err = new LlmError('something went wrong', 'CUSTOM_CODE')
+    const err = LlmError.fromFailure({ message: 'something went wrong', code: 'CUSTOM_CODE' })
     expect(err).toBeInstanceOf(Error)
     expect(err.name).toBe('LlmError')
     expect(err.message).toBe('something went wrong')
@@ -1711,12 +1716,16 @@ it('delegates image coordinate projections and preserves images for adapters wit
   try {
     const image = { attachmentId: AttachmentId('sha256:' + 'a'.repeat(64)), mediaType: 'image/png' as const, bytes: 200, width: 640, height: 480 }
     ctx.llm.registerAdapter(['identity'], new ScriptedAdapter([]))
-    expect(ctx.llm.imageRequestTarget('identity', 'vision', image)).toEqual({ width: 640, height: 480, maxBytes: 200 })
+    expect(ctx.llm.imageRequestTarget('identity', 'vision', image)).toEqual({
+      width: 640, height: 480, maxImageBytes: 200, imageTargetBytes: 200,
+    })
     class ResizingAdapter extends ScriptedAdapter {
-      override imageRequestTarget() { return { width: 320, height: 240, maxBytes: 100 } }
+      override imageRequestTarget() { return { width: 320, height: 240, maxImageBytes: 100, imageTargetBytes: 100 } }
     }
     ctx.llm.registerAdapter(['resized'], new ResizingAdapter([]))
-    expect(ctx.llm.imageRequestTarget('resized', 'vision', image)).toEqual({ width: 320, height: 240, maxBytes: 100 })
+    expect(ctx.llm.imageRequestTarget('resized', 'vision', image)).toEqual({
+      width: 320, height: 240, maxImageBytes: 100, imageTargetBytes: 100,
+    })
     expect(() => ctx.llm.imageRequestTarget('absent', 'vision', image)).toThrow()
   } finally { await ctx.fiber.dispose() }
 })

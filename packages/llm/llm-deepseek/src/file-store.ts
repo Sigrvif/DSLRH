@@ -8,8 +8,8 @@ import { messagesApiRoot } from './messages-api.ts'
 import { deepSeekFileScope, DeepSeekUploadIndex } from './upload-index.ts'
 import type { DeepSeekUploadRecord } from './upload-index.ts'
 
-/** Shared Files-store limit for each request image, including file-id references. */
-export const MAX_IMAGE_BYTES = 32 * 1024 * 1024
+import { MAX_IMAGE_BYTES } from './defaults.ts'
+export { MAX_IMAGE_BYTES } from './defaults.ts'
 const OWNED_FILE_PREFIX = 'dsh-'
 
 /** Resolved file-store policy from the plugin configuration. */

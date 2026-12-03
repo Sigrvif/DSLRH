@@ -437,7 +437,8 @@ it('maps the actual model-request image pixels back to native points without sto
   await selectApplication(f)
   class ResizingAdapter extends ImageAdapter {
     override imageRequestTarget(_provider: string, _model: string, _image: ImageAttachmentRef) {
-      return { width: 10, height: 5, maxBytes: 100_000 }
+      // fork(upstream-port): the base's image request target carries both the hard limit and the preferred target.
+      return { width: 10, height: 5, maxImageBytes: 100_000, imageTargetBytes: 100_000 }
     }
   }
   f.ctx.llm.registerAdapter(['image-fixture'], new ResizingAdapter())

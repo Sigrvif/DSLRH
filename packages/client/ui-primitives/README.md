@@ -196,7 +196,7 @@ These pages place the atoms in the client stack and the design system.
 
 -----
 
-`QuotePreview` shares the compact quote excerpt and clipped-only inline HoverCard between composers and sent messages. The popover sizes to its text up to 300px and stays within the viewport. Both surfaces display the exact text; editable drafts may supply a localized whole-quote removal action. Quotes opt into the nearest `HoverCardGroup` for exclusive preview display. The primitive performs no recognition or navigation.
+`QuotePreview` shares the compact quote excerpt and its inline HoverCard between composers and sent messages. CSS ellipsizes the single-line excerpt, and the card opens on every hover whether or not the line is clipped, so mounting quotes reads no layout. The popover sizes to its text up to 300px and stays within the viewport. Both surfaces display the exact text; editable drafts may supply a localized whole-quote removal action. Quotes opt into the nearest `HoverCardGroup` for exclusive preview display. The primitive performs no recognition or navigation.
 
 <a id="model-experience"></a>
 ## Model Experience

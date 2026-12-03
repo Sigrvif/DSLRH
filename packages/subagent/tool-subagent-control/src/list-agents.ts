@@ -80,6 +80,7 @@ function project(
 export function registerListAgents(ctx: Context): void {
   ctx.tools.register(defineTool({
     name: 'list_agents',
+    isConcurrencySafe: () => true,
     description:
       'List subagents you started, with their ids, labels, and status. '
       + 'running means it is working; inactive means it is not currently working. '

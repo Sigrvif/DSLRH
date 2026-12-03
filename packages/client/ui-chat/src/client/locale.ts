@@ -6,6 +6,7 @@ export const NS = 'chat'
 /** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
   'message.stepProcess.thinking': '正在分析请求',
+  'message.stepProcess.thinkingNext': '{title}，正在思考下一步',
   'message.stepProcess.read': '正在读取文件',
   'message.stepProcess.readImage': '正在读取图片',
   'message.stepProcess.write': '正在写入文件',
@@ -164,6 +165,7 @@ export const zh = {
   'message.retry.active': '正在重试模型请求',
   'message.retry.cancelled': '模型请求重试已取消',
   'message.retry.started': '已重试模型请求',
+  'message.continuation.requested': '已请求继续生成',
   'message.retry.scheduled': '等待重试模型请求',
   'message.retry.status': '{label}（{retry}/{maximum}） · {seconds}s',
   'message.retry.longStatus': '{label}（{retry}/{maximum}） · {duration}后自动重试',
@@ -209,6 +211,7 @@ export type ChatKey = keyof typeof zh
 /** English dictionary, checked against the Chinese key set. */
 export const en = {
   'message.stepProcess.thinking': 'Analyzing the request',
+  'message.stepProcess.thinkingNext': '{title}, thinking about the next step',
   'message.stepProcess.read': 'Reading files',
   'message.stepProcess.readImage': 'Reading images',
   'message.stepProcess.write': 'Writing files',
@@ -367,6 +370,7 @@ export const en = {
   'message.retry.active': 'Retrying model request',
   'message.retry.cancelled': 'Model request retry cancelled',
   'message.retry.started': 'Retried model request',
+  'message.continuation.requested': 'Requested to continue generation',
   'message.retry.scheduled': 'Waiting to retry model request',
   'message.retry.status': '{label} ({retry}/{maximum}) · {seconds}s',
   'message.retry.longStatus': '{label} ({retry}/{maximum}) · resuming in {duration}',
@@ -409,6 +413,7 @@ export const en = {
 /** Japanese copy, checked against the English keys. */
 export const ja = {
   'message.stepProcess.thinking': 'リクエストを分析中',
+  'message.stepProcess.thinkingNext': '{title}、次のステップを検討中',
   'message.stepProcess.read': 'ファイルを読み取り中',
   'message.stepProcess.readImage': '画像を読み取り中',
   'message.stepProcess.write': 'ファイルを書き込み中',
@@ -567,6 +572,7 @@ export const ja = {
   'message.retry.active': 'モデルリクエストを再試行中',
   'message.retry.cancelled': 'モデルリクエストの再試行をキャンセルしました',
   'message.retry.started': 'モデルリクエストを再試行しました',
+  'message.continuation.requested': '生成の続行をリクエストしました',
   'message.retry.scheduled': 'モデルリクエストの再試行待ちです',
   'message.retry.status': '{label} ({retry}/{maximum}) · {seconds}秒',
   'message.retry.longStatus': '{label} ({retry}/{maximum}) · {duration}後に自動再試行',
@@ -609,6 +615,7 @@ export const ja = {
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
   'message.stepProcess.thinking': 'Analizando la solicitud',
+  'message.stepProcess.thinkingNext': '{title}, pensando en el siguiente paso',
   'message.stepProcess.read': 'Leyendo archivos',
   'message.stepProcess.readImage': 'Leyendo imágenes',
   'message.stepProcess.write': 'Escribir archivos',
@@ -767,6 +774,7 @@ export const es = {
   'message.retry.active': 'Reintentando solicitud de modelo',
   'message.retry.cancelled': 'Reintento de solicitud de modelo cancelado',
   'message.retry.started': 'Solicitud de modelo reintentada',
+  'message.continuation.requested': 'Se ha solicitado continuar la generación',
   'message.retry.scheduled': 'Esperando para volver a intentar la solicitud de modelo',
   'message.retry.status': '{label} ({retry}/{maximum}) · {seconds}s',
   'message.retry.longStatus': '{label} ({retry}/{maximum}) · se reanuda en {duration}',
@@ -809,6 +817,7 @@ export const es = {
 /** French dictionary, checked against the English keys. */
 export const fr = {
   'message.stepProcess.thinking': 'Analyser la demande',
+  'message.stepProcess.thinkingNext': "{title}, réflexion sur l'étape suivante",
   'message.stepProcess.read': 'Lecture de fichiers',
   'message.stepProcess.readImage': 'Lire des images',
   'message.stepProcess.write': 'Écriture de fichiers',
@@ -967,6 +976,7 @@ export const fr = {
   'message.retry.active': 'Nouvelle tentative de demande de modèle',
   'message.retry.cancelled': 'Nouvelle tentative de demande de modèle annulée',
   'message.retry.started': 'Demande de modèle réessayée',
+  'message.continuation.requested': 'Suite de la génération demandée',
   'message.retry.scheduled': 'En attente de réessayer la demande de modèle',
   'message.retry.status': '{label} ({retry}/{maximum}) · {seconds}',
   'message.retry.longStatus': '{label} ({retry}/{maximum}) · reprise dans {duration}',
@@ -1009,6 +1019,7 @@ export const fr = {
 /** German dictionary, checked against the English keys. */
 export const de = {
   'message.stepProcess.thinking': 'Analyse der Anfrage',
+  'message.stepProcess.thinkingNext': '{title}, Überlegung zum nächsten Schritt',
   'message.stepProcess.read': 'Dateien lesen',
   'message.stepProcess.readImage': 'Bilder lesen',
   'message.stepProcess.write': 'Dateien schreiben',
@@ -1167,6 +1178,7 @@ export const de = {
   'message.retry.active': 'Modellanforderung wird erneut versucht',
   'message.retry.cancelled': 'Wiederholungsversuch der Modellanforderung abgebrochen',
   'message.retry.started': 'Modellanfrage erneut versucht',
+  'message.continuation.requested': 'Fortsetzung der Generierung angefordert',
   'message.retry.scheduled': 'Warten auf erneuten Versuch der Modellanforderung',
   'message.retry.status': '{label} ({retry}/{maximum}) · {seconds}s',
   'message.retry.longStatus': '{label} ({retry}/{maximum}) · Fortsetzung in {duration}',
@@ -1209,6 +1221,7 @@ export const de = {
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   'message.stepProcess.thinking': 'Анализ запроса',
+  'message.stepProcess.thinkingNext': '{title}, обдумывание следующего шага',
   'message.stepProcess.read': 'Чтение файлов',
   'message.stepProcess.readImage': 'Чтение изображений',
   'message.stepProcess.write': 'Запись файлов',
@@ -1367,6 +1380,7 @@ export const ru = {
   'message.retry.active': 'Повторный запрос модели',
   'message.retry.cancelled': 'Повтор запроса модели отменен.',
   'message.retry.started': 'Повторный запрос модели',
+  'message.continuation.requested': 'Запрошено продолжение генерации',
   'message.retry.scheduled': 'Ожидание повторного запроса модели',
   'message.retry.status': '{label} ({retry}/{maximum}) · {seconds}s',
   'message.retry.longStatus': '{label} ({retry}/{maximum}) · возобновление через {duration}',
@@ -1409,6 +1423,7 @@ export const ru = {
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
   'message.stepProcess.thinking': 'Analisando a solicitação',
+  'message.stepProcess.thinkingNext': '{title}, pensando no próximo passo',
   'message.stepProcess.read': 'Lendo arquivos',
   'message.stepProcess.readImage': 'Lendo imagens',
   'message.stepProcess.write': 'Gravando arquivos',
@@ -1567,6 +1582,7 @@ export const pt = {
   'message.retry.active': 'Tentando novamente a solicitação de modelo',
   'message.retry.cancelled': 'Nova tentativa de solicitação de modelo cancelada',
   'message.retry.started': 'Solicitação de modelo repetida',
+  'message.continuation.requested': 'Continuação da geração solicitada',
   'message.retry.scheduled': 'Aguardando para tentar novamente a solicitação de modelo',
   'message.retry.status': '{label} ({retry}/{maximum}) · {seconds}s',
   'message.retry.longStatus': '{label} ({retry}/{maximum}) · retomando em {duration}',

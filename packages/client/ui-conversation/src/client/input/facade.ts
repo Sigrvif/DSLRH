@@ -10,6 +10,9 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
+// fork(upstream-port): upstream also imports SessionSnapshot for its newer composer's quote gate; this base keeps quoteInsertionAllowed.
+import type { SessionEventLikeEntry, SessionEventSource } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import {
   createSnapshotStore, type ObservableSnapshot, type SnapshotStore,
 } from '@deepseek-ai/dsh-client-store'
@@ -52,6 +55,8 @@ export interface SessionInputDeps {
   popup?: (() => PopupDismissFace | undefined) | undefined
   /** Agent Inbox projection; its next-turn list is overlaid onto InputState.queue. */
   inbox?: ObservableSnapshot<InboxState | undefined> | undefined
+  /** Loaded Session event window whose human prompts the arrow keys recall; absent = no recall. */
+  events?: SessionEventSource | undefined
   /**
    * Steer every still-pending queued message into the running turn, in FIFO
    * order (the empty-draft accelerated-Enter gesture); absent = unsupported.
@@ -121,6 +126,34 @@ function errorText(error: unknown): string {
 
 const EMPTY_QUEUE: InboxState['next-turn'] = []
 
+/** One recallable prompt; a run of consecutive identical prompts folds into one, spanning `oldest`..`newest`. */
+interface LoadedPrompt {
+  readonly text: string
+  readonly newest: SessionSeq
+  oldest: SessionSeq
+}
+
+/**
+ * The recallable human prompts of a loaded event window, newest first:
+ * their joined text blocks, skipping prompts without text and folding
+ * consecutive repeats.
+ * @param entries - the loaded window, oldest first.
+ * @returns prompts newest first.
+ */
+function loadedPrompts(entries: readonly SessionEventLikeEntry[]): readonly LoadedPrompt[] {
+  const prompts: LoadedPrompt[] = []
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index]
+    if (entry?.type !== 'event' || entry.event.type !== 'user/message' || entry.event.data.source.kind !== 'user') continue
+    const text = entry.event.data.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('')
+    if (text.trim() === '') continue
+    const last = prompts.at(-1)
+    if (last?.text === text) last.oldest = entry.event.seq
+    else prompts.push({ text, newest: entry.event.seq, oldest: entry.event.seq })
+  }
+  return prompts
+}
+
 /** Unavailable catalogs contain no named text references. */
 const EMPTY_LEXICON: ReadonlyMap<'/' | '@', readonly string[]> = new Map()
 
@@ -176,6 +209,14 @@ export class SessionInputShell implements SessionInput {
   /** The mounted composer's file-picker opener (scoped pick-files event target). */
   private filePicker: Parameters<ComposerKeyboard['bindFilePicker']>[0] | undefined
   private readonly unsubscribeInbox: (() => void) | undefined
+  /**
+   * The log seq of the recalled prompt the draft shows and the draft revision
+   * that showed it. Neighbours are looked up by seq in the current window on
+   * every arrow, so prompts appended or loaded while browsing do not shift
+   * the position. Any later content change, including an undo, leaves the
+   * revisions unequal and ends browsing.
+   */
+  private recallPosition: { readonly seq: SessionSeq; readonly rev: number } | undefined
 
   constructor(private readonly deps: SessionInputDeps) {
     this.draftEditor = new DraftEditorRuntime({
@@ -222,6 +263,7 @@ export class SessionInputShell implements SessionInput {
    */
   setDraft(text: DraftInput): void {
     const draft = resolveDraftInput(text)
+    this.recallPosition = undefined
     this.cancelCommandRestore()
     if (draft.references.length === 0 && (draft.quotes?.length ?? 0) === 0) this.draftEditor.setDraft(draft.text)
     else this.draftEditor.restoreDraft(draft.text, draft.references, draft.quotes, { remove: this.deps.quoteRemoveLabel?.() ?? '' })
@@ -387,8 +429,9 @@ export class SessionInputShell implements SessionInput {
    * out from the machine; this method only feeds the event. Lock entry
    * (adjudicating/submitting/sending) force-closes the transient layers: the
    * popup dismisses and the menu tracks frozen.
+   * @param allowEmpty - explicitly admit empty continuation input through the default sink.
    */
-  submit(mode: InputSubmitMode = 'queue', source?: 'click' | 'enter'): void {
+  submit(mode: InputSubmitMode = 'queue', source?: 'click' | 'enter', allowEmpty = false): void {
     if (this.disposed) return
     const timestamp = Date.now()
     let state: MessageSubmissionState | undefined
@@ -409,6 +452,7 @@ export class SessionInputShell implements SessionInput {
     }
     this.dispatchRun({
       type: 'enter',
+      ...allowEmpty ? { allowEmpty: true } : {},
       mode,
       draft: this.projection.clipboardText,
       occurrences: [...this.projection.occurrences],
@@ -452,6 +496,36 @@ export class SessionInputShell implements SessionInput {
     return inputTriggers.onSpace()
     // No re-track here: applying the claim/insert mutates the editor, and the
     // update listener re-tracks at the settled caret on its own.
+  }
+
+  /**
+   * Step through the human prompts in the loaded Session history as plain
+   * text. Browsing starts from an empty draft and continues only while the
+   * draft is the unedited prompt it last showed. Inside an editor update (a
+   * key command), the replacement runs in a microtask after that update.
+   * @param direction - history direction.
+   * @returns whether an adjacent prompt exists and the replacement is scheduled.
+   */
+  recallHistory(direction: 'older' | 'newer'): boolean {
+    const phase = this.core.state.phase
+    if (this.disposed || (phase !== 'plain' && phase !== 'claimed')) return false
+    const prompts = loadedPrompts(this.deps.events?.getSnapshot().entries ?? [])
+    // -1 is the empty draft before the newest prompt.
+    let index = -1
+    const position = this.recallPosition?.rev === this.rev ? this.recallPosition : undefined
+    if (position !== undefined) index = prompts.findIndex(prompt => prompt.oldest <= position.seq && position.seq <= prompt.newest)
+    else if (this.projection.clipboardText !== '') return false
+    if (position !== undefined && index < 0) return false
+    index += direction === 'older' ? 1 : -1
+    if (index < -1 || index >= prompts.length) return false
+    const target = index < 0 ? undefined : prompts[index]
+    this.draftEditor.afterUpdate(() => {
+      // An undoable edit: undo returns to the draft shown before the step.
+      this.cancelCommandRestore()
+      this.draftEditor.setDraft(target?.text ?? '', true)
+      this.recallPosition = target === undefined ? undefined : { seq: target.newest, rev: this.rev }
+    })
+    return true
   }
 
   /** Dismiss the popupSelect shell (any interaction outside the box). */
@@ -726,6 +800,10 @@ export class SessionInputShell implements SessionInput {
     })
     const send = (text: string): void => {
       if (this.dead(attempt)) return
+      if (text === '' && draft !== '' && attachmentIds.length === 0) {
+        this.settleSink(attempt, Promise.resolve({ kind: 'success' }))
+        return
+      }
       this.settleSink(attempt, this.deps.defaultSink(text, attachmentIds, mode, attempt.signal, () => { this.acceptSink(attempt) }))
     }
     if (!(prompt instanceof Promise)) { send(prompt); return }

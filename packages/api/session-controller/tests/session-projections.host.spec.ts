@@ -415,7 +415,13 @@ describe('session.history projections block', () => {
       .toBe(false)
 
     seedMessages(session, 1)
-    const changed = await iterator.next()
+    let changed = await iterator.next()
+    // fork(upstream-port): the base's projection roster and stream shapes differ from upstream's; the
+    // ported #7754 expectations are written against them.
+    while (!changed.done && changed.value.type === 'projection' && changed.value.key !== 'sessionListMetadata') {
+      expect(changed.value.key).not.toBe('test/internal-count')
+      changed = await iterator.next()
+    }
     expect(changed).toMatchObject({
       done: false,
       value: { type: 'projection', key: 'sessionListMetadata' },
@@ -761,7 +767,7 @@ describe('Session control projection frames', () => {
     await new Promise(resolve => setTimeout(resolve, 0))
     const abort = new AbortController()
     const stream = proxy.control(abort.signal)
-    const collected = collect(stream, 5, abort)
+    const collected = collect(stream, 6, abort)
 
     const now = vi.spyOn(Date, 'now').mockReturnValue(100)
     seedMessages(session, 1)

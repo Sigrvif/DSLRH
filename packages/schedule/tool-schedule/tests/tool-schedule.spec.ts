@@ -44,6 +44,11 @@ describe('Schedule model tools', () => {
       expect(test.ctx.tools.get(name)).toBeUndefined()
       expect(test.ctx.tools.get(name, agentFor(test.ctx, `unrelated-${name}`))).toBeUndefined()
     }
+    // fork(upstream-port): #8085's concurrency assertions on this base's tool set (no schedule_view or schedule_edit).
+    expect(test.ctx.tools.get('schedule_list', test.agent)?.isConcurrencySafe?.({})).toBe(true)
+    for (const name of ['schedule_create', 'schedule_delete', 'schedule_update']) {
+      expect(test.ctx.tools.get(name, test.agent)).not.toHaveProperty('isConcurrencySafe')
+    }
   })
 
   it('refuses a call dispatched without a caller Agent in every tool', async () => {

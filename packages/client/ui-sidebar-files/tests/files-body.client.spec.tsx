@@ -1,14 +1,17 @@
+// fork(upstream-port): the search tests of the adapted Files tab search field (2.4.39).
 // @vitest-environment jsdom
-/** File-tree presentation over controlled directory watches and deferred listings. */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+/** File-tree presentation, with its search, over controlled directory watches, deferred listings, and deferred searches. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { makeTranslate, RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
-import { failureLine, orderEntries } from '../src/client/FilesBody.tsx'
+import { ancestorsOf, failureLine, orderEntries } from '../src/client/FilesBody.tsx'
+import { SEARCH_DEBOUNCE_MS, SEARCH_FILTERS } from '../src/client/face.ts'
 import type { DirLevel } from '../src/client/store.ts'
 import { zh } from '../src/client/locales.ts'
 import { mountBody, ROOT, SESSION, TAB } from './mount.client.tsx'
+import type { Mounted } from './mount.client.tsx'
 
 const ROOT_LEVEL: DirLevel = {
   entries: [
@@ -356,5 +359,158 @@ describe('failureLine', () => {
   it('carries an unclassified failure\'s own message', () => {
     const failure = { code: 'remote/transport', message: 'socket closed' } as unknown as RemoteFailure
     expect(failureLine(t, failure)).toBe('读取失败：socket closed')
+    expect(failureLine(t, failure, 'search.failed')).toBe('搜索失败：socket closed')
+  })
+})
+
+describe('ancestorsOf', () => {
+  it('lists the directories between the root and a path, outermost first', () => {
+    expect(ancestorsOf('/work/app', '/work/app/src/components/client')).toEqual(['/work/app/src', '/work/app/src/components'])
+    expect(ancestorsOf('/work/app/', '/work/app/src')).toEqual([])
+    expect(ancestorsOf('/', '/usr/lib/system')).toEqual(['/usr', '/usr/lib'])
+    // Outside the root, or the root itself: nothing to open.
+    expect(ancestorsOf('/work/app', '/work/other/src')).toEqual([])
+    expect(ancestorsOf('/work/app', '/work/app')).toEqual([])
+  })
+})
+
+describe('FilesBody search', () => {
+  const scrollIntoView = vi.fn()
+  beforeEach(() => {
+    vi.useFakeTimers()
+    Element.prototype.scrollIntoView = scrollIntoView
+    scrollIntoView.mockClear()
+  })
+  afterEach(() => { vi.useRealTimers() })
+  /** Let the field rest: the debounce elapses and the search is asked. */
+  const rest = async (): Promise<void> => { await act(async () => { await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS) }) }
+  /** Bring a mounted body to its listed root. */
+  const listed = async (h: Mounted): Promise<void> => {
+    await act(() => h.script.watches.ready(ROOT))
+    await act(() => h.script.settle({ ok: true, value: ROOT_LEVEL }))
+  }
+  const type = (h: Mounted, value: string): void => {
+    fireEvent.change(h.view.getByRole('searchbox'), { target: { value } })
+  }
+  const stateOf = (h: Mounted): string | null => h.view.container.querySelector('[data-files-state]')?.getAttribute('data-files-state') ?? null
+
+  it('draws the field under the header; text replaces the tree with flat matches, a file opening as in the tree', async () => {
+    const h = mountBody()
+    await listed(h)
+    const field = h.view.getByRole('searchbox')
+    expect(field.getAttribute('placeholder')).toBe(zh['search.placeholder'])
+    expect(h.view.container.querySelector('[data-files-search-clear]')).toBeNull()
+    type(h, 'app.ts')
+    // The tree stays drawn until the field rests and the search is asked.
+    expect(stateOf(h)).toBe('tree')
+    await rest()
+    expect(h.searches.search).toHaveBeenCalledTimes(1)
+    expect(h.searches.search.mock.calls[0]!.slice(0, 2)).toEqual([SESSION, { query: 'app.ts', ...SEARCH_FILTERS }])
+    expect(stateOf(h)).toBe('search')
+    expect(h.view.container.querySelector('[data-files-row="searching"]')?.textContent).toBe(zh['search.searching'])
+    await act(() => h.searches.settle({ ok: true, value: {
+      matches: [{ path: 'docs', type: 'directory' }, { path: 'src/app.ts', type: 'file' }], truncated: false, incomplete: false,
+    } }))
+    expect(names(h.view.container)).toEqual([`${ROOT}/docs`, `${ROOT}/src/app.ts`])
+    expect(h.view.container.querySelector('[data-files-row="count"]')?.textContent).toBe('2 个结果')
+    // The directory part of a match's path rides the dimmed ink, ahead of the name.
+    const row = h.view.container.querySelector(`[data-files-path="${ROOT}/src/app.ts"]`)!
+    expect(row.querySelector('button')!.textContent).toBe('src/app.ts')
+    expect(row.querySelector('span span')!.className).toMatch(/\S/)
+    fireEvent.click(row.querySelector('button')!)
+    expect(h.tabActions.openResource).toHaveBeenCalledWith(fileAddressFor(SESSION, ROOT, `${ROOT}/src/app.ts`))
+    expect(h.view.getByRole('button', { name: zh['search.clear'] })).not.toBeNull()
+  })
+
+  it('returns to the tree when the field is cleared, by its control or by Escape', async () => {
+    const h = mountBody()
+    await listed(h)
+    type(h, 'app')
+    await rest()
+    await act(() => h.searches.settle({ ok: true, value: { matches: [], truncated: false, incomplete: false } }))
+    expect(stateOf(h)).toBe('search')
+    expect(h.view.container.querySelector('[data-files-row="search-empty"]')?.textContent).toBe(`${zh['search.empty']} ${zh['search.emptyHint']}`)
+    fireEvent.click(h.view.getByRole('button', { name: zh['search.clear'] }))
+    expect((h.view.getByRole('searchbox') as HTMLInputElement).value).toBe('')
+    expect(names(h.view.container)).toEqual([`${ROOT}/src`, `${ROOT}/.env`, `${ROOT}/pipe`, `${ROOT}/README.md`])
+    expect(h.view.container.querySelector('[data-files-search-clear]')).toBeNull()
+
+    type(h, 'app')
+    await rest()
+    expect(stateOf(h)).toBe('search')
+    fireEvent.keyDown(h.view.getByRole('searchbox'), { key: 'Escape' })
+    expect((h.view.getByRole('searchbox') as HTMLInputElement).value).toBe('')
+    expect(stateOf(h)).toBe('tree')
+    // The second search was under way when Escape landed: it is retired.
+    expect(h.searches.search.mock.calls.at(-1)![2].aborted).toBe(true)
+  })
+
+  it('shows a matched directory in the tree, opening its ancestors one listed level at a time', async () => {
+    const h = mountBody()
+    await listed(h)
+    type(h, 'client')
+    await rest()
+    await act(() => h.searches.settle({ ok: true, value: {
+      matches: [{ path: 'src/components/client', type: 'directory' }], truncated: false, incomplete: false,
+    } }))
+    const target = `${ROOT}/src/components/client`
+    const button = h.view.container.querySelector(`[data-files-path="${target}"] button`)!
+    expect(button.getAttribute('title')).toBe(zh['search.reveal'])
+    fireEvent.click(button)
+    // Back in the tree at once, the search ended; the first closed ancestor opens.
+    expect(stateOf(h)).toBe('tree')
+    expect(h.view.getByRole('searchbox') as HTMLInputElement).toHaveProperty('value', '')
+    expect(h.searches.search).toHaveBeenCalledTimes(1)
+    expect(h.instance.getSnapshot().byTab[TAB]!.expanded).toEqual([ROOT, `${ROOT}/src`])
+    // Each further ancestor opens once the level above it is listed.
+    await act(() => h.script.watches.ready(`${ROOT}/src`))
+    await act(() => h.script.settle({ ok: true, value: { entries: [{ name: 'components', type: 'directory' }], truncated: false } }))
+    expect(h.instance.getSnapshot().byTab[TAB]!.expanded).toEqual([ROOT, `${ROOT}/src`, `${ROOT}/src/components`])
+    await act(() => h.script.watches.ready(`${ROOT}/src/components`))
+    await act(() => h.script.settle({ ok: true, value: { entries: [{ name: 'client', type: 'directory' }], truncated: false } }))
+    // The matched directory itself stays collapsed: its row is what the reader was shown.
+    expect(h.instance.getSnapshot().byTab[TAB]!.expanded).toEqual([ROOT, `${ROOT}/src`, `${ROOT}/src/components`])
+    expect(h.script.list).toHaveBeenCalledTimes(3)
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(scrollIntoView.mock.instances.at(-1)).toBe(h.view.container.querySelector(`[data-files-path="${target}"]`))
+  })
+
+  it('gives a match the row context menu of a tree row', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', Object.assign({}, navigator, { clipboard: { writeText } }))
+    const h = mountBody()
+    await listed(h)
+    type(h, 'readme')
+    await rest()
+    await act(() => h.searches.settle({ ok: true, value: { matches: [{ path: 'README.md', type: 'file' }], truncated: false, incomplete: false } }))
+    fireEvent.contextMenu(h.view.container.querySelector(`[data-files-path="${ROOT}/README.md"] button`)!)
+    // Without the session's input face the chat reference is absent, as for a tree row.
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+      .toEqual([zh['action.open'], zh['action.copyAbsolute'], zh['action.copyRelative']])
+    fireEvent.click(screen.getByRole('menuitem', { name: zh['action.copyRelative'] }))
+    await vi.waitFor(() => { expect(writeText).toHaveBeenCalledWith('README.md') })
+  })
+
+  it('notes truncated and incomplete results, and offers a failed search a retry that asks again', async () => {
+    const h = mountBody()
+    await listed(h)
+    type(h, 'a')
+    await rest()
+    await act(() => h.searches.settle({ ok: true, value: {
+      matches: [{ path: 'README.md', type: 'file' }], truncated: true, incomplete: true,
+    } }))
+    expect(h.view.container.querySelector('[data-files-row="search-truncated"]')?.textContent).toBe('只显示前 1 个结果，请缩小搜索范围。')
+    expect(h.view.container.querySelector('[data-files-row="search-incomplete"]')?.textContent).toBe(zh['search.incomplete'])
+
+    type(h, 'zz')
+    await rest()
+    await act(() => h.searches.settle({ ok: false, error: new RemoteError('workspace-file/search-failed', 'rg missing', {}) }))
+    expect(names(h.view.container)).toEqual([])
+    expect(h.view.container.querySelector('[data-files-row="search-failed"]')?.textContent).toContain('搜索失败：rg missing')
+    fireEvent.click(h.view.getByRole('button', { name: zh['search.retry'] }))
+    await rest()
+    expect(h.searches.search).toHaveBeenCalledTimes(3)
+    expect(h.searches.outstanding()).toEqual(['zz'])
+    expect(stateOf(h)).toBe('search')
   })
 })

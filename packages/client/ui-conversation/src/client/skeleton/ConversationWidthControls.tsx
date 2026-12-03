@@ -134,9 +134,10 @@ function WidthHandle(props: {
  * @returns two active-phase width handles, or no controls outside the active phase.
  */
 export function ConversationWidthControls({ container, phase }: ConversationWidthControlsProps) {
-  const publishWidths = useCallback((container: HTMLDivElement): void => {
+  const publishWidths = useCallback((container: HTMLDivElement, column: number): void => {
+    // fork(upstream-port): #8858 sets both properties on the container itself, for the registered (@property)
+    // axis of its end-reserve half, which this fork did not port; the fork's CSS still reads them from the parent.
     const target = container.parentElement ?? container
-    const column = container.offsetWidth
     target.style.setProperty('--dsh-conversation-column-width', `${column}px`)
     const preference = readWidthPreference()
     if (preference === null) target.style.removeProperty('--dsh-chat-user-width')
@@ -145,9 +146,13 @@ export function ConversationWidthControls({ container, phase }: ConversationWidt
 
   useLayoutEffect(() => {
     if (container === null) return
-    const observer = new ResizeObserver(() => { publishWidths(container) })
-    observer.observe(container)
-    publishWidths(container)
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        for (const size of entry.borderBoxSize) publishWidths(container, Math.round(size.inlineSize))
+      }
+    })
+    observer.observe(container, { box: 'border-box' })
+    publishWidths(container, container.offsetWidth)
     return () => { observer.disconnect() }
   }, [container, publishWidths])
 
@@ -165,7 +170,7 @@ export function ConversationWidthControls({ container, phase }: ConversationWidt
     localStorage.setItem(WIDTH_PREF_KEY, `${resolveContentWidth(container.offsetWidth, width)}`)
   }, [container])
   const onEnd = useCallback((): void => {
-    if (container !== null) publishWidths(container)
+    if (container !== null) publishWidths(container, container.offsetWidth)
   }, [container, publishWidths])
 
   if (container === null || phase !== 'active') return null

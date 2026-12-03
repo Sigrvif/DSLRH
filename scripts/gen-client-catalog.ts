@@ -48,9 +48,12 @@ const MAX_DECL_CHARS = 1200
  * share that hands down a subsystem instead of a share, and prose that grew
  * into a manual. Every report also lists one line per standard prop seat of its
  * scope, so the widest Session-scope slot (`tool.call.toolview`, with the
- * global and Session access seats) sets the current 123.
+ * global and Session access seats) sets the current 124.
  */
-const MAX_ENTRY_LINES = 123
+// fork(upstream-port): the ported `apply_patch` tool view is one more registered line in that widest
+// slot, so its report grew from 123 to 124 lines (2.4.39). Upstream's later ceiling of 125 came with
+// features this fork did not port.
+const MAX_ENTRY_LINES = 124
 
 /** One register-call option as the catalog teaches it. */
 interface OptionDoc {
