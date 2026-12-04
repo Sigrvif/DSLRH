@@ -1246,3 +1246,23 @@ drives the ported endpoint (FORK.md §2).
   keep the forcing to prove it, then replace the forcing with a spec that
   needs no delay — a stub whose result arrives after the settlement has
   landed — and check that the spec fails on the old source.
+- **One golden is a race the fork has carried since 2.4.35 — know it
+  before re-recording it.** `apps/web/tests/minimal-preset.snapshot.ts`
+  ("expands the completed persistent Bash call") pins a changed-files card
+  with two detected files; a full run under load sometimes lists one. The
+  second file is the session's creation checkpoint
+  (`.dsh-storages/session_projcache/sessions/minimal-preset-smoke.json`),
+  written about 30 ms after `agents.create` returns — `session/created`
+  fires it un-awaited — while the test sends the prompt at once. The turn
+  watcher (chokidar, `ignoreInitial`, ready asynchronously) reports it only
+  if it is ready inside those 30 ms, and it stops at the record attempt
+  before `turn/end`. Proven by making the test wait for that file: five of
+  five runs then show the single-file row, the failing run's diff exactly.
+  It is the fork's test setup, not the port: the scaffold keeps
+  `.dsh-storages` inside the workspace, and `writeEveryEvents` /
+  `writeIntervalMs` (200 / 5000) leave the creation write as the only one
+  that can land in that turn. Re-run before touching the golden. A
+  deterministic scenario is the maintainer's decision — the test waits for
+  the checkpoint before the prompt and the golden loses the second file,
+  or the watcher skips `.dsh-storages`, which is a behaviour change — so
+  it was left as it is and recorded here.
