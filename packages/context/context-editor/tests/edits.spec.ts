@@ -36,7 +36,7 @@ async function mounted(persistenceRoot?: string) {
   return { ctx }
 }
 
-function toolConversation(session: ReturnType<Context['sessions']['create']>, assistantSource: Record<string, unknown> = {}) {
+function toolConversation(session: ReturnType<Context['sessions']['create']>, assistantSource: Record<string, unknown> = {}, resultExtra: Record<string, unknown> = {}) {
   const callId = ToolCallId('call-1')
   session.append('turn/start', { turn: 1 })
   session.append('user/message', createUserMessage({
@@ -67,6 +67,7 @@ function toolConversation(session: ReturnType<Context['sessions']['create']>, as
       content: [{ type: 'text', text: 'tool output' }],
       isError: false,
     }),
+    ...resultExtra,
   }, { surfaceOp: 'append' })
   session.append('step/end', { turn: 1, step: 1 })
   session.append('turn/end', { turn: 1, reason: { kind: 'stop' } as never })
@@ -145,6 +146,61 @@ describe('editMessage', () => {
       const { events } = await handle.read()
       const preview = previewFromEvents('edit-cold', events)
       expect(preview.rows.some(row => row.text === 'edited for cold')).toBe(true)
+    } finally {
+      await handle.close()
+      void writeHandle
+    }
+  })
+
+  it('survives a restart: an edited assistant message reaches a cold reader', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-context-editor-assistant-restart-'))
+    roots.push(root)
+    const persistRoot = join(root, 'persist')
+    const writer = await mounted(persistRoot)
+    const session = writer.ctx.sessions.create(SessionId('assistant-cold'), { meta: { cwd: root } })
+    // The write handle must exist before the events: pre-handle appends are never routed.
+    const writeHandle = await writer.ctx.sessionPersistence.create(session.header)
+    toolConversation(session)
+    await writer.ctx.sessions.flush(session)
+    const assistantSeq = session.surface.nodes[1]!
+    await editMessage(writer.ctx, SessionId('assistant-cold'), assistantSeq, { text: 'edited for cold' })
+    const reader = await mounted(persistRoot)
+    const handle = await reader.ctx.sessionPersistence.open(SessionId('assistant-cold'), 'read')
+    try {
+      const { events } = await handle.read()
+      const preview = previewFromEvents('assistant-cold', events)
+      expect(preview.rows.some(row => row.text.includes('edited for cold'))).toBe(true)
+      expect(preview.rows.some(row => row.text.includes('model answer'))).toBe(false)
+      // The tool call the replacement kept stays advertised beside the tool result.
+      expect(preview.rows.some(row => row.role === 'tool')).toBe(true)
+    } finally {
+      await handle.close()
+      void writeHandle
+    }
+  })
+
+  it('survives a restart: an edited tool result keeps its record and reaches a cold reader', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-context-editor-tool-restart-'))
+    roots.push(root)
+    const persistRoot = join(root, 'persist')
+    const writer = await mounted(persistRoot)
+    const session = writer.ctx.sessions.create(SessionId('tool-cold'), { meta: { cwd: root } })
+    const writeHandle = await writer.ctx.sessionPersistence.create(session.header)
+    // A result carrying meta (the pruner's mark) must survive the edit untouched.
+    toolConversation(session, {}, { meta: { prunedChars: 11 } })
+    await writer.ctx.sessions.flush(session)
+    const toolSeq = session.surface.nodes[2]!
+    await editMessage(writer.ctx, SessionId('tool-cold'), toolSeq, { text: 'edited for cold' })
+    const reader = await mounted(persistRoot)
+    const handle = await reader.ctx.sessionPersistence.open(SessionId('tool-cold'), 'read')
+    try {
+      const { events } = await handle.read()
+      const replacement = events.at(-1)
+      expect(replacement?.type).toBe('tool/result')
+      expect((replacement?.data as { meta?: unknown }).meta).toEqual({ prunedChars: 11 })
+      const preview = previewFromEvents('tool-cold', events)
+      expect(preview.rows.some(row => row.text.includes('edited for cold'))).toBe(true)
+      expect(preview.rows.filter(row => row.role === 'tool')).toHaveLength(1)
     } finally {
       await handle.close()
       void writeHandle

@@ -270,27 +270,31 @@ function assertCurrentLlmShape(event: Record<string, unknown>, index: number): v
   }
   const type = event['type']
   if (type === 'assistant/attempt') {
-    assertAssistantSettlementShape(record, type, index)
+    assertAssistantSettlementShape(event, type, index)
     return
   }
   if (!isMessageEventType(type)) return
   assertMessageEventShape(event, `seed ${type} at index ${index}`)
   if (type === 'assistant/message') {
-    assertAssistantSettlementShape(record, type, index)
+    assertAssistantSettlementShape(event, type, index)
   }
 }
 
 /** Validate fields used directly by restored Session lifecycle logic without replaying the embedded stream. */
 function assertAssistantSettlementShape(
-  data: Record<string, unknown> | undefined,
+  event: Record<string, unknown>,
   type: 'assistant/attempt' | 'assistant/message',
   index: number,
 ): void {
+  const data = event['data'] as Record<string, unknown> | undefined
   const turn = data?.['turn']
   const step = data?.['step']
+  // fork(context-editor): a cited replacement stands in for an earlier message and carries no
+  // stream of its own — the Context tab's edits and restores keep the original's (2.4.40).
+  const replacement = event['sourceEventSeqs'] !== undefined
   if (typeof turn !== 'number' || !Number.isSafeInteger(turn) || turn < 0 || Object.is(turn, -0)
     || typeof step !== 'number' || !Number.isSafeInteger(step) || step < 0 || Object.is(step, -0)
-    || !Array.isArray(data?.['stream'])) {
+    || (!replacement && !Array.isArray(data?.['stream']))) {
     throw new Error(`seed ${type} at index ${index} has invalid settlement fields`)
   }
 }

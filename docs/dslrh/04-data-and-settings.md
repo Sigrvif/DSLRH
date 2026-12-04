@@ -8,7 +8,7 @@
 |---|---|
 | `profiles/web/` | The web profile: `package.json` (bundle list), `cordis.patch.yml` (**all Settings-UI state** + the shipped SLR preset), pnpm workspace files; `node_modules` only if you installed plugins |
 | `sessions/<projectKey>/<sessionId>/session.v4.jsonl.zstd` | Append-only session logs, one per session, grouped by working-directory slug |
-| `storages/<domain>/<table>/<key>.json` | Key-value domains (below) |
+| `storages/<domain>.json` | Key-value domains (below): the whole domain as one document. A domain declared `per-record` is a directory instead — `storages/<domain>/<table>/<key>.json` plus `global.json` (only the session projection cache ships that way) |
 | `.credentials.yaml` | Stored API keys + the browser-session grant (0600, atomic writes) |
 | `.anonymous-user-id` | Random UUID used only if telemetry is ever enabled |
 | `attachments/v1/`, `cache/attachments/` | Content-addressed image/file bytes referenced from sessions |

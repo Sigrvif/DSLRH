@@ -88,10 +88,11 @@ function replacementFor(
     return { type: target.type, data: { ...edited, ...marker('edited') }, surfaceOp, sourceEventSeqs: [targetSeq] }
   }
   if (target.type === 'tool/result') {
-    // The content-only rule compares the whole data record: no marker key here.
+    // The content-only rule compares the whole data record: keep every other key
+    // (error, meta, ...) exactly as stored, changing only the message content.
     return {
       type: target.type,
-      data: { turn: data['turn'] ?? 0, step: data['step'] ?? 1, message: edited },
+      data: { ...data, message: edited },
       surfaceOp, sourceEventSeqs: [targetSeq],
     }
   }

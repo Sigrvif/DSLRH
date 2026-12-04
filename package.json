@@ -308,7 +308,7 @@
     "@deepseek-ai/dsh-action-cards": "workspace:*"
   },
   "dshFork": {
-    "version": "2.4.39",
+    "version": "2.4.40",
     "base": "0.2.2-alpha.2",
     "upstreamRelease": "0.2.2-alpha.2"
   }

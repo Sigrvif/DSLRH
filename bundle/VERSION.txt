@@ -1,8 +1,27 @@
-DSLRH (DeepSeek Local Runtime Harness) package 2.4.39 (2026-12-03)
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.40 (2026-12-04)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
       + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
 
 Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Context-tab edits survive a restart (2.4.40)
+                      Editing an assistant message or a tool result in
+                      the Context tab, or restoring either, stored a
+                      replacement the session reader refused once the
+                      turn had closed: the next read from disk --
+                      resuming the session after a restart -- failed
+                      with "stored log is corrupt". Exclusions and
+                      user-message edits were unaffected, and nothing
+                      was lost. The reader now accepts the tab's cited
+                      replacements after turn/end (a replayed tool
+                      call and a system replacement are still
+                      refused), the adoption check no longer demands
+                      a stream array from a cited assistant
+                      replacement, and a tool-result replacement
+                      keeps the whole stored record (error, meta) and
+                      changes only the content. Present since the
+                      edit operations shipped; found by the 2.4.39
+                      upgrade run.
 
   Selective port of 41 upstream fixes and features (2.4.39)
                       The base stays at 0.2.2-alpha.2; chosen

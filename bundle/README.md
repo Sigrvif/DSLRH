@@ -198,6 +198,10 @@ attention (`job_kill` stops one; `job_output`/`job_list` inspect). Closing
 the harness kills the whole process tree of everything it started; MCP
 servers and the included browser terminate through their own lifecycle.
 
+## Context-tab edits survive a restart (2.4.40)
+
+Editing an assistant message or a tool result in the Context tab, or restoring either, used to leave the session unreadable on the next read from disk — resuming it after a restart failed with "stored session is corrupt". Exclusions and user-message edits were always fine, and nothing was lost: the log kept every original. The session reader now accepts the tab's replacements once their turn has closed, and a tool-result replacement keeps the whole stored record. Sessions already in this state resume normally after upgrading.
+
 ## Upstream fixes and features, ported (2.4.39)
 
 The engine under DSLRH is still DeepSeek Harness 0.2.2-alpha.2, but this package brings in selected fixes and small features from upstream's later releases — each ported on its own, nothing taken merely because it exists upstream.

@@ -88,6 +88,11 @@ class Relationships {
     }
   }
 
+  /** fork(context-editor): a cited message standing in for an earlier node after turn/end has no lifecycle of its own (2.4.40). */
+  postTurnReplacement(event: SessionFormatEvent): boolean {
+    return this.turn === null && event['sourceEventSeqs'] !== undefined
+  }
+
   closeTools(type: string): void {
     if (this.tools.size !== 0) throw new SessionFormatError(`${type} leaves unresolved tool call ${String(this.tools.keys().next().value)}`)
     this.tools.clear()
@@ -147,9 +152,14 @@ class Relationships {
 
   tool(event: SessionFormatEvent, data: SessionFormatJsonObject): void {
     if (event.type === 'tool/result' && event['surfaceOp'] !== 'append') {
+      // fork(context-editor): a Context-tab replacement of a settled result stands in for the original (2.4.40).
+      if (this.postTurnReplacement(event)) return
       this.requireTurn(event.type)
       return
     }
+    // fork(context-editor): edits and restores append cited assistant and tool-result events after
+    // turn/end; tool/call keeps the strict step so a replayed call can never slip past it (2.4.40).
+    if (event.type !== 'tool/call' && this.postTurnReplacement(event)) return
     this.requireStep(event, data)
     if (event.type === 'assistant/message') {
       const message = record(data['message'], 'assistant message')
@@ -266,7 +276,11 @@ class Relationships {
   accept(event: SessionFormatEvent): void {
     if (!this.knownEventTypes.has(event.type) || !RELATIONSHIP_TYPES.has(event.type)) return
     const data = record(event.data, event.type)
-    if (STEP_EVENT_TYPES.has(event.type)) this.requireStep(event, data)
+    if (STEP_EVENT_TYPES.has(event.type)) {
+      // fork(context-editor): a cited developer message restored once its turn has closed has no
+      // lifecycle of its own; system messages and assistant attempts keep the strict step (2.4.40).
+      if (event.type !== 'developer/message' || !this.postTurnReplacement(event)) this.requireStep(event, data)
+    }
     if (event.type.startsWith('turn/') && this.compaction !== undefined && !this.orphanCompactions.has(this.compaction.seq)) {
       throw new SessionFormatError(`${event.type} crosses an open compaction`)
     }

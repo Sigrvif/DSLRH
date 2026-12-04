@@ -23,9 +23,9 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true })
 })
 
-async function mounted() {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-context-editor-restore-'))
-  roots.push(root)
+async function mounted(persistenceRoot?: string) {
+  const root = persistenceRoot ?? await mkdtemp(join(tmpdir(), 'dsh-context-editor-restore-'))
+  if (persistenceRoot === undefined) roots.push(root)
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx)
@@ -110,6 +110,48 @@ describe('restoreRange', () => {
     await excludeRange(ctx, SessionId('restore-mid-single'), assistantSeq, assistantSeq)
     await restoreRange(ctx, SessionId('restore-mid-single'), assistantSeq, assistantSeq)
     expect(texts(session)).toEqual(['question one', 'answer one', 'question two'])
+  })
+
+  it('survives a restart: restoring an edited assistant message reaches a cold reader', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-context-editor-restore-restart-'))
+    roots.push(root)
+    const writer = await mounted(join(root, 'persist'))
+    const session = writer.ctx.sessions.create(SessionId('restore-cold'), { meta: { cwd: root } })
+    // The write handle must exist before the events: pre-handle appends are never routed.
+    const writeHandle = await writer.ctx.sessionPersistence.create(session.header)
+    session.append('turn/start', { turn: 1 })
+    session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'question one' }],
+      source: { kind: 'user' },
+    }), { surfaceOp: 'append' })
+    session.append('step/start', { turn: 1, step: 1 })
+    session.append('assistant/message', {
+      turn: 1,
+      step: 1,
+      stream: [],
+      message: createMessage({
+        role: 'assistant',
+        content: [{ type: 'text', text: 'answer one' }],
+        source: { kind: 'model', provider: 'm', model: 'm' },
+      }),
+    }, { surfaceOp: 'append' })
+    session.append('step/end', { turn: 1, step: 1 })
+    session.append('turn/end', { turn: 1, reason: { kind: 'stop' } as never })
+    await writer.ctx.sessions.flush(session)
+    const assistantSeq = session.surface.nodes[1]!
+    await editMessage(writer.ctx, SessionId('restore-cold'), assistantSeq, { text: 'edited for cold' })
+    await restoreRange(writer.ctx, SessionId('restore-cold'), assistantSeq, assistantSeq)
+    const reader = await mounted(join(root, 'persist'))
+    const handle = await reader.ctx.sessionPersistence.open(SessionId('restore-cold'), 'read')
+    try {
+      const { events } = await handle.read()
+      const preview = previewFromEvents('restore-cold', events)
+      expect(preview.rows.some(row => row.text === 'answer one')).toBe(true)
+      expect(preview.rows.some(row => row.text === 'edited for cold')).toBe(false)
+    } finally {
+      await handle.close()
+      void writeHandle
+    }
   })
 })
 

@@ -76,14 +76,17 @@ Refresh flow:
 
    ```sh
    gh release create v<version> -R Sigrvif/deepseek-harness --target <release commit> \
+     --title "$(head -1 <notes.md>)" \
      --notes-file <notes.md> "$OUT/dslrh-linux-x64-v<version>.7z" "$OUT/dslrh-windows-x64-v<version>.7z"
    ```
 
-   The notes state what changed, how to upgrade, and exactly what was and
-   was not verified. Read the release back before trusting it: `gh release
-   view v<version> -R Sigrvif/deepseek-harness --json assets` lists each
-   asset's `digest`, which must equal the local `sha256sum`, and `gh release
-   list` must show the new release as Latest.
+   Without `--title` the release is named after the tag, not the notes'
+   first line as every earlier release is. The notes state what changed,
+   how to upgrade, and exactly what was and was not verified. Read the
+   release back before trusting it: `gh release view v<version> -R
+   Sigrvif/deepseek-harness --json assets` lists each asset's `digest`,
+   which must equal the local `sha256sum`, and `gh release list` must show
+   the new release as Latest.
 8. Prune and sweep. Delete the previous pair of archives from `OUT` (each
    release carries everything done so far) and the scratch directories, and
    make sure nothing started for a verification is still running — servers,
