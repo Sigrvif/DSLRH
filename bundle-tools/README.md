@@ -44,8 +44,11 @@ Refresh flow:
 1. `pnpm --filter @deepseek-ai/dsh deploy --prod --config.auto-install-peers=true --config.node-linker=hoisted ../.deploy-hoisted`
    (the ignored-build warning for dsh-subprocess-local is expected; the
    spawn helper is prebuilt inside the tree). `../.deploy-hoisted` is
-   `$OUT/.deploy-hoisted` for the default `OUT`. Keep scratch files out of
-   the deploy directory — everything in it ships as `app/`.
+   `$OUT/.deploy-hoisted` for the default `OUT`. If a previous cycle's
+   deploy directory is still present, remove it first — pnpm refuses a
+   non-empty target (`ERR_PNPM_DEPLOY_DIR_NOT_EMPTY`, hit opening the
+   2.4.41 cycle). Keep scratch files out of the deploy directory —
+   everything in it ships as `app/`.
 2. `python3 bundle-tools/hoist-parity.py` — the deploy aborts partway
    (ERR_PNPM_IGNORED after ~325 of 352 fork packages; the abort is chronic
    and benign) and misses packages plus the src/ trees of ./src-exporting
