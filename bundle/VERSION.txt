@@ -1,3 +1,27 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.43 (2026-12-05)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+      + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  A Continue button that works after anything (2.4.43)
+                      When a session is idle and the draft is empty,
+                      the composer's primary button reads "Continue
+                      generating". Pressing it opens one turn whose
+                      first step runs the model with NO input --
+                      nothing is appended; the request simply extends
+                      the conversation. It works after a Stop, after a
+                      crash, after an output cap, and after a turn the
+                      model believed was finished: your call, not the
+                      model's. One press arms exactly one turn; Stop
+                      disarms an armed-but-unstarted resume; queued
+                      input rides the resumed turn instead; and if the
+                      resumed step hits the output cap, the bounded
+                      2.4.42 continuation chain takes over as usual.
+                      The old failure-only retry button (which appended
+                      an empty retry message) is gone -- its job is
+                      subsumed.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.42 (2026-12-05)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
       + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)

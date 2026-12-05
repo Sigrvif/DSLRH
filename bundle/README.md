@@ -198,6 +198,10 @@ attention (`job_kill` stops one; `job_output`/`job_list` inspect). Closing
 the harness kills the whole process tree of everything it started; MCP
 servers and the included browser terminate through their own lifecycle.
 
+## A Continue button that works after anything (2.4.43)
+
+When a session is idle and the draft is empty, the composer's primary button reads **Continue generating**. Pressing it opens one turn whose first step runs the model with no input at all — nothing is appended, the request simply extends the conversation. It works after a Stop, after a crash, after an output cap, and after a turn the model believed was finished: your call, not the model's. One press arms exactly one turn; Stop disarms an armed-but-unstarted resume; queued input rides the resumed turn instead; and if the resumed step hits the output cap, the bounded 2.4.42 continuation chain takes over as usual. The old failure-only retry button is gone — its job is subsumed.
+
 ## Fork from any message; a capped model keeps going (2.4.42)
 
 The chat's **Branch into a new conversation** action used to be available only under the last answer of a completed turn. It now sits on every message — each of your prompts, every answer, and the turn footer — and always works: the new session inherits the conversation up to and including that message. A message you edited in the Context tab forks at its original position, inheriting the pre-edit wording. And when the model's answer is cut off by its output-token limit, the harness now continues on its own instead of ending the turn and waiting for you to type "continue" — nothing is sent to the model, it simply keeps going (at most five such continuations per turn; anything you type always takes priority).
