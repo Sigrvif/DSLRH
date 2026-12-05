@@ -121,6 +121,17 @@ The driver owns one agent for its lifetime and runs inside `ctx.agents.withIniti
 
 Prompt admission uses the actual `prepareCall()` result, not the preceding `request/context`. With no system node, even an empty prompt is appended (reserving node 0 without a wire message). On an incapable route, or at a new request series whose effective text differs, a non-empty rendering is consolidated at the first system node: each non-empty later system node receives a logged per-node empty replacement, then the head is rewritten if needed. Dormant empty tails need no replacement and do not determine the effective text. A series start whose latest surviving node already holds the rendering produces no system event, so the request keeps the prefix it had. On a continuing `in-history` series, an unchanged effective prompt produces no event and a non-empty change appends. An empty rendering clears every non-empty later system node through a logged per-node empty replacement, then empties the head if needed, regardless of route or series state. No older instructions remain model-visible. An empty head with no active later system node means no prompt; repeated clears and resume leave it empty. A restored non-empty prompt follows the same route/series rule: a continuing capable route may append it, while an incapable route or a new series whose effective text differs refills the head. A step starts a series when the pre-step decision declares `startsRequestSeries` or `session.surface.contentGeneration` changed since attachment or the last request (a replacement or image-offload decision). Visible tool-schema changes force prompt consolidation only when the prepared route lacks `toolUpdate`. Routes supporting both tool and system-prompt updates can append a changed prompt and activate added tools without rewriting earlier messages. If another admission condition replaces a system node, the request starts a new series with current tool declarations. Resume and a provider or model swap alone continue the series; the prepared route still governs admission. Per-node empty replacements preserve intervening history without a surface delete operation.
 
+<!-- fork(continue-on-cap): upstream ends the Turn when a step finishes
+     `max-tokens`. This fork keeps the Turn open: while no user input is
+     waiting, a capped step opens a no-input continuation step — no prompt is
+     composed, nothing user-visible is appended, the next request just extends
+     the surface — for at most `MAX_TOKENS_CONTINUATIONS` (5) steps per Turn.
+     Queued or steering input always outranks the chain, claimed input after
+     the chain began ends the Turn after that step (upstream's sticky ceiling
+     kept for user-driven steps), a continuation step's own settled outcome
+     replaces the pending ceiling, and exhausting the bound ends the Turn
+     `max-tokens` as upstream does. A clean `completed` finish stays final. -->
+
 ### Failure and cancellation
 
 `turn/end` declares `TurnEndCancelCause`; cancellation records a fresh `AgentCancelCause` there, retaining the caller's `kind` and the hook's `reason` text. The live `AbortSignal.reason` remains the caller's object, which a transport may extend — Node's fetch assigns a `stack` onto it — so the copy keeps that trace out of the log and keeps the ending appendable.

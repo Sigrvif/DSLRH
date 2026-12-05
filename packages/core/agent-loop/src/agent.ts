@@ -62,6 +62,16 @@ type Phase =
 
 type StepEndReason = Extract<TurnEndReason, { kind: 'completed' | 'max-tokens' }>
 
+// fork(continue-on-cap): a `max-tokens` finish truncates the model mid-response —
+// the stop was never the model's choice. Instead of ending the Turn (and making
+// the user type "continue"), the loop opens a bounded chain of continuation
+// steps with no new input: no prompt is composed, no `turn/end` lands, and the
+// next request simply extends the surface. The bound keeps a model that caps on
+// every request from looping forever; exhausted, the Turn ends `max-tokens` as
+// before. A clean `completed` finish stays final — it is indistinguishable from
+// a finished task.
+const MAX_TOKENS_CONTINUATIONS = 5
+
 type PreparedStep =
   | { kind: 'reject' }
   | {
@@ -339,18 +349,39 @@ export class ReactLoopAgent implements Agent {
     }
     phase.turn = turn
     let turnEnds: TurnEndReason | null = null
+    // fork(continue-on-cap): no-input steps opened by this Turn's own cap chain.
+    let continuationSteps = 0
+    // fork(continue-on-cap): once a step runs claimed user input, the chain is
+    // the user's again — the Turn ends after it (sticky ceiling included).
+    let chainOwnedByUser = false
+    // fork(continue-on-cap): a max-tokens ending continues with a no-input step
+    // while the bound lasts and no user input is waiting. Read fresh at every
+    // gate — the settled ending and the inbox both move between steps.
+    const mayContinue = (): boolean => turnEnds !== null && turnEnds.kind === 'max-tokens'
+      && !chainOwnedByUser
+      && this.inbox.nextStep.length === 0 && !this.inbox.hasPending
+      && continuationSteps < MAX_TOKENS_CONTINUATIONS
     let target: InboxTarget = 'next-turn'
     try {
       while (true) {
         signal.throwIfAborted()
         const step = phase.step + 1
+        // fork(continue-on-cap): decided before `preStep` claims the inbox — a
+        // queued or steering message always outranks the continuation.
+        const continuation = mayContinue()
         const decision = await this.preStep(target, { turn, step })
         if (decision.kind === 'reject') {
           turnEnds = { kind: 'blocked' }
           return false
         }
         try {
-          if (turnEnds && decision.messages.length === 0) break
+          if (turnEnds && decision.messages.length === 0 && !continuation) break
+          if (continuation) continuationSteps += 1
+          // Claimed input after the chain began re-owns the Turn; the opening
+          // claim itself (turnEnds still null) does not, and a continuation's
+          // message list carries only the runtime-context candidate (its claim
+          // was empty), which is not user input.
+          if (decision.messages.length > 0 && turnEnds !== null && !continuation) chainOwnedByUser = true
           // A removed waking message or an enter decision rewritten to empty
           // still owns the initial turn boundary, but it spends no model call.
           if (phase.step === 0 && decision.messages.length === 0) {
@@ -370,7 +401,12 @@ export class ReactLoopAgent implements Agent {
             const stepEnd = await this.step(decision)
             // max-tokens stays sticky: a later completed step must not
             // downgrade the turn outcome.
-            if (turnEnds === null || turnEnds.kind !== 'max-tokens') turnEnds = stepEnd
+            // fork(continue-on-cap): a continuation step's own settled outcome
+            // replaces the pending ceiling — a chain that completes cleanly
+            // ends the Turn completed, not max-tokens.
+            if (continuation ? stepEnd !== null : turnEnds === null || turnEnds.kind !== 'max-tokens') {
+              turnEnds = stepEnd
+            }
           } catch (error: unknown) {
             try {
               for (const event of toolRecovery.results()) {
@@ -392,11 +428,14 @@ export class ReactLoopAgent implements Agent {
           decision.toolSet.dispose()
         }
         signal.throwIfAborted()
-        if (turnEnds && this.inbox.nextStep.length === 0) {
+        // fork(continue-on-cap): re-read fresh — the step's settled ending and
+        // any input that arrived during the step both move the verdict, and a
+        // planned continuation skips the stopping dispatch entirely.
+        if (turnEnds && this.inbox.nextStep.length === 0 && !mayContinue()) {
           await this.dispatch.serial('agent/turn-stopping', { turn, signal })
           signal.throwIfAborted()
         }
-        if (turnEnds && this.inbox.nextStep.length === 0) break
+        if (turnEnds && this.inbox.nextStep.length === 0 && !mayContinue()) break
         target = 'next-step'
       }
     } catch (error: unknown) {
