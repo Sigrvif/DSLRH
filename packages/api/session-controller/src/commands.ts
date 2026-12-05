@@ -2,6 +2,8 @@
 
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { continuationProjectionDefinition, type ContinuationState } from './continuation.ts'
+// fork(resume-no-input): the any-ending Continue fact and its command.
+import { resumeProjectionDefinition } from './resume.ts'
 
 import { modelAvailable } from './catalog.ts'
 import { randomUUID } from 'node:crypto'
@@ -44,6 +46,9 @@ import type {
   SessionCreateValue,
   SessionForkRequest,
   SessionForkValue,
+  // fork(resume-no-input): the wire types of the no-input resume command.
+  SessionResumeRequest,
+  SessionResumeValue,
   SessionPromptRequest,
   SessionPromptValue,
   SessionRenameRequest,
@@ -98,6 +103,9 @@ export class SessionCommandController {
   /** Register complete-history empty-prompt eligibility. @returns when command admission is ready. */
   async initialize(): Promise<void> {
     this.continuation = await this.ctx.sessionProjections.register(continuationProjectionDefinition)
+    // fork(resume-no-input): the any-ending Continue fact — registration is
+    // the delivery; the host itself reads nothing from it.
+    await this.ctx.sessionProjections.register(resumeProjectionDefinition)
   }
 
   /**
@@ -536,6 +544,39 @@ export class SessionCommandController {
       throw apiSessionSubagentOwnershipError(request.sessionId)
     }
     agent.cancel({ kind: 'user' }, { keepInbox: true })
+    return { accepted: true }
+  }
+
+  // fork(resume-no-input): one no-input turn on an idle session — the
+  // wire face of the loop's resume latch. Live-only like cancel: the
+  // button exists in an open session, whose agent is attached.
+  /**
+   * Open one no-input turn on an idle Session: the Agent runs its first step
+   * with no claimed input, so the model continues from the surface and
+   * nothing is appended for the caller.
+   * @param request - Session whose Agent resumes.
+   * @returns acknowledgement that resume was admitted to the live Agent.
+   */
+  resume(request: SessionResumeRequest): SessionResumeValue {
+    const agent = this.ctx.agents.get(request.sessionId)
+    if (agent === undefined) {
+      throw new RemoteError(
+        'session/not-found',
+        `session "${request.sessionId}" not found (not attached)`,
+        { sessionId: request.sessionId },
+      )
+    }
+    if (hasApiSessionSubagentOwner(this.ctx, agent.session, agent)) {
+      throw apiSessionSubagentOwnershipError(request.sessionId)
+    }
+    if (agent.status !== 'idle') {
+      throw new RemoteError(
+        'session/agent-busy',
+        `session "${request.sessionId}" is busy; stop it before resuming`,
+        { reason: 'SESSION_BUSY' },
+      )
+    }
+    agent.resume()
     return { accepted: true }
   }
 

@@ -416,6 +416,7 @@ describe('foreground commands as jobs', () => {
       steer: () => {},
       inject: () => {},
       cancel: () => {},
+      resume: () => {},
       runMaintenance: task => task(new AbortController().signal),
       whenIdle: () => Promise.resolve(),
     }
@@ -533,6 +534,7 @@ describe('owned background output', () => {
       steer: () => {},
       inject: () => {},
       cancel: () => {},
+      resume: () => {},
       runMaintenance: task => task(new AbortController().signal),
       whenIdle: () => Promise.resolve(),
     }

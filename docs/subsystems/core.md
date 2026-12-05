@@ -140,6 +140,16 @@ interface Agent {
    * @param message - identified injected context and the source that supplied it.
    */
   inject(message: UserMessage): void
+
+  /**
+   * Open one turn whose first step runs the model with no claimed input —
+   * nothing is appended for the caller, and the request simply extends the
+   * surface (the loop's `continue-on-cap` chain applies if the resumed step
+   * ends `max-tokens`). Armable only while idle: a request while any activity
+   * is live is ignored, and {@link cancel} disarms an armed-but-unstarted
+   * resume. One resume arms exactly one turn; its own settled ending closes it.
+   */
+  resume(): void
 }
 ```
 

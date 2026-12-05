@@ -144,7 +144,7 @@ export function agentFor(ctx: Context, id = 'original', meta?: CreateSessionOpti
   return {
     id: session.id, session, ctx: ctx.extend(), options: {}, status: 'idle', model: unsupportedModel(),
     inbox: unsupportedInbox(),
-    send() {}, followup: vi.fn<(message: UserMessage) => void>(), steer() {}, inject() {}, cancel() {},
+    send() {}, followup: vi.fn<(message: UserMessage) => void>(), steer() {}, inject() {}, cancel() {}, resume() {},
     whenIdle: async () => {}, runMaintenance: operation => operation(new AbortController().signal),
   }
 }

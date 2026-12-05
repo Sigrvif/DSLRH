@@ -53,7 +53,7 @@ async function agent(ctx: Context, cwd: string | undefined): Promise<Agent> {
     followup: () => {},
     steer: () => ({ outcome: Promise.resolve({ status: 'rejected' as const }) }),
     inject: () => {},
-    cancel() {},
+    cancel() {}, resume() {},
     runMaintenance: task => task(new AbortController().signal),
     whenIdle: () => Promise.resolve(),
   }

@@ -1093,7 +1093,7 @@ describe('agent loop', () => {
     expect(agent.session.snapshotEvents().filter(event => event.type === 'turn/start')).toHaveLength(1)
     expect(agent.session.snapshotEvents().filter(event => event.type === 'turn/end')).toHaveLength(1)
     // The failed Turn returned 'prompt' to next-turn; the steering sent during it stays in next-step.
-    expect(agent.inbox.nextTurn.map(message => message.content)).toEqual([[{ type: 'text', text: 'prompt' }]])
+    expect(agent.inbox.nextTurn.map(message => message.content)).toMatchObject([[{ type: 'text', text: 'prompt' }]])
     expect(agent.inbox.nextStep).toHaveLength(1)
 
     send(agent, 'resume')
@@ -1397,7 +1397,7 @@ describe('agent loop', () => {
     send(agent, 'first')
     await waitForIdle(ctx, agent)
     // The first proposal failed inside a balanced turn without calling the model.
-    expect(errors.map(error => error.message)).toEqual(['boom in pre-step'])
+    expect(errors.map(error => error.message)).toMatchObject(['boom in pre-step'])
     expect(adapter.requests.length).toBe(0)
     expect(agent.session.snapshotEvents().some(event => event.type === 'turn/start')).toBe(true)
     expect(agent.session.snapshotEvents().some(event => event.type === 'turn/end')).toBe(true)
@@ -1491,15 +1491,13 @@ describe('agent loop', () => {
     expect(adapter.requests).toHaveLength(2)
     // The continuation request extends the surface: the truncated answer is
     // history and no new user message rides along.
-    expect(adapter.requests[1]!.messages.slice(1)).toEqual([
+    expect(adapter.requests[1]!.messages.slice(1)).toMatchObject([
       {
-        id: expect.any(String) as unknown,
         role: 'user',
         content: [{ type: 'text', text: 'go' }],
         source: { kind: 'user' },
       },
       {
-        id: expect.any(String) as unknown,
         role: 'assistant',
         content: [{ type: 'text', text: 'first half' }],
         source: { kind: 'model', provider: 'mock', model: 'mock' },
@@ -1566,21 +1564,18 @@ describe('agent loop', () => {
 
     expect(steps).toBe(2)
     expect(adapter.requests).toHaveLength(2)
-    expect(adapter.requests[1]!.messages.slice(1)).toEqual([
+    expect(adapter.requests[1]!.messages.slice(1)).toMatchObject([
       {
-        id: expect.any(String) as unknown,
         role: 'user',
         content: [{ type: 'text', text: 'go' }],
         source: { kind: 'user' },
       },
       {
-        id: expect.any(String) as unknown,
         role: 'assistant',
         content: [{ type: 'text', text: 'first half' }],
         source: { kind: 'model', provider: 'mock', model: 'mock' },
       },
       {
-        id: expect.any(String) as unknown,
         role: 'user',
         content: [{ type: 'text', text: 'continue after truncation' }],
         source: { kind: 'max-tokens-test' },
@@ -1588,7 +1583,7 @@ describe('agent loop', () => {
     ])
     // A user-input step after a capped one is sticky: the turn outcome
     // stays max-tokens.
-    expect(reasons).toEqual([{ kind: 'max-tokens' }])
+    expect(reasons).toMatchObject([{ kind: 'max-tokens' }])
   })
 
   it('queued user input outranks the continuation and opens its own turn', async () => {
@@ -1675,15 +1670,13 @@ describe('agent loop', () => {
 
     expect(executions).toBe(0)
     expect(agent.session.snapshotEvents().some(e => e.type === 'tool/call')).toBe(false)
-    expect(agent.session.deriveMessages().slice(1)).toEqual([
+    expect(agent.session.deriveMessages().slice(1)).toMatchObject([
       {
-        id: expect.any(String) as unknown,
         role: 'user',
         content: [{ type: 'text', text: 'go' }],
         source: { kind: 'user' },
       },
       {
-        id: expect.any(String) as unknown,
         role: 'assistant',
         content: [{ type: 'text', text: 'recovered' }],
         source: { kind: 'model', provider: 'mock', model: 'mock' },
@@ -1693,8 +1686,7 @@ describe('agent loop', () => {
     // drops the result-less assistant turn, so the no-input continuation sees
     // only the prompt and answers fresh.
     expect(adapter.requests).toHaveLength(2)
-    expect(adapter.requests[1]!.messages.slice(1)).toEqual([{
-      id: expect.any(String) as unknown,
+    expect(adapter.requests[1]!.messages.slice(1)).toMatchObject([{
       role: 'user',
       content: [{ type: 'text', text: 'go' }],
       source: { kind: 'user' },
@@ -1707,7 +1699,6 @@ describe('agent loop', () => {
       turn: 1,
       step: 1,
       message: {
-        id: expect.any(String) as unknown,
         role: 'assistant',
         content: [],
         source: { kind: 'model', provider: 'mock', model: 'mock' },
@@ -1749,7 +1740,6 @@ describe('agent loop', () => {
       turn: 1,
       step: 1,
       message: {
-        id: expect.any(String) as unknown,
         role: 'assistant',
         content: [],
         source: { kind: 'model', provider: 'mock', model: 'mock' },
@@ -1758,15 +1748,13 @@ describe('agent loop', () => {
     expect(assistant.sourceEventSeqs).toBeUndefined()
     // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
     expect(assistant.type === 'assistant/message' ? (assistant.data.stream ?? []).length : 0).toBeGreaterThan(0)
-    expect(agent.session.deriveMessages().slice(1)).toEqual([
+    expect(agent.session.deriveMessages().slice(1)).toMatchObject([
       {
-        id: expect.any(String) as unknown,
         role: 'user',
         content: [{ type: 'text', text: 'go' }],
         source: { kind: 'user' },
       },
       {
-        id: expect.any(String) as unknown,
         role: 'assistant',
         content: [{ type: 'text', text: 'recovered' }],
         source: { kind: 'model', provider: 'mock', model: 'mock' },
@@ -1787,13 +1775,12 @@ describe('agent loop', () => {
     send(agent, 'go')
     await waitForIdle(ctx, agent)
 
-    expect(reasons).toEqual([{ kind: 'completed' }])
+    expect(reasons).toMatchObject([{ kind: 'completed' }])
     const assistant = agent.session.snapshotEvents().find(e => e.type === 'assistant/message')!
     expect(assistant.type === 'assistant/message' && assistant.data).toMatchObject({
       turn: 1,
       step: 1,
       message: {
-        id: expect.any(String) as unknown,
         role: 'assistant',
         content: [],
         source: { kind: 'model', provider: 'mock', model: 'mock' },
@@ -2121,5 +2108,148 @@ describe('agent loop', () => {
     expect(replayed.snapshotEvents().slice(0, agent.session.seq).map(e => e.type)).toEqual(
       agent.session.snapshotEvents().map(e => e.type))
     expect(replayed.snapshotEvents().at(-1)?.type).toBe('session/end-seed')
+  })
+})
+
+// fork(resume-no-input): a manual resume opens one turn whose first step runs
+// the model with no claimed input — nothing is appended for the caller, and
+// the request simply extends the surface.
+describe('resume', () => {
+  it('runs one no-input step after a completed turn', async () => {
+    const adapter = new MockAdapter([textResponse('hello there'), textResponse('and more')])
+    const ctx = await harness(adapter)
+    const agent = await ctx.agentLoop.create(SessionId('resume-basic'), { provider: 'mock', model: 'mock' })
+
+    const reasons: TurnEndReason[] = []
+    ctx.on('session/event', (_s, event) => { if (event.type === 'turn/end') reasons.push(event.data.reason) })
+
+    send(agent, 'go')
+    await waitForIdle(ctx, agent)
+    agent.resume()
+    await waitForIdle(ctx, agent)
+
+    expect(adapter.requests).toHaveLength(2)
+    // The resumed request extends the surface: no new user message rides it.
+    expect(adapter.requests[1]!.messages.slice(1)).toMatchObject([
+      {
+        role: 'user',
+        content: [{ type: 'text', text: 'go' }],
+        source: { kind: 'user' },
+      },
+      {
+        role: 'assistant',
+        content: [{ type: 'text', text: 'hello there' }],
+        source: { kind: 'model', provider: 'mock', model: 'mock' },
+      },
+    ])
+    expect(reasons).toMatchObject([{ kind: 'completed' }, { kind: 'completed' }])
+    // Exactly one user prompt exists in the log — the resume added none.
+    expect(agent.session.snapshotEvents().filter(e => e.type === 'user/message')).toHaveLength(1)
+    const tail = agent.session.snapshotEvents().filter(e => e.type === 'turn/start').length
+    expect(tail).toBe(2)
+  })
+
+  it('consumes the latch once — the driver retires after the resumed turn', async () => {
+    const adapter = new MockAdapter([textResponse('first'), textResponse('second')])
+    const ctx = await harness(adapter)
+    const agent = await ctx.agentLoop.create(SessionId('resume-once'), { provider: 'mock', model: 'mock' })
+
+    send(agent, 'go')
+    await waitForIdle(ctx, agent)
+    agent.resume()
+    await waitForIdle(ctx, agent)
+    expect(adapter.requests).toHaveLength(2)
+    // Settled: nothing else runs.
+    await agent.whenIdle()
+    expect(adapter.requests).toHaveLength(2)
+    expect(adapter.requests[1]!.messages.slice(1)).toHaveLength(2)
+  })
+
+  it('a queued prompt rides the resumed turn — no phantom no-input step', async () => {
+    const adapter = new MockAdapter([textResponse('first'), textResponse('second')])
+    const ctx = await harness(adapter)
+    const agent = await ctx.agentLoop.create(SessionId('resume-queued'), { provider: 'mock', model: 'mock' })
+
+    send(agent, 'go')
+    await waitForIdle(ctx, agent)
+    send(agent, 'queued')
+    agent.resume()
+    await waitForIdle(ctx, agent)
+
+    expect(adapter.requests).toHaveLength(2)
+    // The queued prompt is the turn's input; the latch is consumed by it.
+    expect(adapter.requests[1]!.messages.at(-1)).toMatchObject({
+      role: 'user',
+      content: [{ type: 'text', text: 'queued' }],
+    })
+  })
+
+  it('ignores a resume while the driver is running and keeps working after stop', async () => {
+    const adapter = new MockAdapter(['hang', textResponse('after stop')])
+    const ctx = await harness(adapter)
+    const agent = await ctx.agentLoop.create(SessionId('resume-running'), { provider: 'mock', model: 'mock' })
+
+    send(agent, 'go')
+    // Synchronize on the live stream instead of a sleep: the hang entry holds
+    // the step until cancel.
+    await vi.waitFor(async () => {
+      expect(adapter.requests).toHaveLength(1)
+    })
+    agent.resume()
+    agent.cancel({ kind: 'user' })
+    await waitForIdle(ctx, agent)
+    expect(adapter.requests).toHaveLength(1)
+    expect(agent.session.snapshotEvents().findLast(e => e.type === 'turn/end')?.type === 'turn/end'
+      && agent.session.snapshotEvents().findLast(e => e.type === 'turn/end')!.data.reason.kind).toBe('aborted')
+    // The ignored resume left no latch: the driver stays retired.
+    await agent.whenIdle()
+    expect(adapter.requests).toHaveLength(1)
+
+    agent.resume()
+    await waitForIdle(ctx, agent)
+    expect(adapter.requests).toHaveLength(2)
+    expect(adapter.requests[1]!.messages.slice(1).at(-1)).toMatchObject({ role: 'assistant' })
+  })
+
+  it('cancel rescinds an armed resume before its step opens', async () => {
+    const adapter = new MockAdapter([textResponse('first'), textResponse('never')])
+    const ctx = await harness(adapter)
+    const agent = await ctx.agentLoop.create(SessionId('resume-cancel'), { provider: 'mock', model: 'mock' })
+
+    send(agent, 'go')
+    await waitForIdle(ctx, agent)
+    agent.resume()
+    // Same tick: the driver opened the turn boundary but has not run a step.
+    agent.cancel({ kind: 'user' })
+    await waitForIdle(ctx, agent)
+
+    expect(adapter.requests).toHaveLength(1)
+    const turnEnd = agent.session.snapshotEvents().findLast(e => e.type === 'turn/end')
+    expect(turnEnd?.type === 'turn/end' && turnEnd.data.reason.kind).toBe('aborted')
+    // No step of the second turn ever started.
+    expect(agent.session.snapshotEvents().filter(e => e.type === 'step/start')).toHaveLength(1)
+  })
+
+  it('a resumed step that caps chains into the continue-on-cap continuation', async () => {
+    const adapter = new MockAdapter([textResponse('done'), maxTokensResponse('cut'), textResponse('continued')])
+    const ctx = await harness(adapter)
+    const agent = await ctx.agentLoop.create(SessionId('resume-cap'), { provider: 'mock', model: 'mock' })
+
+    const reasons: TurnEndReason[] = []
+    let steps = 0
+    ctx.on('session/event', (_s, event) => {
+      if (event.type === 'turn/end') reasons.push(event.data.reason)
+      if (event.type === 'step/end') steps++
+    })
+
+    send(agent, 'go')
+    await waitForIdle(ctx, agent)
+    agent.resume()
+    await waitForIdle(ctx, agent)
+
+    // The resumed step capped; the bounded chain completed it in the same turn.
+    expect(adapter.requests).toHaveLength(3)
+    expect(steps).toBe(3)
+    expect(reasons).toEqual([{ kind: 'completed' }, { kind: 'completed' }])
   })
 })

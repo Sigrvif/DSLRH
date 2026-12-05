@@ -35,6 +35,7 @@ export async function registerAgent(ctx: Context, rawId: string): Promise<Agent 
     steer: () => {},
     inject: () => {},
     cancel: () => {},
+    resume: () => {},
     runMaintenance: task => task(new AbortController().signal),
     whenIdle: () => Promise.resolve(),
     disposeScope: () => scopeFiber.dispose(),

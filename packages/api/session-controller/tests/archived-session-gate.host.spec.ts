@@ -40,6 +40,7 @@ async function liveAgent(ctx: Context, session: Session): Promise<Agent> {
     steer: () => {},
     inject: () => {},
     cancel: () => {},
+    resume: () => {},
     runMaintenance: task => task(new AbortController().signal),
     whenIdle: () => Promise.resolve(),
   }

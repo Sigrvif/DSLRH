@@ -94,6 +94,7 @@ async function uploadHarness(
     steer: vi.fn((message: UserMessage) => { accept('next-step', message) }),
     followup,
     cancel: vi.fn(),
+    resume: vi.fn(),
   } satisfies Agent
   agent.ctx = createScope(ctx, agent).ctx
   const disposeAgent = await ctx.agents.register(agent)

@@ -81,7 +81,8 @@ interface BenchOptions {
   }
   draft?: string
   running?: boolean
-  retryableFailure?: SessionSeq
+  // fork(resume-no-input): the any-ended-continue fact mirrored as a seq.
+  resumable?: SessionSeq
   subagent?: Exclude<SessionSnapshot['subagent'], null>
   disabled?: boolean
   inert?: boolean
@@ -162,7 +163,7 @@ function bench(over?: BenchOptions) {
   if (over?.draft !== undefined && over.draft !== '') shell.setDraft(over.draft)
   if (over?.attachments !== undefined) shell.addAttachments(over.attachments.map(attachment => attachment.id))
   const stop = vi.fn()
-  const retry = vi.fn()
+  const resume = vi.fn()
   const removeAttachment = vi.fn((id: DraftAttachmentId) => { shell.removeAttachment(id) })
   const menuLauncher = createSnapshotStore<string | null>(over?.commandMenuOpen === true ? 'command' : null)
   const busyEnter = createSnapshotStore<'queue' | 'steer'>(over?.busyEnter ?? 'queue')
@@ -202,7 +203,7 @@ function bench(over?: BenchOptions) {
       selector(key === 'plan'
         ? over?.plan
         : key === 'goal' ? over?.goal
-          : key === 'conversationContinuation' ? over?.retryableFailure
+          : key === 'conversationResume' ? over?.resumable
             : key === 'inbox' ? { 'next-turn': over?.queue ?? [], 'next-step': over?.nextStep ?? [] }
               : key === 'imageLimits' ? over?.imageLimits
                 : key === 'contextPressure' ? over?.contextPressure : undefined)),
@@ -219,7 +220,7 @@ function bench(over?: BenchOptions) {
     }),
     toggleCommandMenu: over?.toggleCommandMenu ?? vi.fn(),
     useBusyEnter: bindSnapshotSelector(busyEnter),
-    retry,
+    resume,
     useStopShortcut: bindSnapshotSelector(stopShortcut),
     useNotices: bindSnapshotSelector(shell.notices),
     useLexicon: bindSnapshotSelector(shell.lexicon),
@@ -257,7 +258,7 @@ function bench(over?: BenchOptions) {
   const plainMessageDraft = sendableDraft && !uploadsPending && !(over?.draft?.trimStart().startsWith('/') ?? false)
   const primaryLabel = primaryStops
     ? '停止生成'
-    : over?.retryableFailure !== undefined && !sendableDraft && over.running !== true && over.subagent === undefined && !composerLocked
+    : over?.resumable !== undefined && !sendableDraft && over.running !== true && over.subagent === undefined && !composerLocked
       && !(over.nextStep ?? []).some(message => message.source.kind === 'user')
       ? '继续生成'
       : over?.running === true && steeringAvailable && !composerLocked && plainMessageDraft
@@ -267,34 +268,36 @@ function bench(over?: BenchOptions) {
   const interruptButton = view.container.querySelector<HTMLButtonElement>('button[aria-label="停止生成"]')
   return {
     view, textarea, button, interruptButton, props, sink, shell, wiring: shell, session, stop, removeAttachment, slotCalls,
-    menuLauncher, busyEnter, stopShortcut, retry,
+    menuLauncher, busyEnter, stopShortcut, resume,
     steerQueue: over?.steerQueue,
     get placeholder() { return placeholderOf(view.container) },
     get inputDisabled() { return textarea.getAttribute('aria-disabled') === 'true' },
   }
 }
 
-it('offers the play action only for an empty, idle composer with an eligible failure', async () => {
-  const b = bench({ retryableFailure: 2 as SessionSeq })
+// fork(resume-no-input): the Continue action arms one no-input turn — any
+// ended turn leaves a continue-from point, and nothing is appended.
+it('offers the play action for an empty, idle composer with an ended turn', async () => {
+  const b = bench({ resumable: 2 as SessionSeq })
   expect(b.button.disabled).toBe(false)
   expect(b.button.querySelector('svg')).not.toBeNull()
   fireEvent.click(b.button)
-  expect(b.retry).toHaveBeenCalledExactlyOnceWith(2)
+  expect(b.resume).toHaveBeenCalledExactlyOnceWith()
   expect(b.sink).not.toHaveBeenCalled()
   await act(async () => { b.shell.setDraft('A new instruction') })
   const send = b.view.getByRole('button', { name: '发送消息' })
   fireEvent.click(send)
   await vi.waitFor(() => { expect(b.sink).toHaveBeenCalledOnce() })
   expect(b.sink.mock.calls[0]?.[0]).toBe('A new instruction')
-  expect(b.retry).toHaveBeenCalledOnce()
+  expect(b.resume).toHaveBeenCalledOnce()
 })
 
 it.each([
   { running: true }, { attachments: [{ kind: 'image' as const, id: 'image' as DraftAttachmentId, file: new File([], 'x.png'), previewUrl: 'blob:test' }] },
-  { blocked: { reason: 'Select a model' } }, { subagent: CONTINUABLE_CHILD }, { deniedEndpoints: ['session/prompt'] },
+  { blocked: { reason: 'Select a model' } }, { subagent: CONTINUABLE_CHILD }, { deniedEndpoints: ['session/resume'] },
   { nextStep: [row('new instruction')] },
 ])('keeps the continue action unavailable with %j', (options) => {
-  const b = bench({ ...options, retryableFailure: 2 as SessionSeq })
+  const b = bench({ ...options, resumable: 2 as SessionSeq })
   expect(b.view.queryByRole('button', { name: '继续生成' })).toBeNull()
 })
 

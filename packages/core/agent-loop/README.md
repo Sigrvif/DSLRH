@@ -130,7 +130,11 @@ Prompt admission uses the actual `prepareCall()` result, not the preceding `requ
      the chain began ends the Turn after that step (upstream's sticky ceiling
      kept for user-driven steps), a continuation step's own settled outcome
      replaces the pending ceiling, and exhausting the bound ends the Turn
-     `max-tokens` as upstream does. A clean `completed` finish stays final. -->
+     `max-tokens` as upstream does. A clean `completed` finish stays final.
+     fork(resume-no-input): `agent.resume()` arms the same shape manually —
+     while idle, one turn whose first step runs with no claimed input, for
+     any ending the user chooses to continue from; `cancel()` disarms an
+     armed-but-unstarted resume, and one resume arms exactly one turn. -->
 
 ### Failure and cancellation
 

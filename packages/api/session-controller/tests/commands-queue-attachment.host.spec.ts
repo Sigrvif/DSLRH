@@ -100,6 +100,7 @@ async function commandHarness(
     steer,
     followup: vi.fn(),
     cancel,
+    resume: vi.fn(),
   } satisfies Agent
   await ctx.agents.register(agent)
   ctx.provide('workspaceRegistry', { get: () => undefined, list: () => [] } as never)

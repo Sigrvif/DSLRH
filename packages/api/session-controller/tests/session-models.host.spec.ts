@@ -146,6 +146,7 @@ async function harness(logged?: {
     send: vi.fn(),
     inject: vi.fn(),
     cancel: vi.fn(),
+    resume: vi.fn(),
     followup: vi.fn(),
     steer: vi.fn(),
   } satisfies Agent

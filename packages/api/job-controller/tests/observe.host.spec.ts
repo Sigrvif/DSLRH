@@ -240,6 +240,7 @@ describe('JobController', () => {
       steer: () => {},
       inject: () => {},
       cancel: () => {},
+      resume: () => {},
       runMaintenance: task => task(new AbortController().signal),
       whenIdle: () => Promise.resolve(),
     }

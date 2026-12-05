@@ -58,6 +58,7 @@ function stubAgent(ctx: Context, rawId: string, presetScope?: ScopeKey): Agent {
     steer: () => ({ outcome: Promise.resolve({ status: 'rejected' as const }) }),
     inject: () => {},
     cancel() {},
+    resume() {},
     runMaintenance: <T>(job: (signal: AbortSignal) => Promise<T>) => job(new AbortController().signal),
     whenIdle() { return Promise.resolve() },
   } satisfies Agent
@@ -1277,6 +1278,7 @@ describe('LocalJobRegistry output ring', () => {
         job.updateProgress('booting')
         return {
           cancel() {},
+          resume() {},
           done: new Promise<JobOutcome>((resolve) => { settle = resolve }),
         }
       },

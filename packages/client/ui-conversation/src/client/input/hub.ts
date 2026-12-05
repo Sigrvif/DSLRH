@@ -11,7 +11,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {
   ISessions, SessionBinding, SessionFace,
 } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type { ModelSelectionProjection } from '@deepseek-ai/dsh-agent/types'
@@ -307,16 +307,18 @@ export class InputHub implements SessionInputResolver {
     return this.shell(id)
   }
 
+  // fork(resume-no-input): the Continue action — one no-input turn on the
+  // idle session, regardless of why its last turn ended. The same composer
+  // guards as the old retry apply; nothing is appended for the caller.
   /**
-   * Submit empty input to retry a failed generation through the ordinary composer. Stale
-   * failures, active work, and drafts keep their current input unchanged.
+   * Issue the Session face's resume request under the composer's idle-state
+   * guards: no draft, no attachments, no pending submissions, no queued
+   * input. Failures surface through Session promptError.
    * @param id - retained ordinary Session identity.
-   * @param failureSeq - failed turn/end sequence the displayed button addresses.
    */
-  retry(id: SessionId, failureSeq: SessionSeq): void {
+  resume(id: SessionId): void {
     const binding = this.sessions().binding(id)
-    if (binding === undefined
-      || binding.session.projections.faceOf('conversationContinuation').getSnapshot() !== failureSeq) return
+    if (binding === undefined) return
     const session = binding.session.getSnapshot()
     const shell = this.shellFor(binding)
     const input = shell.snapshot
@@ -327,7 +329,9 @@ export class InputHub implements SessionInputResolver {
       || (inbox?.['next-turn'].length ?? 0) > 0
       || inbox?.['next-step'].some(message => message.source.kind === 'user')
       || this.conversation().blocks.storeFor(id).getSnapshot() !== undefined) return
-    shell.submit('queue', 'click', true)
+    void binding.session.resume().catch(() => {
+      // Resume failures surface through Session promptError.
+    })
   }
 
   /**

@@ -147,6 +147,15 @@ export class FixtureSession implements SessionFace {
   }
 
   /**
+   * Fail-loud stub; supply `resume` on the fixture's session face to exercise it.
+   * @returns never — always throws.
+   */
+  // fork(resume-no-input): interface member of the no-input Continue action.
+  resume(): never {
+    throw new Error(`test session "${this.sessionId}": resume is not stubbed — supply it on the fixture's session face`)
+  }
+
+  /**
    * Fail-loud stub; supply `command` on the fixture's session face to exercise it.
    * @returns never — always throws.
    */

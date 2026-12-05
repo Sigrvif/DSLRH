@@ -667,6 +667,7 @@ describe('subagent ownership fence', () => {
       status: 'idle',
       ctx,
       cancel,
+      resume: vi.fn(),
       updateInbox,
     } as unknown as Agent
     await ctx.agents.register(originChild)
@@ -728,6 +729,7 @@ describe('subagent ownership fence', () => {
       options: { provider: 'p', model: 'm' },
       inbox: inboxFor(), status: 'idle', ctx, followup,
       cancel: vi.fn(), whenIdle: () => Promise.resolve(),
+      resume: vi.fn(),
       runMaintenance: async () => { throw new Error('unexpected maintenance') },
       send: vi.fn(), inject: vi.fn(), steer: vi.fn(),
     }
@@ -755,6 +757,7 @@ describe('subagent ownership fence', () => {
       options: { provider: 'p', model: 'm' },
       inbox: inboxFor(), status: 'idle', ctx, followup,
       cancel: vi.fn(), whenIdle: () => Promise.resolve(),
+      resume: vi.fn(),
       runMaintenance: async () => { throw new Error('unexpected maintenance') },
       send: vi.fn(), inject: vi.fn(), steer: vi.fn(),
     }
@@ -891,6 +894,7 @@ describe('sessions.prompt synchronous rejection', () => {
       send: vi.fn(),
       inject: vi.fn(),
       cancel: vi.fn(),
+      resume: vi.fn(),
       session,
       model: await modelFor(ctx, session),
       inbox: inboxFor(),
@@ -995,6 +999,7 @@ describe('sessions.prompt synchronous rejection', () => {
       ctx,
       options: { provider: 'p', model: 'm' },
       cancel: vi.fn(), whenIdle: () => Promise.resolve(),
+      resume: vi.fn(),
       runMaintenance: async () => { throw new Error('unexpected maintenance') },
       send: vi.fn(), inject: vi.fn(),
       followup: () => { throw new Error('agent "session-throwing" lifecycle disposed') },

@@ -46,7 +46,7 @@ export type InputBarProps = ComposerBarProps
 export const InputBar = memo(function InputBar({
   useSession, useInput, inputActions, keyboard, addFiles, removeAttachment, resolveDraftAttachments,
   retryFileUpload,
-  toggleCommandMenu, stop, retry, t,
+  toggleCommandMenu, stop, resume, t,
   renderSlot, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
   useAccess,
   useProjection, sessionId, variant, disabled: inert = false, blocked,
@@ -62,15 +62,19 @@ export const InputBar = memo(function InputBar({
   // without a Session, where the bar is an inert placeholder with no keyboard, stop, or file intake.
   const promptDenied = useAccess('session/prompt') === false
   const cancelDenied = useAccess('session/cancel') === false
+  // fork(resume-no-input): the Continue action gates like its Stop sibling.
+  const resumeDenied = useAccess('session/resume') === false
   const uploadDenied = useAccess('fileUploads/upload') === false
   const stopAction = cancelDenied ? undefined : stop
+  const resumeAction = resumeDenied ? undefined : resume
   void useLexicon // hook seat stays bound by the inject compartment; text-ref decoration rides the shell's editor transforms
   const commandMenuOpen = useMenuLauncher(source => source === 'command')
   const [activity, setActivity] = useState(false)
   useEffect(() => { setActivity(false) }, [sessionId])
   const promptError = useSession(s => s.promptError) ?? null
   const running = useSession(s => s.running) ?? false
-  const retryableFailure = useProjection('conversationContinuation') ?? undefined
+  // fork(resume-no-input): any ended turn leaves a continue-from point.
+  const resumable = (useProjection('conversationResume') ?? null) !== null
   const pendingHumanInput = useProjection('inbox', inbox =>
     inbox?.['next-step'].some(message =>
       typeof message === 'object' && message !== null && 'source' in message
@@ -370,12 +374,12 @@ export const InputBar = memo(function InputBar({
   // exposes Stop independently, and so does a running session while a
   // message waits for the Host.
   const primaryStops = running && subagent === null && !sending && (empty || blocked !== undefined)
-  const primaryRetries = !running && subagent === null && empty && retryableFailure !== undefined
+  const primaryResumes = !running && subagent === null && empty && resumable
     && !pendingHumanInput && historyOpen && !submissionPending && !disabled && input.queue.length === 0
-    && input.phase === 'plain' && retry !== undefined
+    && input.phase === 'plain' && resumeAction !== undefined
   // Disabled native buttons may omit mouseleave; their tooltip must close from state.
   const primaryDisabled = primaryStops ? stopAction === undefined
-    : (!primaryRetries && empty) || disabled || machineBusy || uploadsPending
+    : (!primaryResumes && empty) || disabled || machineBusy || uploadsPending
   const interruptible = running && (continuable || (sending && subagent === null))
   const primarySubmitMode = resolveSubmitMode(busyEnter, running, 'enter', steeringAvailable)
   const plainMessageDraft = !empty && input?.phase === 'plain' && !draft.trimStart().startsWith('/')
@@ -383,7 +387,7 @@ export const InputBar = memo(function InputBar({
     ? t('input.stop')
     : sending
       ? t('input.sending')
-      : primaryRetries
+      : primaryResumes
         ? t('input.continue')
         : running && steeringAvailable && !disabled && !uploadsPending && plainMessageDraft
           ? t(primarySubmitMode === 'steer' ? 'input.send.steer' : 'input.send.queue')
@@ -393,8 +397,8 @@ export const InputBar = memo(function InputBar({
       stopAction?.()
       return
     }
-    if (primaryRetries) {
-      retry(retryableFailure)
+    if (primaryResumes) {
+      resumeAction()
       return
     }
     if (keyboard === undefined) return // absent machine: the button is disabled
@@ -578,7 +582,7 @@ export const InputBar = memo(function InputBar({
                       <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2" />
                       <path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                     </svg>
-                  ) : primaryRetries ? (
+                  ) : primaryResumes ? (
                     <IconTriangleRightFillRegular size={16} className={css.continueIcon} />
                   ) : (
                     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>

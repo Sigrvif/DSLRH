@@ -51,14 +51,23 @@ interface LoopProjections {
 }
 
 type Phase =
-  | { kind: 'idle'; lastTurn: number }
+  | { kind: 'idle'; lastTurn: number; resumeRequested?: true }
   | {
     kind: 'maintenance'
     abort: AbortController
     lastTurn: number
     wakeRequested: boolean
   }
-  | { kind: 'running'; abort: AbortController; turn: number; step: number; wakeRequested: boolean }
+  | {
+    kind: 'running'
+    abort: AbortController
+    turn: number
+    step: number
+    wakeRequested: boolean
+    // fork(resume-no-input): carried from an armed idle by wakeDriver; consumed
+    // when the resumed Turn runs its first step.
+    resumeRequested?: true
+  }
 
 type StepEndReason = Extract<TurnEndReason, { kind: 'completed' | 'max-tokens' }>
 
@@ -198,7 +207,21 @@ export class ReactLoopAgent implements Agent {
     this.send(input, 'next-step', false)
   }
 
+  // fork(resume-no-input): arm one no-input Turn. While idle this wakes the
+  // driver with an empty inbox — `turn()` consumes the latch and runs its
+  // first step without a claim, so the model simply continues from the
+  // surface. While any activity is live the request is ignored (the UI only
+  // offers resume on an idle session); `cancel()` disarms a pending one —
+  // Stop means stop.
+  resume(): void {
+    if (this.phase.kind !== 'idle') return
+    this.phase.resumeRequested = true
+    this.wakeDriver()
+  }
+
   cancel(cause: AgentCancelCause, options: CancelOptions = {}): void {
+    // fork(resume-no-input): a Stop disarms an armed-but-unstarted resume.
+    if (this.phase.kind === 'idle' && this.phase.resumeRequested === true) delete this.phase.resumeRequested
     if (!options.keepInbox) {
       this.inbox.clear()
       if (this.phase.kind !== 'idle') this.phase.wakeRequested = false
@@ -256,6 +279,8 @@ export class ReactLoopAgent implements Agent {
       turn: this.phase.lastTurn,
       step: 0,
       wakeRequested: false,
+      // fork(resume-no-input): carry the armed latch into the running Turn.
+      ...(this.phase.resumeRequested === true ? { resumeRequested: true as const } : {}),
     })
     this.loopCtx.agents.withInitiator(this, () => this.kick()).then(driver.resolve, driver.reject)
   }
@@ -384,7 +409,13 @@ export class ReactLoopAgent implements Agent {
           if (decision.messages.length > 0 && turnEnds !== null && !continuation) chainOwnedByUser = true
           // A removed waking message or an enter decision rewritten to empty
           // still owns the initial turn boundary, but it spends no model call.
-          if (phase.step === 0 && decision.messages.length === 0) {
+          // fork(resume-no-input): an armed resume overrides the refusal —
+          // the Turn's first step runs the model with no claimed input (a
+          // runtime-context candidate alone still counts as no prompt), and
+          // the latch is consumed: one resume arms exactly one Turn.
+          const resumed = phase.resumeRequested === true
+          if (resumed) delete phase.resumeRequested
+          if (phase.step === 0 && decision.messages.length === 0 && !resumed) {
             turnEnds = { kind: 'completed' }
             return false
           }

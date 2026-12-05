@@ -383,6 +383,23 @@ export class Session implements SessionFace {
     return result
   }
 
+  // fork(resume-no-input): one no-input turn on an idle session — the model
+  // continues from the surface and nothing is appended for the caller.
+  /**
+   * Resume the idle session without any input; failures land in promptError
+   * (same error-strip display slot). Root sessions only: a subagent composer
+   * never offers the action.
+   * @returns the resume result.
+   */
+  async resume(): Promise<RemoteResult<{ accepted: true }>> {
+    const result = await this.remote.session.resume({ sessionId: this.sessionId })
+    if (!result.ok) {
+      this.promptError = { op: 'resume', error: result.error }
+      this.notifier.markDirty()
+    }
+    return result
+  }
+
   /**
    * Rename: contract session.rename 1:1. On success settle the 'title'
    * projection cell from the response's `{title, seq}` under the store's

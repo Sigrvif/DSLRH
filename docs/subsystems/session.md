@@ -963,6 +963,14 @@ workspaceDesktop(): { name: string; available: boolean; fileManager: 'finder' | 
 @Remote('cancel') cancel(request: SessionCancelRequest): SessionCancelValue
 
 /**
+ * Open one no-input turn on an idle Session — the model continues from the
+ * surface and nothing is appended for the caller.
+ * @param request - Session whose Agent resumes.
+ * @returns acknowledgement that resume was admitted to the live Agent.
+ */
+@Remote('resume') resume(request: SessionResumeRequest): SessionResumeValue
+
+/**
  * Read one cold-safe, message-aligned Session history page.
  * @param request - durable address, optional fixed cut, backward cursor, and page budget.
  * @param signal - cancellation for persistence reads.

@@ -18,6 +18,9 @@ declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {
     /** Eligible latest failed turn/end for an empty prompt, or null. */
     conversationContinuation: SessionSeq | null
+    // fork(resume-no-input): latest turn/end of any kind, or null — the
+    // Continue button's "there is something to continue from" fact.
+    conversationResume: SessionSeq | null
     /** Persisted facts used to summarize a Session without activating it. */
     sessionListMetadata: SessionListMetadata
     /**
@@ -368,6 +371,17 @@ export interface SessionCancelRequest {
 
 /** Receipt after cancellation is admitted to the live Agent. */
 export interface SessionCancelValue {
+  readonly accepted: true
+}
+
+// fork(resume-no-input): one no-input turn on an idle session.
+/** Resume request: continue from the surface without any input. */
+export interface SessionResumeRequest {
+  readonly sessionId: SessionId
+}
+
+/** Receipt after resume was admitted to the live Agent. */
+export interface SessionResumeValue {
   readonly accepted: true
 }
 

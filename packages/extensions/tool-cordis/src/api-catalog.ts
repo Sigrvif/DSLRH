@@ -2712,6 +2712,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'acknowledgement that cancellation was requested.',
       },
       {
+        signature: '@Remote(\'resume\') resume(request: SessionResumeRequest): SessionResumeValue',
+        description: 'Open one no-input turn on an idle Session — the model continues from the surface and nothing is appended for the caller.',
+        parameters: [{ name: 'request', description: 'Session whose Agent resumes.' }],
+        returns: 'acknowledgement that resume was admitted to the live Agent.',
+      },
+      {
         signature: '@Remote events(request: SessionPageRequest, signal: AbortSignal): Promise<SessionEventsPage>',
         description: 'Read one cold-safe, message-aligned Session history page.',
         parameters: [{ name: 'request', description: 'durable address, optional fixed cut, backward cursor, and page budget.' }, { name: 'signal', description: 'cancellation for persistence reads.' }],
@@ -8533,6 +8539,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionResultRange',
     declaration: 'export interface SessionResultRange {\n    from?: number;\n    to?: number;\n}',
+  },
+  {
+    name: 'SessionResumeRequest',
+    declaration: 'export interface SessionResumeRequest {\n    readonly sessionId: SessionId;\n}',
+  },
+  {
+    name: 'SessionResumeValue',
+    declaration: 'export interface SessionResumeValue {\n    readonly accepted: true;\n}',
   },
   {
     name: 'SessionSearchCursor',

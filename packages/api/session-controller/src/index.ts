@@ -46,6 +46,9 @@ import type {
   SessionFollowRequest,
   SessionForkRequest,
   SessionForkValue,
+  // fork(resume-no-input): the no-input resume command.
+  SessionResumeRequest,
+  SessionResumeValue,
   SessionListRequest,
   SessionListValue,
   SessionOpenWorkspacePathRequest,
@@ -519,6 +522,18 @@ export class SessionController extends TypertRemoteService {
   @Remote('cancel')
   cancel(request: SessionCancelRequest): SessionCancelValue {
     return this.commands.cancel(request)
+  }
+
+  // fork(resume-no-input): continue from the surface without any input.
+  /**
+   * Open one no-input turn on an idle Session — the model continues from the
+   * surface and nothing is appended for the caller.
+   * @param request - Session whose Agent resumes.
+   * @returns acknowledgement that resume was admitted to the live Agent.
+   */
+  @Remote('resume')
+  resume(request: SessionResumeRequest): SessionResumeValue {
+    return this.commands.resume(request)
   }
 
   /**

@@ -122,6 +122,14 @@ export interface ISession {
    * @returns acceptance, or the business error.
    */
   cancel(): Promise<RemoteResult<{ accepted: true }>>
+  // fork(resume-no-input): one no-input turn on an idle session — the model
+  // continues from the surface and nothing is appended for the caller.
+  /**
+   * Resume the idle session without any input: the Host opens one turn whose
+   * first step runs the model with no claimed input.
+   * @returns acceptance, or the business error.
+   */
+  resume(): Promise<RemoteResult<{ accepted: true }>>
   /**
    * Rename this session (explicit user title; pins it against automatic
    * regeneration).
