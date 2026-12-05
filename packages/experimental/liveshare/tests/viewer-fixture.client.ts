@@ -1315,7 +1315,8 @@ interface FixtureUsageSample {
 function usageSampleOf(event: SessionEvent): FixtureUsageSample | undefined {
   if (event.type !== 'assistant/message' && event.type !== 'assistant/attempt') return undefined
   let usage = event.type === 'assistant/message' ? event.data.usage : undefined
-  for (const member of expandAssistantStream(event.data.stream)) {
+  // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+  for (const member of expandAssistantStream(event.data.stream ?? [])) {
     if (member.chunk.type === 'usage') usage = member.chunk.usage
   }
   return usage === undefined
@@ -1386,7 +1387,8 @@ function sessionStatsOf(log: readonly SessionEvent[]): {
       }
       case 'assistant/message': {
         if (openStep === null || openStep.turn !== event.data.turn || openStep.step !== event.data.step) break
-        const first = expandAssistantStream(event.data.stream)
+        // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+        const first = expandAssistantStream(event.data.stream ?? [])
           .find(member => isFixtureTokenDelta(member.chunk))?.time
         if (openStep.firstTokenTime === null && first !== undefined) openStep.firstTokenTime = first
         value.llmMs += Math.max(0, event.time - openStep.startTime)

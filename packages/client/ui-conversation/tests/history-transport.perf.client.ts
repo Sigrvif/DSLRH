@@ -315,7 +315,8 @@ function foldDefinition(kind: string, target: string): ConversationNodeDefinitio
       let firstTokenTime = context.state.firstTokenTime
       let firstVisibleIndex = context.state.firstVisibleIndex
       let firstVisibleTime = context.state.firstVisibleTime
-      for (const timedChunk of expandAssistantStream(match.event.data.stream)) {
+      // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+      for (const timedChunk of expandAssistantStream(match.event.data.stream ?? [])) {
         if (timedChunk.chunk.type !== 'reasoning-delta') continue
         const chunk = timedChunk.chunk
         blocks[chunk.index] = (blocks[chunk.index] ?? '') + chunk.text

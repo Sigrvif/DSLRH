@@ -1648,7 +1648,8 @@ describe('built-in conversation node Definitions', () => {
     expect(finalizedInputs.filter(input => input.event.type === 'assistant/attempt')).toHaveLength(1)
     const finalizedMessage = finalizedInputs.find(input => input.event.type === 'assistant/message')?.event
     if (finalizedMessage?.type !== 'assistant/message') throw new Error('expected packed final message')
-    expect(finalizedMessage.data.stream.length).toBeGreaterThan(0)
+    // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+    expect(finalizedMessage.data.stream?.length ?? 0).toBeGreaterThan(0)
     const finalizedPacked = snapshot(assembler(finalizedInputs))
     const finalNode = (node(finalizedPacked, 'assistant-step')?.data as AssistantChatData).finalNode
     expect(finalNode).toMatchObject({
@@ -1675,7 +1676,7 @@ describe('built-in conversation node Definitions', () => {
     const namedToolInputs = packedInputs(namedToolHistory)
     const namedToolMessage = namedToolInputs.find(input => input.event.type === 'assistant/message')?.event
     if (namedToolMessage?.type !== 'assistant/message') throw new Error('expected packed named-tool message')
-    expect(namedToolMessage.data.stream.length).toBeGreaterThan(0)
+    expect(namedToolMessage.data.stream?.length ?? 0).toBeGreaterThan(0)
     const namedToolPacked = snapshot(assembler(namedToolInputs))
     const namedTool = (node(namedToolPacked, 'assistant-step')?.data as AssistantChatData).finalNode
     expect(namedTool).toMatchObject({
