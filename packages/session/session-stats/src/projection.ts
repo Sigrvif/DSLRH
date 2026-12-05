@@ -139,7 +139,8 @@ export const sessionStatsProjectionDefinition = {
       case 'assistant/message': {
         const open = state.openStep
         if (open === null || open.turn !== event.data.turn || open.step !== event.data.step) return state
-        const firstToken = open.firstTokenTime ?? assistantStreamFirstTokenTime(event.data.stream) ?? null
+        // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+        const firstToken = open.firstTokenTime ?? assistantStreamFirstTokenTime(event.data.stream ?? []) ?? null
         // One assembled message per step: closing the boundary means a
         // defensive duplicate cannot accrue twice.
         const next: SessionStatsState = {

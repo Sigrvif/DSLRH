@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-05-assistant-stream-optional.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-05-assistant-stream-optional.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-05-assistant-stream-optional:
+  en: 19d618c96ebfcdd5
+  zh: a02f20a559202843
+/2026-12-05-assistant-stream-optional/summary:
+  en: e5f58af74b0b2423
+  zh: a47105fbfb6ce452
+/2026-12-05-assistant-stream-optional/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-05-assistant-stream-optional/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-05-assistant-stream-optional/compatibility:
+  en: b5d6234c996a207b
+  zh: b7bec98b343ab630
+/2026-12-05-assistant-stream-optional/verification:
+  en: 8e2cbbf21a48f878
+  zh: 629d3c424d009bc9
+/2026-12-05-assistant-stream-optional/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

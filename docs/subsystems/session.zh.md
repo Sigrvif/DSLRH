@@ -90,8 +90,12 @@ interface SessionEventMap {
     turn: number
     step: number
     message: AssistantMessage
-    /** Exact timed model stream, compacted without joining delta boundaries. */
-    stream: AssistantStreamRecord[]
+    /**
+     * Exact timed model stream, compacted without joining delta boundaries.
+     * fork(context-editor): a Context-tab replacement (cited, post-turn) is a
+     * settlement without a stream of its own; readers treat absent as empty (2.4.40).
+     */
+    stream?: AssistantStreamRecord[]
     usage?: TokenUsage
     interrupted?: true
   }

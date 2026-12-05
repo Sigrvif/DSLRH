@@ -67,7 +67,8 @@ export function advanceMeasurement(state: MeasurementState, event: SessionEvent)
       let assistantTokens: number
       let usage: TokenUsage | null = null
       if (event.data.usage !== undefined && state.headerSeq !== null) {
-        const content = assembleAssistantStream(event.data.stream).blocks()
+        // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+        const content = assembleAssistantStream(event.data.stream ?? []).blocks()
         assistantTokens = content.length === 0 ? 0 : estimateContent(content) + ROLE_OVERHEAD
         usage = event.data.usage
       } else {

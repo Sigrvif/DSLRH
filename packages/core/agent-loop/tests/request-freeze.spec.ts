@@ -102,9 +102,10 @@ describe('loop-owned request freezing', () => {
     expect(first.messages[1]).toBe(before[1])
     expect(Object.isFrozen(userEvent)).toBe(false)
     expect(Object.isFrozen(assistantEvent.data)).toBe(false)
-    expect(Object.isFrozen(assistantEvent.data.stream)).toBe(false)
+    // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+    expect(Object.isFrozen(assistantEvent.data.stream ?? [])).toBe(false)
     userEvent.time += 1
-    assistantEvent.data.stream.push({ type: 'chunk', time: 2, chunk: { type: 'finish', reason: { kind: 'stop' } } })
+    assistantEvent.data.stream?.push({ type: 'chunk', time: 2, chunk: { type: 'finish', reason: { kind: 'stop' } } })
     before.pop()
     const held = JSON.stringify(first.messages)
     await send(agent, 'second')

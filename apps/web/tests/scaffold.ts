@@ -1356,7 +1356,8 @@ function spreadMigratedSeedStream(
   stream: SessionEvent<'assistant/message'>['data']['stream'],
 ): SessionEvent<'assistant/message'>['data']['stream'] {
   let nextTime = 0
-  return stream.map((record) => {
+  // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+  return (stream ?? []).map((record) => {
     if ('time' in record) {
       const timed = { ...record, time: nextTime }
       nextTime += 1
@@ -1397,7 +1398,7 @@ export function parseSeedFixture(fixtureText: string): {
     }
     return event
   })
-  return { headerLine, header, events }
+  return { headerLine, header, events: events as SessionEvent[] }
 }
 
 /**
@@ -1419,9 +1420,9 @@ export function renderSeedFixture(
 
 /** Re-anchor one projected embedded stream while preserving every intra-stream gap. */
 function rebaseSeedStream(
-  stream: SessionEvent<'assistant/message'>['data']['stream'],
+  stream: NonNullable<SessionEvent<'assistant/message'>['data']['stream']>,
   startAt: number,
-): SessionEvent<'assistant/message'>['data']['stream'] {
+): NonNullable<SessionEvent<'assistant/message'>['data']['stream']> {
   const first = stream[0]
   if (first === undefined) return stream
   const sourceStart = 'time' in first ? first.time : first.time0
@@ -1433,7 +1434,7 @@ function rebaseSeedStream(
 
 /** Last logical timestamp carried by an embedded Assistant stream. */
 function seedStreamEnd(
-  stream: SessionEvent<'assistant/message'>['data']['stream'],
+  stream: NonNullable<SessionEvent<'assistant/message'>['data']['stream']>,
 ): number | undefined {
   let end: number | undefined
   for (const record of stream) {
@@ -1485,10 +1486,10 @@ export async function seedSession(
   }
   const timeAnchor = fixtureCreatedAt === 0 ? createdAt : fixtureCreatedAt
   let nextTime = timeAnchor
-  const materializedEvents: SessionEvent[] = events.map((event) => {
+  const materializedEvents = events.map((event) => {
     const time = nextTime
     if (event.type === 'assistant/message') {
-      const stream = rebaseSeedStream(event.data.stream, time)
+      const stream = rebaseSeedStream(event.data.stream ?? [], time)
       const completedAt = Math.max(time, seedStreamEnd(stream) ?? time)
       nextTime = completedAt + 1
       return {
@@ -1510,7 +1511,7 @@ export async function seedSession(
     nextTime = time + 1
     return { ...event, time }
   })
-  await persistSeedSession(scaffold, meta, materializedEvents)
+  await persistSeedSession(scaffold, meta, materializedEvents as SessionEvent[])
   return meta.id
 }
 

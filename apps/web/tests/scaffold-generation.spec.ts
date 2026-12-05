@@ -30,7 +30,7 @@ describe('Web seed stream timing', () => {
     const fixture = await readFile(new URL(`../../../snapshots/session/text-turn/${filename}`, import.meta.url), 'utf8')
     const messages = parseSeedFixture(fixture).events.filter(event => event.type === 'assistant/message')
     expect(messages).toHaveLength(1)
-    const stream = messages[0]!.data.stream
+    const stream = messages[0]!.data.stream ?? []
     expect(stream.length).toBeGreaterThan(1)
 
     let previousEnd = -1

@@ -279,7 +279,8 @@ describe('web e2e: continuous conversation grown through the composer', () => {
       ))
       const chunks = turnEvents.flatMap(event => (
         event.type === 'assistant/message' || event.type === 'assistant/attempt'
-          ? expandAssistantStream(event.data.stream)
+          // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+          ? expandAssistantStream(event.data.stream ?? [])
           : []
       ))
 
@@ -348,7 +349,7 @@ describe('web e2e: continuous conversation grown through the composer', () => {
     expect(sessionEvents.flatMap(event => (
       (event.type === 'assistant/message' || event.type === 'assistant/attempt')
         && event.data.turn === TURN_COUNT
-        ? expandAssistantStream(event.data.stream)
+        ? expandAssistantStream(event.data.stream ?? [])
         : []
     )).length).toBeGreaterThan(30)
     expect(consoleWarnings).toEqual([])

@@ -431,7 +431,8 @@ export function foldEvent(
     case 'assistant/message': {
       let next = state ?? newState(event.data.turn, event.data.step)
       if (next.firstTokenTime === null) {
-        const fromStream = assistantStreamFirstTokenTime(event.data.stream)
+        // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+        const fromStream = assistantStreamFirstTokenTime(event.data.stream ?? [])
         if (isNumber(fromStream)) next = { ...next, firstTokenTime: fromStream }
       }
       if (event.type === 'assistant/attempt') return next

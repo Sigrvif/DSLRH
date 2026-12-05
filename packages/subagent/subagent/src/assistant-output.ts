@@ -35,7 +35,8 @@ export class AssistantOutputFold {
       if (content.length > 0) this.message = content
     }
     if (event.type === 'assistant/message' || event.type === 'assistant/attempt') {
-      this.pushText(joinAssistantStreamText(event.data.stream))
+      // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+      this.pushText(joinAssistantStreamText(event.data.stream ?? []))
     }
   }
 

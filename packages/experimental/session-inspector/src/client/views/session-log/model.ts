@@ -186,7 +186,8 @@ export class SessionLogModel implements ObservableSnapshot<readonly InspectorRow
     if (entry.event.type === 'assistant/message' || entry.event.type === 'assistant/attempt') {
       const hierarchy = new AssistantLogStream(key)
       const root = this.root(key, entry, rows, hierarchy)
-      const stream = entry.event.data.stream
+      // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+      const stream = entry.event.data.stream ?? []
       let chunks = this.streams.get(stream)
       if (chunks === undefined) { chunks = expandAssistantStream(stream); this.streams.set(stream, chunks) }
       for (const item of chunks) {

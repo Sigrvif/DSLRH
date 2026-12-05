@@ -197,7 +197,8 @@ function settleTiming(
 ): AssistantState {
   return {
     ...state,
-    firstTokenTime: state.firstTokenTime ?? assistantStreamFirstTokenTime(event.data.stream),
+    // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+    firstTokenTime: state.firstTokenTime ?? assistantStreamFirstTokenTime(event.data.stream ?? []),
   }
 }
 

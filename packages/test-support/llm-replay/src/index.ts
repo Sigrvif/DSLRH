@@ -501,7 +501,8 @@ export function deriveReplayScript(events: SessionEvent[]): ReplayEntry[] {
       continue
     }
     if (event.type !== 'assistant/message' && event.type !== 'assistant/attempt') continue
-    const chunks = expandAssistantStream(event.data.stream).map(member => member.chunk)
+    // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+    const chunks = expandAssistantStream(event.data.stream ?? []).map(member => member.chunk)
     close(`${String(event.data.turn)}/${String(event.data.step)}`, chunks)
   }
   return script

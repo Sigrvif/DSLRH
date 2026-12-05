@@ -994,7 +994,8 @@ async function continueConversation(
     const turnEvents = world.sessionEvents.slice(eventStart)
     const chunks = turnEvents.flatMap(event => (
       event.type === 'assistant/message' || event.type === 'assistant/attempt'
-        ? expandAssistantStream(event.data.stream)
+        // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+        ? expandAssistantStream(event.data.stream ?? [])
         : []
     ))
     const toolCalls = turnEvents.filter(event => event.type === 'tool/call')
@@ -1116,7 +1117,7 @@ async function measurePostSoakUserRender(
   const turnEvents = world.sessionEvents.slice(eventStart)
   const chunks = turnEvents.flatMap(event => (
     event.type === 'assistant/message' || event.type === 'assistant/attempt'
-      ? expandAssistantStream(event.data.stream)
+      ? expandAssistantStream(event.data.stream ?? [])
       : []
   ))
   const user = turnEvents.find(

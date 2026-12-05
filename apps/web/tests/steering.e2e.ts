@@ -57,7 +57,8 @@ const STEER_TWO = 'Interjection: include the word ORANGE in your final reply.'
 function assistantText(events: SessionEvent[]): string {
   return events
     .flatMap(e => e.type === 'assistant/message' || e.type === 'assistant/attempt'
-      ? expandAssistantStream(e.data.stream)
+      // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+      ? expandAssistantStream(e.data.stream ?? [])
       : [])
     .map(({ chunk }) => chunk.type === 'text-delta' ? chunk.text : '')
     .join('')

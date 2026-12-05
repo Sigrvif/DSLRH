@@ -111,7 +111,8 @@ describe('agent loop', () => {
     expect(agent.session.snapshotEvents().some(event => (event.type as string) === 'assistant/chunk')).toBe(false)
     const message = agent.session.snapshotEvents().findLast(event => event.type === 'assistant/message')
     expect(message?.type === 'assistant/message'
-      ? expandAssistantStream(message.data.stream).map(member => member.chunk)
+      // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+      ? expandAssistantStream(message.data.stream ?? []).map(member => member.chunk)
       : undefined).toStrictEqual(chunks.map(frame => frame.chunk))
     const end = frames.at(-1)
     expect(end).toMatchObject({
@@ -999,7 +1000,7 @@ describe('agent loop', () => {
     await waitForIdle(ctx, agent)
 
     const message = agent.session.snapshotEvents().find(e => e.type === 'assistant/message')
-    const chunks = message?.type === 'assistant/message' ? expandAssistantStream(message.data.stream) : []
+    const chunks = message?.type === 'assistant/message' ? expandAssistantStream(message.data.stream ?? []) : []
     // textResponse('abc') = block-start + 3 deltas + block-end + usage + finish = 7
     expect(chunks).toHaveLength(7)
     const deltaText = chunks
@@ -1618,7 +1619,8 @@ describe('agent loop', () => {
       },
     })
     expect(assistant.sourceEventSeqs).toBeUndefined()
-    expect(assistant.type === 'assistant/message' ? assistant.data.stream.length : 0).toBeGreaterThan(0)
+    // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+    expect(assistant.type === 'assistant/message' ? (assistant.data.stream ?? []).length : 0).toBeGreaterThan(0)
     expect(agent.session.deriveMessages().slice(1)).toEqual([{
       id: expect.any(String) as unknown,
       role: 'user',
@@ -1653,7 +1655,7 @@ describe('agent loop', () => {
       },
     })
     expect(assistant.sourceEventSeqs).toBeUndefined()
-    expect(assistant.type === 'assistant/message' ? assistant.data.stream.length : 0).toBe(1)
+    expect(assistant.type === 'assistant/message' ? (assistant.data.stream ?? []).length : 0).toBe(1)
     expect(agent.session.deriveMessages().slice(1)).toEqual([{
       id: expect.any(String) as unknown,
       role: 'user',

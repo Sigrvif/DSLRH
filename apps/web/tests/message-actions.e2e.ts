@@ -46,10 +46,12 @@ function completedTailFixture(raw: string): string {
   if (stepTwoStart < 0) throw new Error('borrowed fixture has no step-two start')
   const kept = decoded.events.slice(0, stepTwoStart + 1).map((event) => {
     if (event.type !== 'assistant/message' || event.data.turn !== 1 || event.data.step !== 1) return event
-    const finish = event.data.stream.findIndex(record =>
+    // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+    const stream = event.data.stream ?? []
+    const finish = stream.findIndex(record =>
       record.type === 'chunk' && record.chunk.type === 'finish')
     if (finish < 0) throw new Error('borrowed step-one Assistant message has no finish record')
-    const finishRecord = event.data.stream[finish]!
+    const finishRecord = stream[finish]!
     if (finishRecord.type !== 'chunk') throw new Error('borrowed step-one finish is not a chunk record')
     const streamTime = finishRecord.time
     return {
@@ -61,7 +63,7 @@ function completedTailFixture(raw: string): string {
           content: [...event.data.message.content, { type: 'text' as const, text: MID_TURN_TEXT }],
         },
         stream: [
-          ...event.data.stream.slice(0, finish),
+          ...stream.slice(0, finish),
           { type: 'chunk' as const, time: streamTime, chunk: { type: 'block-start' as const, index: 3, blockType: 'text' as const } },
           { type: 'text-chunks' as const, time0: streamTime, index: 3, dt: [], texts: [MID_TURN_TEXT] },
           {
@@ -69,7 +71,7 @@ function completedTailFixture(raw: string): string {
             time: streamTime,
             chunk: { type: 'block-end' as const, index: 3, block: { type: 'text' as const, text: MID_TURN_TEXT } },
           },
-          ...event.data.stream.slice(finish),
+          ...stream.slice(finish),
         ],
       },
     }

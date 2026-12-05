@@ -189,7 +189,8 @@ interface StepUsageState {
 
 /** The usage a provider reported in one attempt's stream, if any. */
 function streamUsage(stream: SessionEvent<'assistant/message'>['data']['stream']): StepUsage | undefined {
-  return lastAssistantStreamChunk(stream, 'usage')?.usage
+  // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+  return lastAssistantStreamChunk(stream ?? [], 'usage')?.usage
 }
 
 /**

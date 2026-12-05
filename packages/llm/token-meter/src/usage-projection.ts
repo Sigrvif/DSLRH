@@ -82,7 +82,8 @@ const pressureFrom = (usage: TokenUsage): number =>
 function usageOf(event: SessionEvent): TokenUsage | undefined {
   if (event.type === 'assistant/message' && event.data.usage !== undefined) return event.data.usage
   if (event.type !== 'assistant/message' && event.type !== 'assistant/attempt') return undefined
-  return lastAssistantStreamChunk(event.data.stream, 'usage')?.usage
+  // fork(context-editor): a Context-tab replacement carries neither usage nor a stream of its own (2.4.40).
+  return lastAssistantStreamChunk(event.data.stream ?? [], 'usage')?.usage
 }
 
 /** The context-pressure state schema and source of its inferred type. */

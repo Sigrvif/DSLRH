@@ -298,7 +298,8 @@ describe('web e2e: fresh round trip through the real assembly', () => {
     expect((turnEnds[0] as SessionEvent & { data: { reason: { kind: string } } }).data.reason.kind).toBe('completed')
     // Embedded stream members are the authoritative incrementality proof.
     expect(sessionEvents.flatMap(e => e.type === 'assistant/message' || e.type === 'assistant/attempt'
-      ? expandAssistantStream(e.data.stream)
+      // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+      ? expandAssistantStream(e.data.stream ?? [])
       : []).length).toBeGreaterThan(10)
   }, 60_000)
 

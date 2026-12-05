@@ -17,7 +17,8 @@ const FIXTURE_MESSAGE = createAssistantMessage({
   content: [{ type: 'text', text: 'part-0part-1part-2part-3' }],
   source: { provider: 'mock', model: 'mock' },
 })
-const FIXTURE_STREAM: SessionEvent<'assistant/message'>['data']['stream'] = [
+// fork(context-editor): the optional stream field includes undefined under exactOptionalPropertyTypes; pin the array (2.4.40).
+const FIXTURE_STREAM: NonNullable<SessionEvent<'assistant/message'>['data']['stream']> = [
   {
     type: 'text-chunks',
     time0: 10,

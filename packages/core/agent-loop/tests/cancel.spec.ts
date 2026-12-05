@@ -589,7 +589,8 @@ describe('Agent.cancel()', () => {
       .toEqual([{ type: 'text', text: 'partial' }])
     expect(message?.type === 'assistant/message' ? message.data.interrupted : undefined).toBe(true)
     expect(message?.type === 'assistant/message'
-      ? expandAssistantStream(message.data.stream).some(member => (
+      // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+      ? expandAssistantStream(message.data.stream ?? []).some(member => (
         member.chunk.type === 'text-delta' && member.chunk.text === 'partial'
       ))
       : false).toBe(true)
@@ -743,7 +744,7 @@ describe('Agent.cancel()', () => {
       ))
       : false).toBe(true)
     expect(message.type === 'assistant/message'
-      ? expandAssistantStream(message.data.stream).some(member => (
+      ? expandAssistantStream(message.data.stream ?? []).some(member => (
         member.chunk.type === 'text-delta' && member.chunk.text === 'doomed partial'
       ))
       : true).toBe(false)

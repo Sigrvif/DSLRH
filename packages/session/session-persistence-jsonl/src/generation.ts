@@ -554,10 +554,13 @@ async function verifyCurrentGeneration(
 function assertCurrentAssistantStreams(events: readonly SessionEvent[]): void {
   for (const [index, event] of events.entries()) {
     if (event.type !== 'assistant/message' && event.type !== 'assistant/attempt') continue
+    // fork(context-editor): a Context-tab replacement is a settlement without a stream; nothing to validate (2.4.40).
+    if (event.type === 'assistant/message' && event.data.stream === undefined) continue
     const assembler = new BlockAssembler()
     let timed: ReturnType<typeof expandAssistantStream>
     try {
-      timed = expandAssistantStream(event.data.stream)
+      // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+      timed = expandAssistantStream(event.type === 'assistant/attempt' ? event.data.stream : event.data.stream ?? [])
       for (const member of timed) assembler.push(member.chunk)
     } catch (error: unknown) {
       throw new Error(`seed ${event.type} at index ${index} has an invalid embedded stream`, { cause: error })

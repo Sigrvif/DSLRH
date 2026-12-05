@@ -78,7 +78,8 @@ export function apply(ctx: Context) {
   // Publish every committed Assistant text delta to the client.
   ctx.on('session/event', (_session, event) => {
     if (event.type === 'assistant/message' || event.type === 'assistant/attempt') {
-      for (const { chunk } of expandAssistantStream(event.data.stream)) {
+      // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+      for (const { chunk } of expandAssistantStream(event.data.stream ?? [])) {
         if (chunk.type === 'text-delta') {
           // sendToClient({ kind: 'message_chunk', text: chunk.text })
         }

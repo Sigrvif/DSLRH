@@ -75,7 +75,8 @@ function messageRoute(message: AssistantMessage): TurnTokenUsageRoute | undefine
 }
 
 function streamUsage(stream: SessionEvent<'assistant/message'>['data']['stream']): TokenUsage | undefined {
-  return lastAssistantStreamChunk(stream, 'usage')?.usage
+  // fork(context-editor): a Context-tab replacement carries no stream of its own; absent reads as empty (2.4.40).
+  return lastAssistantStreamChunk(stream ?? [], 'usage')?.usage
 }
 
 function normalizeUsage(usage: TokenUsage, route?: TurnTokenUsageRoute): NormalizedAttempt | undefined {
