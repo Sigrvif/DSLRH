@@ -33,11 +33,12 @@ export interface ProductEventMap {
   model_switch: { session_id?: SessionId; switch_from: string; switch_to: string }
   thinking_level_switch: { session_id?: SessionId; switch_from: string; switch_to: string; model_name: string }
   context_compression: { session_id: SessionId; trigger_type: 'auto' | 'manual' }
+  // fork(fork-anywhere): message rows fork too, so the click can originate on a row.
   branch_session_click: {
     session_id: SessionId
     parent_session_id: SessionId
     parent_message_id?: MessageId
-    click_position: 'footer' | 'sidebar'
+    click_position: 'footer' | 'sidebar' | 'message'
   }
   sidebar_menu_click: { menu_name: SidebarAnalyticsEntry; position?: SidebarAnalyticsPosition }
   more_menu_item_click: { region: EntryAnalyticsRegion; action: 'browse_plugins' | 'create_plugin' }

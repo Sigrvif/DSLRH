@@ -50,6 +50,9 @@ export interface AssistantMarkdownProps extends
   revealProcess?: (() => void) | undefined
   /** Resolved prose file mentions for this Assistant's closing turn. */
   mentions?: MarkdownFileMentions | undefined
+  // fork(fork-anywhere): row-level actions (branch/copy) rendered below the body on the
+  // response portion only — the folded reasoning group never duplicates them.
+  actions?: ReactNode | undefined
   /** The owning view's locale seat, passed down as a plain prop. */
   t: ChatViewSlotProps['t']
 }
@@ -57,7 +60,7 @@ export interface AssistantMarkdownProps extends
 /** Renders non-blank reasoning blocks as independent disclosures alongside the response. */
 export const AssistantMarkdown = memo(function AssistantMarkdown({
   blocks, streaming, textInteractionSource = false, interrupted, loadImage, groupPart, useDisclosure,
-  reasoningHidden = false, usePresentation, revealProcess, mentions, renderSlot, useGroupAction, t,
+  reasoningHidden = false, usePresentation, revealProcess, mentions, actions, renderSlot, useGroupAction, t,
 }: AssistantMarkdownProps) {
   // Stable per locale revision (t identity changes on switch): a fresh object
   // per render would rebuild MarkdownText's component table every chunk.
@@ -146,13 +149,16 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
     }
   }
   return (
-    <div className={css.root} data-streaming={streaming || undefined}>
+    // fork(fork-anywhere): the row-level actions seat their own hover reveal.
+    <div className={css.root} data-streaming={streaming || undefined}
+      data-actions-reveal={actions === undefined ? undefined : 'hover'}>
       <div className={css.body}>
         {rendered}
         {interrupted && (groupPart === undefined || groupPart === 'response'
           || !blocks.some(block => block.kind !== 'reasoning' && block.kind !== 'tool-call'))
           && <span className={css.stopped}>{t('message.stopped')}</span>}
       </div>
+      {actions !== undefined && (groupPart === undefined || groupPart === 'response') ? actions : null}
     </div>
   )
 })

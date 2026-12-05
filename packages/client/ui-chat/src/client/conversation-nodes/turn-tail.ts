@@ -60,6 +60,8 @@ function hasText(data: AssistantChatData): data is FinalAssistantChatData {
     && data.blocks.some(block => block.kind === 'text' && block.text.trim() !== '')
 }
 
+// fork(fork-anywhere): the tail no longer computes a transcript-tail position for the
+// branch action — forking is offered on every row, so the gate is gone.
 function tailData(context: ConversationNodeContext<TurnTailState>): TurnTailChatData | null {
   const end = context.state === undefined
     ? context.matches.find(match => match.event.type === 'turn/end')
@@ -74,19 +76,6 @@ function tailData(context: ConversationNodeContext<TurnTailState>): TurnTailChat
     .filter((candidate): candidate is Readonly<FinalAssistantChatData> => candidate.finalNode !== undefined)
     .sort((left, right) => left.finalNode.seq - right.finalNode.seq)
   const closing = finalized.findLast(hasText) ?? null
-  let latestTranscriptSeq = finalized.at(-1)?.finalNode.seq
-  for (const match of context.matches) {
-    const event = match.event
-    const candidate = event.type === 'tool/call'
-      || (event.type === 'tool/result' && event.surfaceOp === 'append')
-      || (event.type === 'turn/end' && event.data.reason.kind === 'error')
-      || event.type === 'llm/retry'
-      ? event.seq
-      : undefined
-    if (candidate !== undefined && (latestTranscriptSeq === undefined || candidate > latestTranscriptSeq)) {
-      latestTranscriptSeq = candidate
-    }
-  }
   const tokenUsage = context.start?.event.type === 'turn/start'
     ? deriveTurnTokenUsage(context.matches.map(match => match.event).filter(isSessionEvent))
     : undefined
@@ -95,7 +84,6 @@ function tailData(context: ConversationNodeContext<TurnTailState>): TurnTailChat
     seq: end.event.seq,
     time: end.event.time,
     closing,
-    branchUnavailable: closing === null || latestTranscriptSeq !== closing.finalNode.seq,
     ...tokenUsage === undefined ? {} : { tokenUsage },
   }
 }

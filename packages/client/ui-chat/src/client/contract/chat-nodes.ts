@@ -91,14 +91,14 @@ export interface TurnTokenUsage {
 }
 
 /** Turn-local footer row that owns actions and optional feature contributions. */
+// fork(fork-anywhere): `branchUnavailable` is gone — the branch action renders on every
+// durable message row (and the footer) and is gated by `session/fork` access alone.
 export interface TurnTailChatData {
   readonly turn: number
   readonly seq: number
   readonly time: number
   /** Last finalized content-bearing Assistant in this Turn. */
   readonly closing: FinalAssistantChatData | null
-  /** Whether non-rendered later evidence makes the closing seq non-tail. */
-  readonly branchUnavailable: boolean
   /** Exact per-Turn accounting; absent when the loaded evidence is incomplete. */
   readonly tokenUsage?: TurnTokenUsage
 }

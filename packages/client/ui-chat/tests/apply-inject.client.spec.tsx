@@ -269,6 +269,10 @@ describe('Chat inject API', () => {
     ])
     injected.forkAt(17)
     expect(track).toHaveBeenLastCalledWith('branch_session_click', { session_id: ROOT, parent_session_id: ROOT, parent_message_id: 'reply', click_position: 'footer' })
+    // fork(fork-anywhere): a message-level cut resolves its id from the row that
+    // presents the seq when the cut is not a turn/end boundary.
+    injected.forkAt(12, 'message')
+    expect(track).toHaveBeenLastCalledWith('branch_session_click', { session_id: ROOT, parent_session_id: ROOT, parent_message_id: 'reply', click_position: 'message' })
     forkCreated.mockRestore()
     injected.forkAt(17)
     await vi.waitFor(() => {

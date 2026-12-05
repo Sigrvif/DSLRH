@@ -2041,26 +2041,31 @@ describe('ChatView', () => {
     })
     expect(view.getAllByText('interrupt now')).toHaveLength(1)
     expect(view.container.querySelector('[data-pending-steering]')).toBeNull()
-    // Only the durable steering bubble: the turn is still running, so its
-    // assistant narration owns no footer yet, and a steering bubble never
-    // carries a branch action.
-    expect(view.getAllByRole('button', { name: '复制' })).toHaveLength(1)
+    // fork(fork-anywhere): every durable row carries branch — the settled
+    // narration (no footer while the turn runs) and the steering bubble both.
+    expect(view.getAllByRole('button', { name: '复制' })).toHaveLength(2)
     const durableBubble = view.getByText('interrupt now').closest('[class*="userRow"]') as HTMLElement
-    expect(within(durableBubble).queryByRole('button', { name: '在新对话中分支' })).toBeNull()
+    const steeringBranch = within(durableBubble).getByRole('button', { name: '在新对话中分支' })
+    fireEvent.click(steeringBranch)
+    expect(h.forkAt).toHaveBeenCalledWith(2, 'message')
 
     act(() => {
       h.setSession({ running: false })
       h.setChat({ turnEnds: new Map([[1, 3]]) })
     })
-    // The Turn Tail belongs to the closed Turn, independently of a later
-    // steering bubble's placement in the Chat list.
+    // The closed Turn's footer branch belongs to the tail independently of a
+    // later steering bubble's placement, and the settled narration folds its
+    // row branch into that footer (the footer owns the closing answer).
     const branchButtons = view.getAllByRole('button', { name: '在新对话中分支' })
-    expect(branchButtons).toHaveLength(1)
-    expect(branchButtons[0]!.getAttribute('aria-disabled')).toBeNull()
+    expect(branchButtons).toHaveLength(2)
+    expect(branchButtons.map(button => button.getAttribute('aria-disabled'))).toEqual([null, null])
+    h.forkAt.mockClear()
     fireEvent.click(branchButtons[0]!)
-    // The branch action sends the real turn/end seq (the exact inclusive
+    expect(h.forkAt).toHaveBeenCalledWith(2, 'message')
+    fireEvent.click(branchButtons[1]!)
+    // The footer branch sends the real turn/end seq (the exact inclusive
     // Host boundary), not the assistant node seq.
-    expect(h.forkAt).toHaveBeenCalledWith(3)
+    expect(h.forkAt).toHaveBeenCalledWith(3, 'footer')
   }))
 
   it('keeps pending file mentions non-interactive until admission enables the reference injector', () => {
@@ -2660,7 +2665,9 @@ describe('ChatView', () => {
     expect(h.openView).toHaveBeenCalledWith('trajectory', 'a')
   })
 
-  it('shows assistant IconActions only on the last content message of each turn', () => {
+  // fork(fork-anywhere): copy and branch ride every durable row; the closing
+  // answer's row folds into the Turn footer, which cuts at the turn/end boundary.
+  it('renders row actions on every durable row with the closing answer served by the Turn footer', () => {
     const h = makeHarness({
       nodes: [
         user(1, 'hi'),
@@ -2673,11 +2680,15 @@ describe('ChatView', () => {
       turnEnds: new Map([[1, 4], [2, 6]]),
     })
     const view = render(<h.ChatView {...h.props} />)
-    // Branch renders only under assistant answers; user bubbles keep copy alone.
-    expect(view.getAllByRole('button', { name: '复制' })).toHaveLength(4)
+    // Copy: both user rows, the mid-turn answer row, and the two footers.
+    expect(view.getAllByRole('button', { name: '复制' })).toHaveLength(5)
     const branchButtons = view.getAllByRole('button', { name: '在新对话中分支' })
-    expect(branchButtons).toHaveLength(2)
-    expect(branchButtons.map(button => button.getAttribute('aria-disabled'))).toEqual([null, null])
+    expect(branchButtons).toHaveLength(5)
+    h.forkAt.mockClear()
+    for (const button of branchButtons) fireEvent.click(button)
+    expect(h.forkAt.mock.calls).toEqual([
+      [1, 'message'], [2, 'message'], [4, 'footer'], [5, 'message'], [6, 'footer'],
+    ])
   })
 
   it('keeps every Assistant reply visible while the whole Turn folds its process', () => {
@@ -3460,7 +3471,9 @@ describe('ChatView', () => {
     }
   })
 
-  it('withholds assistant IconActions while the turn is still running', () => {
+  // fork(fork-anywhere): a settled answer of a running Turn carries row chrome;
+  // once it becomes the closing answer its row folds into the Turn footer.
+  it('moves the settled narration chrome from the row into the footer when the Turn closes', () => {
     const h = makeHarness({
       runningCalls: [runningCall('a')],
       nodes: [
@@ -3473,17 +3486,25 @@ describe('ChatView', () => {
       turnEnds: new Map([[1, 3]]),
     }, { running: true })
     const view = render(<h.ChatView {...h.props} />)
-    // 2 user + the settled turn-1 tail, which keeps its seat while a later
-    // turn runs; turn 2's narration stays chrome-free while its tool runs, so
-    // the footer never appears and then moves.
-    expect(view.getAllByRole('button', { name: '复制' })).toHaveLength(3)
+    // 2 user rows + the settled turn-1 tail (its seat keeps while a later turn
+    // runs) + turn 2's settled narration, whose row actions show while its tool
+    // runs — the footer never appears and then moves.
+    expect(view.getAllByRole('button', { name: '复制' })).toHaveLength(4)
     expect(view.getByText('mid-turn text')).toBeTruthy()
+    expect(view.getAllByRole('button', { name: '在新对话中分支' })).toHaveLength(4)
     // turn/end lands: the same node becomes the settled answer and takes the seat.
     act(() => {
       h.setSession({ running: false })
       h.setChat({ runningCalls: [], turnEnds: new Map([[1, 3], [2, 6]]) })
     })
+    // The narration row folds into the footer: copy count is unchanged, and the
+    // branch count stays four with the footer cut replacing the row cut.
     expect(view.getAllByRole('button', { name: '复制' })).toHaveLength(4)
+    expect(view.getAllByRole('button', { name: '在新对话中分支' })).toHaveLength(4)
+    h.forkAt.mockClear()
+    const branchButtons = view.getAllByRole('button', { name: '在新对话中分支' })
+    fireEvent.click(branchButtons[3]!)
+    expect(h.forkAt).toHaveBeenLastCalledWith(6, 'footer')
   })
 
   it('the assistant footer omits turn run time', () => {
@@ -3643,21 +3664,27 @@ describe('ChatView', () => {
     expect(view.queryByText(/用时/)).toBeNull()
   })
 
-  it('enables fork only on the finalized assistant at the completed transcript tail', () => {
+  // fork(fork-anywhere): branch renders on every durable row and the footer —
+  // always enabled, gated only by session/fork access — so each click names the
+  // exact cut it wants: a row's presentation anchor or the turn/end boundary.
+  it('forks from the user row and the Turn footer at their own boundaries', () => {
     const h = makeHarness({
       nodes: [user(1, 'question'), assistant(2, 'answer')],
       turnEnds: new Map([[1, 3]]),
     })
     const view = render(<h.ChatView {...h.props} />)
-    // The user bubble offers no branch; the settled answer's is live.
+    // The user row cuts at its own message; the settled answer's actions live
+    // in the footer, which cuts at the turn/end boundary.
     const buttons = view.getAllByRole('button', { name: '在新对话中分支' })
-    expect(buttons).toHaveLength(1)
-    expect(buttons[0]!.getAttribute('aria-disabled')).toBeNull()
+    expect(buttons).toHaveLength(2)
+    expect(buttons.map(button => button.getAttribute('aria-disabled'))).toEqual([null, null])
     fireEvent.click(buttons[0]!)
-    expect(h.forkAt.mock.calls).toEqual([[3]])
+    expect(h.forkAt).toHaveBeenLastCalledWith(1, 'message')
+    fireEvent.click(buttons[1]!)
+    expect(h.forkAt).toHaveBeenLastCalledWith(3, 'footer')
   })
 
-  it('disables fork when the indexed Turn has a later steering Node', () => {
+  it('keeps fork available on user and steering rows with later evidence in the Turn', () => {
     const base = chatSnapshotFixture({
       nodes: [user(1, 'question'), assistant(2, 'answer')],
       turnEnds: new Map([[1, 4]]),
@@ -3674,18 +3701,19 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     expect(view.getByText('change direction')).toBeTruthy()
     expect(chat.locations.getTurn(1)).toContain(later.key)
-    const branch = view.getByRole('button', { name: '在新对话中分支' })
-    expect(branch.getAttribute('aria-disabled')).toBe('true')
-    fireEvent.pointerDown(branch, { pointerType: 'touch' })
-    fireEvent.click(branch)
-    expect(h.forkAt).not.toHaveBeenCalled()
-    expect(view.getByRole('tooltip', { hidden: true }).textContent).toBe(h.props.t('message.branchUnavailable'))
-    fireEvent.pointerDown(branch, { pointerType: 'touch' })
-    fireEvent.click(branch)
-    expect(view.queryByRole('tooltip', { hidden: true })).toBeNull()
+    // The closing answer folds into the footer; user, steering, and footer all fork.
+    const branch = view.getAllByRole('button', { name: '在新对话中分支' })
+    expect(branch.map(button => button.getAttribute('aria-disabled'))).toEqual([null, null, null])
+    h.forkAt.mockClear()
+    fireEvent.click(branch[0]!)
+    expect(h.forkAt).toHaveBeenLastCalledWith(1, 'message')
+    fireEvent.click(branch[1]!)
+    expect(h.forkAt).toHaveBeenLastCalledWith(3, 'message')
+    fireEvent.click(branch[2]!)
+    expect(h.forkAt).toHaveBeenLastCalledWith(4, 'footer')
   })
 
-  it('keeps final content actions but disables branch when Tool and interrupted Think follow it', () => {
+  it('keeps final content actions in the footer and withholds a row branch from a fractional interruption anchor', () => {
     const interruptedThink: AssistantMessageNode = {
       kind: 'assistant', seq: 4.1, time: 4_100, turn: 1, step: 2,
       blocks: [{ kind: 'reasoning', text: 'bad path' }], interrupted: true,
@@ -3695,15 +3723,21 @@ describe('ChatView', () => {
       turnEnds: new Map([[1, 5]]),
     })
     const view = render(<h.ChatView {...h.props} />)
+    // Copy lives on the user row and the footer; the interrupted think anchors
+    // at a fractional synthetic seq that addresses no durable event, so its row
+    // offers no actions.
     expect(view.getAllByRole('button', { name: '复制' })).toHaveLength(2)
     const buttons = view.getAllByRole('button', { name: '在新对话中分支' })
-    expect(buttons).toHaveLength(1)
-    expect(buttons[0]!.getAttribute('aria-disabled')).toBe('true')
+    expect(buttons).toHaveLength(2)
+    expect(buttons.map(button => button.getAttribute('aria-disabled'))).toEqual([null, null])
+    h.forkAt.mockClear()
     fireEvent.click(buttons[0]!)
-    expect(h.forkAt).not.toHaveBeenCalled()
+    expect(h.forkAt).toHaveBeenLastCalledWith(1, 'message')
+    fireEvent.click(buttons[1]!)
+    expect(h.forkAt).toHaveBeenLastCalledWith(5, 'footer')
   })
 
-  it('omits the Turn Tail branch action when the Session access snapshot excludes session/fork', () => {
+  it('omits every branch action when the Session access snapshot excludes session/fork', () => {
     const h = makeHarness({ nodes: [user(1, 'question'), assistant(2, 'answer')], turnEnds: new Map([[1, 3]]) })
     const useAccess = vi.fn((endpoint: string) => endpoint !== 'session/fork')
     // Chat Node renderers read the harness's standard props object, so the override goes there.

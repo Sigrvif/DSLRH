@@ -55,6 +55,9 @@ function viewProps(data: UserMessageNode | SteeringMessageNode): ChatNodeViewPro
   } as ChatConversationViewNode
   const props: Partial<Omit<ChatNodeViewProps, 'node'>> & { node: ChatConversationViewNode } = {
     node, t, loadImage: unusedImageLoader, renderFactorySlot: renderUserFactory, openFile: vi.fn(),
+    // fork(fork-anywhere): the row carries the branch wiring from the standard kit.
+    forkAt: vi.fn(),
+    useAccess: () => true,
   }
   return props as ChatNodeViewProps<'user' | 'steering'>
 }

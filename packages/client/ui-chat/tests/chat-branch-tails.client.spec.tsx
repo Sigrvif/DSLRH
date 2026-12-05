@@ -40,7 +40,13 @@ const userSlots: PropsRenderSlots<'conversation.chat.user.before'> = {
   SessionProvider: ({ children }) => <>{children}</>,
 }
 let renderUserContent: ReturnType<typeof createUserContentFixture>
-beforeEach(() => { renderUserContent = createUserContentFixture() })
+// fork(fork-anywhere): row renders carry the branch wiring so assertions can
+// watch the exact cut each row requests.
+const forkAtSpy = vi.fn()
+beforeEach(() => {
+  renderUserContent = createUserContentFixture()
+  forkAtSpy.mockReset()
+})
 const RETRY_ID = 'retry-fixture' as Extract<ConversationNode, { kind: 'model-retry' }>['retryId']
 
 // Recency scans the whole transcript; a detached fixture is its own latest row.
@@ -84,6 +90,9 @@ function MessageItem({ node, t: translate, referenceLabels, skillNames }: Messag
   const props: Partial<Omit<ChatNodeViewProps, 'node'>> & { node: ChatConversationViewNode } = {
     node: viewNode, t: translate, loadImage: unusedImageLoader, renderFactorySlot: renderUserFactory,
     openFile: vi.fn(), useChat: useDetachedChat,
+    // fork(fork-anywhere): the standard kit's branch wiring, allowed by default.
+    forkAt: forkAtSpy,
+    useAccess: () => true,
   }
   switch (node.kind) {
     case 'user':
@@ -175,7 +184,8 @@ describe('MessageItem arms', () => {
     expect(resolved.container.textContent).toContain('/123 then ')
   })
 
-  it('user bubbles expose clock / copy and neither branch nor edit; copy writes the text', () => {
+  // fork(fork-anywhere): user bubbles expose clock / copy / branch; copy writes the text.
+  it('user bubbles expose clock / copy / branch and no edit; copy writes the text', () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -199,10 +209,12 @@ describe('MessageItem arms', () => {
     expect(stack?.contains(screen.getByText('14:24'))).toBe(false)
     expect(stack?.contains(screen.getByRole('button', { name: '复制' }))).toBe(false)
     expect(stack?.nextElementSibling?.contains(screen.getByRole('button', { name: '复制' }))).toBe(true)
-    expect(screen.queryByRole('button', { name: '在新对话中分支' })).toBeNull()
+    expect(stack?.nextElementSibling?.contains(screen.getByRole('button', { name: '在新对话中分支' }))).toBe(true)
     expect(screen.queryByRole('button', { name: '编辑' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '复制' }))
     expect(writeText).toHaveBeenCalledWith('hello bubble')
+    fireEvent.click(screen.getByRole('button', { name: '在新对话中分支' }))
+    expect(forkAtSpy).toHaveBeenCalledWith(1, 'message')
   })
 
   it('user copy falls back to execCommand when clipboard.writeText is unavailable', () => {
@@ -349,7 +361,9 @@ describe('MessageItem arms', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('consumed steering renders as a plain user bubble and keeps copy without branch', () => {
+  // fork(fork-anywhere): a consumed steering row renders as a plain user bubble
+  // with copy and its own branch action.
+  it('consumed steering renders as a plain user bubble with copy and branch', () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -367,7 +381,8 @@ describe('MessageItem arms', () => {
     expect(view.getByText(/附加内容块/)).toBeTruthy()
     fireEvent.click(view.getByRole('button', { name: '复制' }))
     expect(writeText).toHaveBeenCalledWith('steer!')
-    expect(view.queryByRole('button', { name: '在新对话中分支' })).toBeNull()
+    fireEvent.click(view.getByRole('button', { name: '在新对话中分支' }))
+    expect(forkAtSpy).toHaveBeenCalledWith(2, 'message')
   })
 
   it('context uses the Tool calls disclosure chrome and keeps its body collapsed by default', () => {

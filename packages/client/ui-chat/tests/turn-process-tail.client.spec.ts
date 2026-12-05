@@ -128,7 +128,8 @@ describe('Turn nodes in partial windows', () => {
     expect(current.location).toMatchObject(kind === 'attempt'
       ? { kind: 'step', turn: { turn: 1 }, step: { step: 1 } }
       : { kind: 'turn', turn: { turn: 1 } })
-    expect(current.data).toMatchObject({ turn: 1, seq: 4, closing: null, branchUnavailable: true })
+    // fork(fork-anywhere): the tail data no longer carries a branch gate.
+    expect(current.data).toMatchObject({ turn: 1, seq: 4, closing: null })
     expect(after.timeline.turns.get(1)?.steps[0]?.data.get('assistant-step')).toBeUndefined()
     expect(after.nodes.values().find(node => node.kind === 'assistant-step')?.visibility).toBe('hidden')
     expect(after.order).toEqual([tail.key])

@@ -1909,7 +1909,9 @@ describe('built-in conversation node Definitions', () => {
     ])
   })
 
-  it('keeps branching unavailable when a tool result follows the closing Assistant', () => {
+  // fork(fork-anywhere): the tail no longer tracks a branch gate; it still resolves
+  // the closing Assistant when later evidence (a tool result) follows it.
+  it('resolves the closing Assistant when a tool result follows it', () => {
     const value = assembler([
       at(1, 'turn/start', { turn: 1 }),
       at(2, 'step/start', { turn: 1, step: 1 }),
@@ -1930,7 +1932,6 @@ describe('built-in conversation node Definitions', () => {
 
     const tail = node(snapshot(value), 'turn-tail')?.data as TurnTailChatData
     expect(tail.closing?.finalNode.seq).toBe(3)
-    expect(tail.branchUnavailable).toBe(true)
   })
 
   it('publishes exact Turn usage only after pagination supplies the full lifecycle window', () => {

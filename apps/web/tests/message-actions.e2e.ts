@@ -248,22 +248,19 @@ describe('web e2e: message IconActions and clocks on settled history', () => {
       { timeout: 10_000 },
     ).toBe(0)
 
-    // Focus-reveal the footers (hover:hover keeps them opacity-hidden until
-    // hover/focus-within). Branch renders only under assistant answers — user
-    // bubbles carry none — and only a completed transcript tail enables it.
+    // Focus-reveal the actions rows (hover:hover keeps them opacity-hidden until
+    // hover/focus-within). fork(fork-anywhere): every durable row carries branch —
+    // three user rows plus three Turn footers (the closing answers fold into the
+    // footers) — and none of them is ever disabled.
     const copyButtons = page.getByRole('button', { name: 'Copy' })
     await expect.poll(() => copyButtons.count(), { timeout: 10_000 }).toBeGreaterThanOrEqual(4)
     await copyButtons.first().focus()
     const branchButtons = page.getByRole('button', { name: 'Branch into a new conversation' })
-    await expect.poll(() => branchButtons.count(), { timeout: 5_000 }).toBe(3)
+    await expect.poll(() => branchButtons.count(), { timeout: 5_000 }).toBe(6)
     await expect.poll(
       () => branchButtons.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-disabled'))),
       { timeout: 5_000 },
-    ).toEqual(['true', null, null])
-    await branchButtons.first().press('Shift+Tab')
-    await page.keyboard.press('Tab')
-    await expect.poll(() => page.getByRole('tooltip').allTextContents(), { timeout: 5_000 })
-      .toEqual(['Available only on the last message of a completed turn'])
+    ).toEqual([null, null, null, null, null, null])
     await expect.poll(() => page.getByRole('button', { name: 'Edit' }).count(), { timeout: 5_000 }).toBe(0)
   }, 60_000)
 
@@ -373,8 +370,10 @@ describe('web e2e: message IconActions and clocks on settled history', () => {
   it.skipIf(MODE === 'record')('forks through the settled-message and session-row actions', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-message-fork'))
     // The second answer is followed by another completed user turn in the source.
+    // fork(fork-anywhere): the row order is user1, footer1, user2, footer2, … —
+    // index 3 is Turn 2's footer, the boundary that drops Turn 3.
     const existing = new Set(scaffold.ctx.agents.list().map(agent => agent.id))
-    await page.getByRole('button', { name: 'Branch into a new conversation' }).nth(1).click()
+    await page.getByRole('button', { name: 'Branch into a new conversation' }).nth(3).click()
     await expect.poll(
       () => scaffold.ctx.agents.list().find(agent => !existing.has(agent.id)),
       { timeout: 15_000 },

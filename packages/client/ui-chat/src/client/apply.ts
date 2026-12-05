@@ -49,6 +49,25 @@ import { PerformanceUsagePolicy } from './performance-usage.ts'
 import { useTurnDataValue } from './chat/use-turn-data.ts'
 import { bindDisclosure } from './chat/use-disclosure.ts'
 import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
+import type { MessageId } from '@deepseek-ai/dsh-llm/brand'
+import type { AssistantChatData } from './contract/chat-nodes.ts'
+import type { SteeringMessageNode, UserMessageNode } from './contract/snapshot.ts'
+
+// fork(fork-anywhere): resolve the durable message id presented at an exact seq —
+// the row a message-level fork cut addresses. User rows carry their anchor seq
+// directly; Assistant rows resolve through their settled final node.
+function rowMessageIdAt(snapshot: ChatSnapshot, seq: number): MessageId | undefined {
+  for (const node of snapshot.nodes.values()) {
+    if (node.kind === 'user' || node.kind === 'steering') {
+      const data = node.data as UserMessageNode | SteeringMessageNode
+      if (data.seq === seq) return data.messageId
+    } else if (node.kind === 'assistant-step') {
+      const final = (node.data as AssistantChatData).finalNode
+      if (final !== undefined && final.seq === seq) return final.messageId
+    }
+  }
+  return undefined
+}
 
 /** Bind group and header visibility to the viewport of one flow render. */
 export const CHAT_FLOW_INJECT: ChatFlowInjected = {
@@ -296,11 +315,16 @@ export function apply(ctx: Context): void {
             },
             read: () => chatScrollPositions.get(sessionId) ?? null,
           },
-          forkAt: (seq) => {
-            const turn = [...chat.getSnapshot().timeline.turns.values()].find(turn => turn.end?.seq === seq)
+          // fork(fork-anywhere): every durable message row forks at its own anchor seq.
+          // The analytics message id resolves from the Turn footer when the cut is a
+          // turn/end, and otherwise from whichever node presents that seq.
+          forkAt: (seq: number, origin: 'footer' | 'message' = 'footer') => {
+            const snapshot = chat.getSnapshot()
+            const turn = [...snapshot.timeline.turns.values()].find(turn => turn.end?.seq === seq)
             const messageId = turn?.data.get('turn-tail')?.closing?.finalNode.messageId
+              ?? rowMessageIdAt(snapshot, seq)
             ctx.sessions.fork({ sessionId, atSeq: seq, increaseTitle: true, onCreated: (childId) => {
-              ctx.get('productAnalytics')?.track('branch_session_click', { session_id: childId, parent_session_id: sessionId, ...messageId === undefined ? {} : { parent_message_id: messageId }, click_position: 'footer' })
+              ctx.get('productAnalytics')?.track('branch_session_click', { session_id: childId, parent_session_id: sessionId, ...messageId === undefined ? {} : { parent_message_id: messageId }, click_position: origin })
             } })
               .then((childId) => { ctx.uiWorkspace.openSession(childId) })
               .catch(() => {

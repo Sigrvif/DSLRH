@@ -230,7 +230,8 @@ export interface ChatNodeOwnerProps {
   cwd?: string | undefined
   openFile: (path: string, options?: OpenFileOptions) => void
   inspectCall: ((callId: ToolCallId) => void) | undefined
-  forkAt: (seq: number) => void
+  // fork(fork-anywhere): origin records whether the branch ran from the Turn footer or a message row.
+  forkAt: (seq: number, origin?: 'footer' | 'message') => void
   /** Session-authorized image loader supplied by the Chat view. */
   loadImage: MessageImageLoader
   fileMentions: (owner: TurnTailOwnerProps) => MarkdownFileMentions | undefined
@@ -343,7 +344,8 @@ export interface ChatViewInjected {
     save: (position: ChatScrollPosition | null) => void
     read: () => ChatScrollPosition | null
   }
-  forkAt: (seq: number) => void
+  // fork(fork-anywhere): origin records whether the branch ran from the Turn footer or a message row.
+  forkAt: (seq: number, origin?: 'footer' | 'message') => void
   fileMentions: (owner: TurnTailOwnerProps) => MarkdownFileMentions | undefined
 }
 

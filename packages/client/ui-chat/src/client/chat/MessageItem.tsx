@@ -337,8 +337,10 @@ export function PendingSubmissionBubble({ submission, loadImage, renderFactorySl
  * declared by the `user` registration alone, so a steering row renders the same
  * bubble without asking for it.
  */
+// fork(fork-anywhere): the icon row carries the branch action, cutting at this
+// message's presentation anchor (a context-edited row forks at the original it cites).
 export const UserMessageNodeView = memo(function UserMessageNodeView({
-  node, renderFactorySlot, loadImage, renderSlotChain, promptActions, t,
+  node, renderFactorySlot, loadImage, renderSlotChain, promptActions, forkAt, useAccess, t,
 }: ChatNodeViewProps<'user' | 'steering'> & {
   /** Bound by the `user` keyed registration, the only entry that declares the seat. */
   renderSlotChain: PropsRenderSlots<'conversation.chat.user.before'>['renderSlotChain']
@@ -346,6 +348,7 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
   promptActions?: ReactNode
 }) {
   const data = node.data
+  const forkAllowed = useAccess('session/fork')
   return (
     <UserStyleBubble
       node={node}
@@ -363,6 +366,8 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
           time={data.time}
           clock="start"
           className={css.actions}
+          // The anchor seq keeps pairing facts: a context-edited row cuts at the original it cites.
+          onBranch={forkAllowed ? () => { forkAt(data.seq, 'message') } : undefined}
           t={t}
           // fork(context-editor): plugin-owned prompt actions (durable rows only).
           extraActions={promptActions ?? null}
