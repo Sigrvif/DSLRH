@@ -4,7 +4,7 @@ import type {
   SteeringMessageNode, UserMessageNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 
-import { isAppendSurfaceEvent, isContextEditReplacement, isReplacementSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
+import { contextEditAnchorSeq, isAppendSurfaceEvent, isContextEditReplacement, isReplacementSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
 import type { InboxState } from './inbox.ts'
 import type { ProcessEvidenceState } from './turn-process.ts'
 import { chatNode, contextLocation } from './common.ts'
@@ -101,6 +101,9 @@ export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
   start: (_context, match, reader) => {
     const event = match.event
     if (event.type !== 'user/message') throw new Error('input-message start requires user/message')
+    // fork(context-editor): a replacement presents at the seq of the original
+    // it cites, so the bubble keeps its position and pairing facts.
+    const seq = contextEditAnchorSeq(event) ?? event.seq
     if (event.data.source.kind !== 'user') {
       const nextTurn = reader.previous<InboxState>('inbox-next-turn')?.state
       const nextStep = reader.previous<InboxState>('inbox-next-step')?.state
@@ -115,6 +118,7 @@ export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
 
       return {
         ...contextMessage(event, event.data),
+        seq,
         waking: nextTurn?.currentClaimed.has(String(event.data.id)) === true || idleSteer,
       }
     }
@@ -124,7 +128,7 @@ export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
       ? {
         kind: 'steering',
         messageId: event.data.id,
-        seq: event.seq,
+        seq,
         time: event.time,
         content: event.data.content,
         source: event.data.source,
@@ -135,7 +139,7 @@ export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
       : {
         kind: 'user',
         messageId: event.data.id,
-        seq: event.seq,
+        seq,
         time: event.time,
         content: event.data.content,
         source: event.data.source,

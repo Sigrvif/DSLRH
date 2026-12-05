@@ -1216,4 +1216,48 @@ describe('Trajectory conversation Definitions', () => {
       { kind: 'steering', seq: 16 },
     ])
   })
+
+  // fork(context-editor): replacements present where their cited originals sat.
+  describe('context-edit replacements', () => {
+    const prompt = (text: string) => ({
+      id: 'prompt', role: 'user',
+      content: [{ type: 'text', text }],
+      source: { kind: 'user' },
+    })
+
+    function editedWindow(mode: 'edited' | 'excluded') {
+      return [
+        at(1, 'turn/start', { turn: 1 }),
+        at(2, 'step/start', { turn: 1, step: 1 }),
+        at(3, 'user/message', prompt('question')),
+        at(4, 'assistant/message', {
+          turn: 1, step: 1, message: assistantMessage('answer', 'Earlier response'),
+        }),
+        at(5, 'step/end', { turn: 1, step: 1 }),
+        at(6, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+        at(7, 'user/message', {
+          ...prompt(mode === 'excluded' ? '' : 'edited question'),
+          contextEdit: { mode },
+        }, { surfaceOp: { op: 'replace', startSeq: 3, endSeq: 3 }, sourceEventSeqs: [3] }),
+      ]
+    }
+
+    it('renders the edited prompt at the position of its original row', () => {
+      const turns = deriveTrajectoryLayout({
+        ...snapshot(assembler(editedWindow('edited'))),
+        nodes: snapshot(assembler(editedWindow('edited'))).eventNodes,
+      }, t)
+      const cells = turns.find(value => value.turn === 1)?.groups
+        .flatMap(group => group.cells
+          .map(cell => cell.requestOnly ? '[request]' : cell.previewMarkdown || cell.text)
+          .filter(Boolean))
+      expect(cells).toEqual(['edited question', 'Earlier response'])
+    })
+
+    it('folds an excluded range away from the request rows', () => {
+      const value = snapshot(assembler(editedWindow('excluded')))
+      // No user node at all: the exclusion stub never becomes a row.
+      expect(value.eventNodes.filter(node => node.kind === 'user')).toEqual([])
+    })
+  })
 })

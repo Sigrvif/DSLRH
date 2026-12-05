@@ -3,7 +3,7 @@ import type {
   AssistantBlock, AssistantMessageNode, ConversationLocation, ConversationMatch,
   ConversationNodeContext, ConversationNodeDefinition,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { isContextEditReplacement } from '@deepseek-ai/dsh-session/surface'
+import { contextEditAnchorSeq, isContextEditReplacement } from '@deepseek-ai/dsh-session/surface'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-llm-retry/types'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
@@ -208,7 +208,9 @@ function finalNode(
     const event = final.event
     return {
       kind: 'assistant',
-      seq: event.seq,
+      // fork(context-editor): a replacement settles at its cited original's seq,
+      // so the step's presentation anchor stays where the answer lived.
+      seq: contextEditAnchorSeq(event) ?? event.seq,
       messageId: event.data.message.id,
       time: event.time,
       turn: state.turn,

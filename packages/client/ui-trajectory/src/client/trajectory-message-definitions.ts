@@ -4,6 +4,8 @@ import type {
   SteeringMessageNode, UserMessageNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-agent/types'
+// fork(context-editor): replacements present at their cited originals' position.
+import { contextEditAnchorSeq, isContextEditReplacement } from '@deepseek-ai/dsh-session/surface'
 import { trajectoryNode } from './trajectory-definition-common.ts'
 import { contextForm, contextProducer } from './trajectory-event-projection.ts'
 
@@ -137,6 +139,13 @@ const trajectoryMessageDefinition: ConversationNodeDefinition<MessageNode> = {
   kind: 'trajectory-input-message',
   target: 'trajectory',
   match: (event) => {
+    // fork(context-editor): an excluded replacement folds away entirely; an
+    // edited one renders its effective content at the cited position.
+    if (event.type === 'user/message' && isContextEditReplacement(event)) {
+      return (event.data as { contextEdit?: { mode?: string } }).contextEdit?.mode === 'excluded'
+        ? null
+        : { id: String(event.seq), role: 'start' }
+    }
     return event.type === 'user/message' || event.type === 'developer/message'
       ? { id: String(event.seq), role: 'start' }
       : null
@@ -158,10 +167,12 @@ const trajectoryMessageDefinition: ConversationNodeDefinition<MessageNode> = {
       throw new Error('trajectory-input-message start requires user/message')
     }
     const event = match.event
+    // fork(context-editor): the row sits at the seq of the original it cites.
+    const seq = contextEditAnchorSeq(event) ?? event.seq
     if (event.data.source.kind !== 'user') {
       return {
         kind: 'context',
-        seq: event.seq,
+        seq,
         time: event.time,
         content: event.data.content,
         source: event.data.source,
@@ -175,14 +186,14 @@ const trajectoryMessageDefinition: ConversationNodeDefinition<MessageNode> = {
       ? {
         kind: 'steering',
         messageId: event.data.id,
-        seq: event.seq,
+        seq,
         time: event.time,
         content: event.data.content,
         source: event.data.source,
       }
       : {
         kind: 'user',
-        seq: event.seq,
+        seq,
         time: event.time,
         content: event.data.content,
         source: event.data.source,

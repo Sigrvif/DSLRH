@@ -796,3 +796,26 @@ export function contextEditShadowedSeqs(entries: readonly ContextEditIntakeEntry
   }
   return shadowed
 }
+
+/**
+ * The seq a Context Editor replacement presents at: the earliest event it
+ * cites. Every view anchor (bubble position, row position, turn membership)
+ * uses this instead of the replacement's own log seq, so an edit renders
+ * where its original sat. Non-replacements yield undefined.
+ * @param event - a session event; marker, surface op, and citations are read.
+ * @returns the earliest cited seq, or undefined when the event is not a replacement.
+ */
+export function contextEditAnchorSeq(event: {
+  readonly data?: unknown
+  readonly surfaceOp?: unknown
+  readonly sourceEventSeqs?: readonly number[]
+}): number | undefined {
+  if (!isContextEditReplacement(event)) return undefined
+  const cited = event.sourceEventSeqs
+  if (cited === undefined || cited.length === 0) return undefined
+  let earliest = cited[0] ?? Number.POSITIVE_INFINITY
+  for (const seq of cited) {
+    if (seq < earliest) earliest = seq
+  }
+  return earliest
+}

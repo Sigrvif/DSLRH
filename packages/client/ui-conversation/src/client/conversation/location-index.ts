@@ -2,6 +2,8 @@ import {
   type AssistantLiveChunkEvent, type SessionEventLike, type SessionEventLikeEntry,
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import { notifySubscribers } from '@deepseek-ai/dsh-client-store'
+// fork(context-editor): replacements resolve to their cited source's location.
+import { isContextEditReplacement } from '@deepseek-ai/dsh-session/surface'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import type {
   ConversationLocation, ConversationLocationData,
@@ -158,6 +160,29 @@ function sameReferences<T>(left: readonly T[], right: readonly T[]): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index])
 }
 
+// fork(context-editor): a Context-tab replacement presents at the location of
+// the earliest event it cites, not where the append landed. Coordinates are
+// read from the same rebuild pass — cited seqs always precede their
+// replacement — and an unloaded citation keeps the natural fallback.
+function citedCoordinates(
+  event: SessionEventLike,
+  indexed: ReadonlyMap<number, Coordinates>,
+): Coordinates | undefined {
+  if (!isContextEditReplacement(event)) return undefined
+  const cited = (event as { sourceEventSeqs?: unknown }).sourceEventSeqs
+  if (!Array.isArray(cited) || cited.length === 0) return undefined
+  let earliest = Number(cited[0])
+  for (const seq of cited) {
+    const value = Number(seq)
+    if (Number.isSafeInteger(value) && value < earliest) earliest = value
+  }
+  const source = indexed.get(earliest)
+  if (source === undefined || source.turn === undefined) return undefined
+  return source.step === undefined
+    ? { turn: source.turn, location: undefined }
+    : { turn: source.turn, step: source.step, location: undefined }
+}
+
 function sameStep(left: StepLocation | undefined, right: StepLocation): boolean {
   return left !== undefined
     && left.start === right.start && left.end === right.end && left.status === right.status
@@ -312,7 +337,9 @@ export class ConversationLocationIndex {
     }
 
     for (const { event } of entries) {
-      const explicit = payloadCoordinates(event)
+      let explicit = payloadCoordinates(event)
+      const cited = citedCoordinates(event, coordinates)
+      if (cited !== undefined) explicit = cited
       if (event.type === 'turn/start') {
         currentTurn = event.data.turn
         currentStep = undefined

@@ -3,7 +3,7 @@ import type {
   ConversationMatch, ConversationNodeContext, ConversationNodeDefinition, PreparingToolCall, StartedToolCall,
   ToolCallBlock, ToolResultNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
+import { contextEditAnchorSeq, isAppendSurfaceEvent, isContextEditReplacement } from '@deepseek-ai/dsh-session/surface'
 import type {} from '@deepseek-ai/dsh-tool-executor-ptc/client'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import type { ChatNode, ToolChatData } from '../contract/chat-nodes.ts'
@@ -102,7 +102,8 @@ function rootResult(match: ConversationMatch, previous?: StartedToolCall): ToolR
   const message = match.event.data.message
   return {
     kind: 'tool-result',
-    seq: match.event.seq,
+    // fork(context-editor): a replacement result settles at its cited call's seq.
+    seq: contextEditAnchorSeq(match.event) ?? match.event.seq,
     time: match.event.time,
     callId: String(message.source.callId),
     name: previous?.name ?? '',
@@ -302,7 +303,8 @@ export const toolDefinition: ConversationNodeDefinition<ToolState> = {
       return chunk.type === 'tool-call-delta' ? { id: String(chunk.id), role: 'start' } : null
     }
     if (event.type === 'tool/call') return { id: String(event.data.callId), role: 'start' }
-    if (event.type === 'tool/result' && isAppendSurfaceEvent(event)) {
+    if (event.type === 'tool/result' && (isAppendSurfaceEvent(event) || isContextEditReplacement(event))) {
+      // fork(context-editor): an edited result updates its call's row.
       return { id: String(event.data.message.source.callId), role: 'update' }
     }
     if (event.type === 'tool/ptc-dispatch-start' || event.type === 'tool/ptc-dispatch') {
