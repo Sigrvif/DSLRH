@@ -198,6 +198,10 @@ attention (`job_kill` stops one; `job_output`/`job_list` inspect). Closing
 the harness kills the whole process tree of everything it started; MCP
 servers and the included browser terminate through their own lifecycle.
 
+## Fork from any message; a capped model keeps going (2.4.42)
+
+The chat's **Branch into a new conversation** action used to be available only under the last answer of a completed turn. It now sits on every message — each of your prompts, every answer, and the turn footer — and always works: the new session inherits the conversation up to and including that message. A message you edited in the Context tab forks at its original position, inheriting the pre-edit wording. And when the model's answer is cut off by its output-token limit, the harness now continues on its own instead of ending the turn and waiting for you to type "continue" — nothing is sent to the model, it simply keeps going (at most five such continuations per turn; anything you type always takes priority).
+
 ## Context edits land where they happened (2.4.41)
 
 An edited prompt, answer, or tool result used to appear as a new row at the bottom of Chat and Trajectory instead of replacing its original in place — the model always saw the edit in the right position, this was display only. Edited context now presents where the original sat. And an edit made while the session is still running no longer fails with "session has an open turn": it is queued and applies the moment the turn completes; the Context tab shows a queued notice and refreshes on its own.

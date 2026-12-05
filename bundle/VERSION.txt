@@ -1,3 +1,34 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.42 (2026-12-05)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+      + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Fork from any message; a capped model keeps going (2.4.42)
+                      The chat's "Branch into a new conversation"
+                      action used to sit only under the last answer
+                      of a completed turn and rendered disabled
+                      everywhere else. It now renders on every
+                      durable message -- each user prompt, every
+                      settled answer, and the turn footer -- and is
+                      always enabled: the Host side always accepted
+                      a cut at any event, and a mid-turn cut receives
+                      synthetic "forked" closers (an unmatched tool
+                      call gets a result telling the model the parent
+                      may have finished it). A row forks at its
+                      presentation anchor, so a Context-edited row
+                      forks at the original it cites. And when a
+                      step ends because the model hit its output-
+                      token ceiling, the loop no longer ends the
+                      turn: it opens a bounded chain (at most five
+                      per turn) of continuation steps with NO new
+                      input -- no prompt is composed, no turn/end
+                      lands, no notice shows; the model keeps going.
+                      Queued or steering user input always outranks
+                      the chain, and once a step runs claimed input
+                      the turn ends after that step as before. A
+                      clean "completed" finish stays final.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.41 (2026-12-05)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
       + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
