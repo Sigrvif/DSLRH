@@ -1,16 +1,19 @@
 /** Typed wrapper over the mounted `contextEditor` remote (mount lives in remote.ts). */
 
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { CapturedRequest, ContextPreview, OverridesRecord } from '@deepseek-ai/dsh-context-editor/types'
+import type { CapturedRequest, ContextPreview, EditPreview, OverridesRecord } from '@deepseek-ai/dsh-context-editor/types'
 
 /** The subset of `ctx.remote.contextEditor` the view consumes (mock-friendly). */
 export interface ContextEditorApi {
   preview(args: { sessionId: SessionId }): Promise<ContextPreview>
-  editMessage(args: { sessionId: SessionId; targetSeq: number; text: string; blockIndex?: number }): Promise<ContextPreview>
-  excludeRange(args: { sessionId: SessionId; startSeq: number; endSeq: number }): Promise<ContextPreview>
-  excludeFrom(args: { sessionId: SessionId; startSeq: number }): Promise<ContextPreview>
-  restoreRange(args: { sessionId: SessionId; startSeq: number; endSeq: number }): Promise<ContextPreview>
-  expandCheckpoint(args: { sessionId: SessionId; checkpointSeq: number }): Promise<ContextPreview>
+  // fork(context-editor): the edit remotes report queued edits (an open turn
+  // defers them); pendingEdits reports the queue while it drains.
+  editMessage(args: { sessionId: SessionId; targetSeq: number; text: string; blockIndex?: number }): Promise<EditPreview>
+  excludeRange(args: { sessionId: SessionId; startSeq: number; endSeq: number }): Promise<EditPreview>
+  excludeFrom(args: { sessionId: SessionId; startSeq: number }): Promise<EditPreview>
+  restoreRange(args: { sessionId: SessionId; startSeq: number; endSeq: number }): Promise<EditPreview>
+  expandCheckpoint(args: { sessionId: SessionId; checkpointSeq: number }): Promise<EditPreview>
+  pendingEdits(args: { sessionId: SessionId; reset?: boolean }): Promise<{ pending: number; errors: string[] }>
   createRecoveryBranch(args: { sessionId: SessionId; boundarySeq: number }): Promise<{ sessionId: SessionId }>
   condenseRange(args: { sessionId: SessionId; startSeq: number; endSeq: number; instruction?: string }): Promise<{ compactionId: string }>
   listRequests(args: { sessionId: SessionId; before?: number }): Promise<{

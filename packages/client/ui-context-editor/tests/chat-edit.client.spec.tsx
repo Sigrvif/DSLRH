@@ -26,16 +26,22 @@ function labelsOf(): (key: string) => string {
   return (key: string) => (en as Record<string, string>)[key] ?? key
 }
 
+/** The empty effective preview the mocks answer with. */
+function emptyPreview() {
+  return { sessionId: 's', rows: [], totalTokens: 0, config: {} }
+}
+
 function mockApi(): ContextEditorApi & {
   excludeFrom: ReturnType<typeof vi.fn>
 } {
   return {
-    excludeFrom: vi.fn(() => Promise.resolve({ sessionId: 's', rows: [], totalTokens: 0, config: {} })),
-    preview: () => Promise.resolve({ sessionId: 's', rows: [], totalTokens: 0, config: {} }),
+    excludeFrom: vi.fn(() => Promise.resolve({ preview: emptyPreview(), pending: 0 })),
+    preview: () => Promise.resolve(emptyPreview()),
     editMessage: () => { throw new Error('unused') },
     excludeRange: () => { throw new Error('unused') },
     restoreRange: () => { throw new Error('unused') },
     expandCheckpoint: () => { throw new Error('unused') },
+    pendingEdits: () => Promise.resolve({ pending: 0, errors: [] }),
     createRecoveryBranch: () => { throw new Error('unused') },
     condenseRange: () => { throw new Error('unused') },
     listRequests: () => Promise.resolve({ entries: [], hasMore: false, captureDegraded: false }),

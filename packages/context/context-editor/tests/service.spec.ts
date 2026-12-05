@@ -1,5 +1,5 @@
 /** The contextEditor remote: preview over live and cold sessions, request-log paging. */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -147,7 +147,8 @@ describe('ContextEditorService', () => {
     session.append('turn/end', { turn: 1, reason: { kind: 'stop' } as never })
     const userSeq = session.surface.nodes[0]!
     const end = session.surface.nodes[1]!
-    const preview = await service.excludeFrom({ sessionId: SessionId('svc-exclude-from'), startSeq: userSeq })
+    const result = await service.excludeFrom({ sessionId: SessionId('svc-exclude-from'), startSeq: userSeq })
+    const preview = result.preview
     expect(preview.rows).toHaveLength(1)
     expect(preview.rows[0]?.excluded).toBe(true)
     expect(preview.rows[0]?.excludes).toEqual([userSeq, end])
@@ -180,5 +181,64 @@ describe('ContextEditorService', () => {
     const record = await service.getRequest({ sessionId: SessionId('one'), seq: 1 })
     expect(record.model).toBe('m.gguf')
     await expect(service.getRequest({ sessionId: SessionId('one'), seq: 2 })).rejects.toThrow()
+  })
+
+  // fork(context-editor): an edit during an open turn queues for the turn's close.
+  describe('queued edits', () => {
+    async function runningSession(ctx: Context): Promise<{ session: ReturnType<Context['sessions']['create']>; userSeq: number }> {
+      const session = ctx.sessions.create(SessionId('svc-queue'))
+      session.append('turn/start', { turn: 1 })
+      session.append('user/message', createUserMessage({
+        content: [{ type: 'text', text: 'original' }],
+        source: { kind: 'user' },
+      }), { surfaceOp: 'append' })
+      const userSeq = session.surface.nodes[0]!
+      return { session, userSeq }
+    }
+
+    it('defers an edit made while the turn is open and applies it when the turn closes', async () => {
+      const { ctx, service } = await mounted()
+      const { session, userSeq } = await runningSession(ctx)
+      const result = await service.editMessage({ sessionId: SessionId('svc-queue'), targetSeq: userSeq, text: 'edited' })
+      // Queued, not applied: the model still sees the original wording.
+      expect(result.pending).toBe(1)
+      expect(result.preview.rows[0]?.text).toBe('original')
+      const still = await service.pendingEdits({ sessionId: SessionId('svc-queue') })
+      expect(still).toEqual({ pending: 1, errors: [] })
+
+      session.append('turn/end', { turn: 1, reason: { kind: 'stop' } as never })
+      await vi.waitFor(async () => {
+        expect((await service.pendingEdits({ sessionId: SessionId('svc-queue') })).pending).toBe(0)
+      })
+      const after = await service.preview({ sessionId: SessionId('svc-queue') })
+      expect(after.rows[0]?.text).toBe('edited')
+      expect((after.rows[0]?.editedFrom ?? [])[0]).toBe(userSeq)
+      await expect(service.pendingEdits({ sessionId: SessionId('svc-queue') })).resolves.toEqual({ pending: 0, errors: [] })
+    })
+
+    it('applies queued edits in request order and reports per-op failures without blocking the rest', async () => {
+      const { ctx, service } = await mounted()
+      const { session, userSeq } = await runningSession(ctx)
+      await service.editMessage({ sessionId: SessionId('svc-queue'), targetSeq: userSeq, text: 'edited' })
+      // A doomed op: nothing shadows the turn/start event, so this restore can never apply.
+      await service.restoreRange({ sessionId: SessionId('svc-queue'), startSeq: 0, endSeq: 0 })
+      session.append('turn/end', { turn: 1, reason: { kind: 'stop' } as never })
+      await vi.waitFor(async () => {
+        const report = await service.pendingEdits({ sessionId: SessionId('svc-queue') })
+        expect(report.pending).toBe(0)
+      })
+      const after = await service.preview({ sessionId: SessionId('svc-queue') })
+      expect(after.rows[0]?.text).toBe('edited')
+      const report = await service.pendingEdits({ sessionId: SessionId('svc-queue'), reset: true })
+      expect(report.errors).toHaveLength(1)
+    })
+
+    it('keeps refusing condense while a turn is open', async () => {
+      const { ctx, service } = await mounted()
+      const { userSeq } = await runningSession(ctx)
+      await expect(service.condenseRange({
+        sessionId: SessionId('svc-queue'), startSeq: userSeq, endSeq: userSeq,
+      })).rejects.toThrow(/open turn/)
+    })
   })
 })

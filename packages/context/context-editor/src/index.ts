@@ -10,5 +10,6 @@ export type {
   CapturedRequest,
   ContextPreview,
   ContextRow,
+  EditPreview,
   OverridesRecord,
 } from './types.ts'

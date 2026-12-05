@@ -22,7 +22,9 @@ function coveringReplacement(events: readonly SessionEvent[], startSeq: number, 
     const event = events[index]
     const op = event?.surfaceOp
     if (typeof op === 'object'
-      && Number(op.startSeq) <= startSeq && Number(op.endSeq) >= endSeq) return event
+      && Number(op.startSeq) <= startSeq && Number(op.endSeq) >= endSeq) {
+      return event
+    }
   }
   return undefined
 }

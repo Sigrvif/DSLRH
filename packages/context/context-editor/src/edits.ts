@@ -28,7 +28,12 @@ function marker(mode: ContextEditMarker['mode']): Record<string, unknown> {
   return { contextEdit: { mode } }
 }
 
-function turnOpen(events: readonly SessionEvent[]): boolean {
+/**
+ * Whether the session log holds an open turn (shared with the deferred-edit queue).
+ * @param events - the session events to scan.
+ * @returns true when a `turn/start` has no matching `turn/end`.
+ */
+export function turnOpen(events: readonly SessionEvent[]): boolean {
   let open = false
   for (const event of events) {
     if (event.type === 'turn/start') open = true

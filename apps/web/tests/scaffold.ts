@@ -1511,7 +1511,7 @@ export async function seedSession(
     nextTime = time + 1
     return { ...event, time }
   })
-  await persistSeedSession(scaffold, meta, materializedEvents as SessionEvent[])
+  await persistSeedSession(scaffold, meta, materializedEvents)
   return meta.id
 }
 

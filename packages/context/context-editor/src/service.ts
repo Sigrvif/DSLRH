@@ -3,7 +3,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import type {} from '@deepseek-ai/dsh-storage-domain'
-import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { Remote, RemoteError, TypertRemoteService, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { registerContextEditOverrides } from '@deepseek-ai/dsh-agent-loop'
 import type { Domain, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import type { SessionId } from '@deepseek-ai/dsh-session'
@@ -15,7 +15,8 @@ import { createRecoveryBranch, expandCheckpoint, restoreRange } from './restore.
 import { buildOverrides, validateParams } from './overrides.ts'
 import { contextEditorDomain } from './domain.ts'
 import { previewFromEvents } from './projection.ts'
-import type { CapturedRequest, ContextPreview, OverridesRecord } from './types.ts'
+import { ContextEditQueue } from './queue.ts'
+import type { CapturedRequest, ContextPreview, EditPreview, OverridesRecord } from './types.ts'
 
 const PAGE_SIZE = 30
 
@@ -30,12 +31,15 @@ export class ContextEditorService extends TypertRemoteService {
   private requestsTable: KvTable<string, CapturedRequest> | undefined
   private overridesTable: KvTable<string, OverridesRecord> | undefined
   private capture: RequestCapture | undefined
+  // fork(context-editor): edits made while the session runs queue for the next request boundary.
+  private readonly queue = new ContextEditQueue()
 
   /** Settles once the storage domain is open and capture is installed. */
   readonly ready: Promise<void>
 
   constructor(ctx: Context, domain?: Domain<typeof contextEditorDomain>) {
     super(ctx, 'contextEditor')
+    this.queue.install(ctx)
     this.ready = domain !== undefined
       ? Promise.resolve().then(() => { this.adopt(domain) })
       : ctx.storageDomain.open(contextEditorDomain).then((opened) => { this.adopt(opened) })
@@ -192,62 +196,89 @@ export class ContextEditorService extends TypertRemoteService {
   }
 
   /**
+   * Run one log edit; an edit admitted while the session's turn is open does
+   * not fail — it queues for the next request boundary and reports `pending`.
+   * @param sessionId - the edited session.
+   * @param op - the whole edit operation, re-validated when it applies.
+   * @returns the effective preview and the session's queued-edit depth.
+   */
+  private async runEdit(sessionId: SessionId, op: () => Promise<void>): Promise<EditPreview> {
+    try {
+      await op()
+    } catch (error: unknown) {
+      if (remoteErrorOf(error)?.code !== 'context-editor/busy') throw error
+      const pending = this.queue.defer(sessionId, op)
+      return { preview: await this.preview({ sessionId }), pending }
+    }
+    return { preview: await this.preview({ sessionId }), pending: this.queue.pendingCount(sessionId) }
+  }
+
+  /**
+   * Read one session's queued-edit state.
+   * @param request - the session id; `reset` also clears the reported failures.
+   * @returns edits waiting for the open turn to close, and the failures of
+   *   queued edits that could not apply (sticky until a reset read).
+   */
+  @Remote('pending-edits')
+  pendingEdits(request: { sessionId: SessionId; reset?: boolean }): Promise<{ pending: number; errors: string[] }> {
+    return Promise.resolve({
+      pending: this.queue.pendingCount(request.sessionId),
+      errors: this.queue.drainFailures(request.sessionId, request.reset === true),
+    })
+  }
+
+  /**
    * Replace one message's text content in place.
    * @param request - the session id, target seq, replacement text, and optional block index.
-   * @returns the effective preview after the edit.
+   * @returns the effective preview after the edit, plus `pending`.
    */
   @Remote('edit-message')
-  async editMessage(request: { sessionId: SessionId; targetSeq: number; text: string; blockIndex?: number }): Promise<ContextPreview> {
+  async editMessage(request: { sessionId: SessionId; targetSeq: number; text: string; blockIndex?: number }): Promise<EditPreview> {
     const blockIndex = request.blockIndex
-    await editMessageOp(this.ctx, request.sessionId, request.targetSeq, {
+    return this.runEdit(request.sessionId, () => editMessageOp(this.ctx, request.sessionId, request.targetSeq, {
       text: request.text,
       ...(blockIndex === undefined ? {} : { blockIndex }),
-    })
-    return this.preview({ sessionId: request.sessionId })
+    }))
   }
 
   /**
    * Exclude a contiguous message range from model input.
    * @param request - the session id and the inclusive seq range to exclude.
-   * @returns the effective preview after the edit.
+   * @returns the effective preview after the edit, plus `pending`.
    */
   @Remote('exclude-range')
-  async excludeRange(request: { sessionId: SessionId; startSeq: number; endSeq: number }): Promise<ContextPreview> {
-    await excludeRangeOp(this.ctx, request.sessionId, request.startSeq, request.endSeq)
-    return this.preview({ sessionId: request.sessionId })
+  async excludeRange(request: { sessionId: SessionId; startSeq: number; endSeq: number }): Promise<EditPreview> {
+    return this.runEdit(request.sessionId, () => excludeRangeOp(this.ctx, request.sessionId, request.startSeq, request.endSeq))
   }
 
   /**
    * Exclude one message and the whole tail after it (the chat's edit-and-resend).
    * @param request - the session id and the seq to exclude from.
-   * @returns the effective preview after the edit.
+   * @returns the effective preview after the edit, plus `pending`.
    */
   @Remote('exclude-from')
-  async excludeFrom(request: { sessionId: SessionId; startSeq: number }): Promise<ContextPreview> {
-    await excludeFromOp(this.ctx, request.sessionId, request.startSeq)
-    return this.preview({ sessionId: request.sessionId })
+  async excludeFrom(request: { sessionId: SessionId; startSeq: number }): Promise<EditPreview> {
+    return this.runEdit(request.sessionId, () => excludeFromOp(this.ctx, request.sessionId, request.startSeq))
   }
 
   /**
    * Undo an edit or exclusion by re-materializing the shadowed originals.
    * @param request - the session id and the shadowed range to restore.
-   * @returns the effective preview after the edit.
+   * @returns the effective preview after the edit, plus `pending`.
    */
   @Remote('restore-range')
-  async restoreRange(request: { sessionId: SessionId; startSeq: number; endSeq: number }): Promise<ContextPreview> {
-    await restoreRange(this.ctx, request.sessionId, request.startSeq, request.endSeq)
-    return this.preview({ sessionId: request.sessionId })
+  async restoreRange(request: { sessionId: SessionId; startSeq: number; endSeq: number }): Promise<EditPreview> {
+    return this.runEdit(request.sessionId, () => restoreRange(this.ctx, request.sessionId, request.startSeq, request.endSeq))
   }
 
   /**
    * Expand a compaction checkpoint in place back to its original messages.
    * @param request - the session id and the checkpoint seq to expand.
-   * @returns the effective preview after the edit.
+   * @returns the effective preview after the edit, plus `pending`.
    */
   @Remote('expand-checkpoint')
-  async expandCheckpoint(request: { sessionId: SessionId; checkpointSeq: number }): Promise<ContextPreview> {
-    await expandCheckpoint(this.ctx, request.sessionId, request.checkpointSeq)
-    return this.preview({ sessionId: request.sessionId })
+  async expandCheckpoint(request: { sessionId: SessionId; checkpointSeq: number }): Promise<EditPreview> {
+    return this.runEdit(request.sessionId, () => expandCheckpoint(this.ctx, request.sessionId, request.checkpointSeq))
   }
 
   /**

@@ -92,6 +92,17 @@ export interface ContextPreview {
   tools?: JsonValue[]
 }
 
+/**
+ * Result of one context-edit remote: the effective preview plus the session's
+ * queued-edit state. An edit made while the session's turn was open is queued
+ * for the next request boundary instead of failing, and reports here.
+ */
+export interface EditPreview {
+  preview: ContextPreview
+  /** Edits waiting for the open turn to close (this edit included, when deferred). */
+  pending: number
+}
+
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
     'context-editor/session-not-found': { sessionId: string }

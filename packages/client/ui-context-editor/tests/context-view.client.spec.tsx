@@ -40,6 +40,7 @@ function mockApi(preview: Promise<ContextPreview>): ContextEditorApi {
     excludeFrom: () => { throw new Error('unused') },
     restoreRange: () => { throw new Error('unused') },
     expandCheckpoint: () => { throw new Error('unused') },
+    pendingEdits: () => Promise.resolve({ pending: 0, errors: [] }),
     createRecoveryBranch: () => { throw new Error('unused') },
     condenseRange: () => { throw new Error('unused') },
     listRequests: () => Promise.resolve({ entries: [], hasMore: false, captureDegraded: false }),
@@ -77,7 +78,7 @@ describe('ContextView', () => {
     const api = {
       ...mockApi(Promise.resolve(edited)),
       preview: () => { const next = previews[Math.min(reloads, previews.length - 1)]!; reloads += 1; return Promise.resolve(next) },
-      editMessage: (args: { text: string }) => { calls.push(args); return Promise.resolve(previews[1]!) },
+      editMessage: (args: { text: string }) => { calls.push(args); return Promise.resolve({ preview: previews[1]!, pending: 0 }) },
       listRequests: () => Promise.resolve({ entries: [], hasMore: false, captureDegraded: false }),
       getOverrides: () => Promise.resolve({ record: null, inheritedByForks: false }),
     } satisfies ContextEditorApi
@@ -96,7 +97,7 @@ describe('ContextView', () => {
     const calls: unknown[] = []
     const api = {
       ...mockApi(Promise.resolve(fixturePreview())),
-      excludeRange: (args: { startSeq: number }) => { calls.push(args); return Promise.resolve(fixturePreview()) },
+      excludeRange: (args: { startSeq: number }) => { calls.push(args); return Promise.resolve({ preview: fixturePreview(), pending: 0 }) },
       listRequests: () => Promise.resolve({ entries: [], hasMore: false, captureDegraded: false }),
       getOverrides: () => Promise.resolve({ record: null, inheritedByForks: false }),
     } satisfies ContextEditorApi
@@ -109,6 +110,38 @@ describe('ContextView', () => {
     confirm.mockRestore()
   })
 
+  // fork(context-editor): a busy edit queues; the view follows the queue and
+  // refreshes when it drains.
+  it('follows a queued edit until the queue drains', async () => {
+    rendered = true
+    const edited = fixturePreview()
+    const rows = [{ ...edited.rows[0]!, text: 'new text' }, ...edited.rows.slice(1)]
+    const previews = [edited, { ...edited, rows }]
+    let reloads = 0
+    let pending = 1
+    const api = {
+      ...mockApi(Promise.resolve(edited)),
+      preview: () => { const next = previews[Math.min(reloads, previews.length - 1)]!; reloads += 1; return Promise.resolve(next) },
+      editMessage: () => Promise.resolve({ preview: edited, pending: 1 }),
+      pendingEdits: () => {
+        const current = pending
+        pending = 0
+        return Promise.resolve({ pending: current, errors: current > 0 ? [] : ['queued edit failed'] })
+      },
+      listRequests: () => Promise.resolve({ entries: [], hasMore: false, captureDegraded: false }),
+      getOverrides: () => Promise.resolve({ record: null, inheritedByForks: false }),
+    } satisfies ContextEditorApi
+    render(<ContextView sessionId="ctx-view" api={api} labels={labelsOf(en)} />)
+    await waitFor(() => { expect(screen.getAllByTestId('context-row-user')).toHaveLength(1) })
+    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.change(screen.getByTestId('edit-1'), { target: { value: 'new text' } })
+    fireEvent.click(screen.getByText('Save'))
+    // The queued notice shows while the queue holds the edit...
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain('queued') }, { timeout: 5_000 })
+    // ...and the drained queue reloads into the failure notice.
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain('queued edit failed') }, { timeout: 10_000 })
+  })
+
   it('renders an excluded stub with its coverage and restore affordance', async () => {
     rendered = true
     const preview = fixturePreview()
@@ -118,7 +151,7 @@ describe('ContextView', () => {
     }]
     const api = {
       ...mockApi(Promise.resolve({ ...preview, rows })),
-      restoreRange: () => Promise.resolve(preview),
+      restoreRange: () => Promise.resolve({ preview, pending: 0 }),
       listRequests: () => Promise.resolve({ entries: [], hasMore: false, captureDegraded: false }),
       getOverrides: () => Promise.resolve({ record: null, inheritedByForks: false }),
     } satisfies ContextEditorApi
@@ -134,7 +167,7 @@ describe('ContextView', () => {
     const calls: unknown[] = []
     const api = {
       ...mockApi(Promise.resolve(fixturePreview())),
-      excludeFrom: (args: { startSeq: number }) => { calls.push(args); return Promise.resolve(fixturePreview()) },
+      excludeFrom: (args: { startSeq: number }) => { calls.push(args); return Promise.resolve({ preview: fixturePreview(), pending: 0 }) },
       listRequests: () => Promise.resolve({ entries: [], hasMore: false, captureDegraded: false }),
       getOverrides: () => Promise.resolve({ record: null, inheritedByForks: false }),
     } satisfies ContextEditorApi

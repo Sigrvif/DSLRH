@@ -40,17 +40,51 @@ function ContextPane({ sessionId, api, labels, preview, reload }: {
     ? preview.rows
     : preview.rows.filter(row => row.text.toLowerCase().includes(search.toLowerCase()))
 
+  // fork(context-editor): edits made while the session runs queue for the turn's
+  // close; while any edit is queued, follow the queue and refresh when it drains.
+  const [polling, setPolling] = useState(false)
+  useEffect(() => {
+    if (!polling) return
+    const timer = window.setInterval(() => {
+      api.pendingEdits({ sessionId: sessionId as never }).then(
+        (report) => {
+          if (report.pending > 0) return
+          setPolling(false)
+          if (report.errors.length > 0) {
+            setNotice(labels('state.queuedFailed').replace('{message}', report.errors.at(-1) ?? ''))
+          } else {
+            setNotice(undefined)
+          }
+          reload()
+        },
+        () => { setPolling(false) },
+      )
+    }, 1500)
+    return () => { window.clearInterval(timer) }
+  }, [polling, api, sessionId, labels, reload])
+
+  const settled = useCallback((result: unknown): void => {
+    const pending = typeof result === 'object' && result !== null
+      && typeof (result as { pending?: unknown }).pending === 'number'
+      ? (result as { pending: number }).pending
+      : 0
+    if (pending > 0) {
+      setNotice(labels('state.queued'))
+      setPolling(true)
+    }
+  }, [labels])
+
   const run = useCallback((action: () => Promise<unknown>): void => {
     setBusy(true)
     setNotice(undefined)
     action().then(
-      () => { setBusy(false); reload() },
+      (result) => { setBusy(false); settled(result); reload() },
       (failure: unknown) => {
         setBusy(false)
         setNotice(failure instanceof Error ? failure.message : String(failure))
       },
     )
-  }, [reload])
+  }, [reload, settled])
 
   const saveEdit = (row: ContextRow): void => {
     setEditingSeq(undefined)
@@ -119,7 +153,7 @@ function ContextPane({ sessionId, api, labels, preview, reload }: {
       Promise.resolve(),
     )
     void exclusions.then(
-      () => { setBusy(false); setBatch([]); reload() },
+      (result) => { setBusy(false); setBatch([]); settled(result); reload() },
       (failure: unknown) => { setBusy(false); setNotice(String(failure)) },
     )
   }
@@ -143,7 +177,7 @@ function ContextPane({ sessionId, api, labels, preview, reload }: {
       Promise.resolve(),
     )
     void edits.then(
-      () => { setBusy(false); setBatch([]); reload() },
+      (result) => { setBusy(false); setBatch([]); settled(result); reload() },
       (failure: unknown) => { setBusy(false); setNotice(String(failure)) },
     )
   }
