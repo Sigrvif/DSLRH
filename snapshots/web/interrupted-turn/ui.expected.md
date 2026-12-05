@@ -1,13 +1,15 @@
 - banner:
   - navigation "Session hierarchy": Use the read tool twice
   - button "More actions"
-  - button "Open right sidebar"
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
+    - tab "Context"
   - button "More conversation views"
 - text: "Use the read tool twice in one assistant message: read a.txt and b.txt. Then reply with the single word DONE and stop. {{clock}}"
 - button "Copy"
+- button "Edit & resend"
+- button "Branch into a new conversation"
 - status: Stopped
 - button "Stopped" [disabled] [expanded]
 - button "Read files"
@@ -16,11 +18,10 @@
 - button "Copy"
 - button "Good response"
 - button "Bad response"
-- button "Branch into a new conversation" [disabled]
-- text: Available only on the last message of a completed turn {{clock}}
+- button "Branch into a new conversation"
+- text: {{clock}}
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
 - button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s

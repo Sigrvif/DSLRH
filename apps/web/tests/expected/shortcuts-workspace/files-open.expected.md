@@ -2,5 +2,6 @@
 - button "Reload"
 - button "Open in Finder"
 - button "More ways to open"
+- searchbox "Search files"
 - list:
   - listitem: Empty directory

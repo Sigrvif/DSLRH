@@ -2,13 +2,15 @@
   - navigation "会话层级": 只回复 MESSAGES_WEB_READY，不调用
   - text: 标准模式
   - button "更多操作"
-  - button "打开右侧边栏"
   - tablist:
     - tab "对话" [selected]
     - tab "轨迹"
+    - tab "上下文"
   - button "更多会话视图"
 - text: 只回复 MESSAGES_WEB_READY，不调用工具。 {{clock}}
 - button "复制"
+- button "编辑并重发"
+- button "在新对话中分支"
 - status: 已完成
 - button "已完成，用时 {{duration}}" [disabled]
 - paragraph: MESSAGES_WEB_READY
@@ -20,7 +22,6 @@
 - text: {{clock}}
 - textbox "发消息或创建任务, / 调用指令, @ 文件或对话"
 - button "添加文件或调用指令"
-- button "访问模式，当前：工作区内修改": 工作区内修改
 - button "选择模型，当前 DeepSeek-V4-Flash，推理等级 high": DeepSeek-V4-Flash high
 - button "发送消息" [disabled]
 - button "1 轮 1 步 · {{throughput}} tok/s": 1 轮 1 步{{throughput}} tok/s
