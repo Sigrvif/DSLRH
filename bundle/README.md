@@ -198,6 +198,10 @@ attention (`job_kill` stops one; `job_output`/`job_list` inspect). Closing
 the harness kills the whole process tree of everything it started; MCP
 servers and the included browser terminate through their own lifecycle.
 
+## Context edits land where they happened (2.4.41)
+
+An edited prompt, answer, or tool result used to appear as a new row at the bottom of Chat and Trajectory instead of replacing its original in place — the model always saw the edit in the right position, this was display only. Edited context now presents where the original sat. And an edit made while the session is still running no longer fails with "session has an open turn": it is queued and applies the moment the turn completes; the Context tab shows a queued notice and refreshes on its own.
+
 ## Context-tab edits survive a restart (2.4.40)
 
 Editing an assistant message or a tool result in the Context tab, or restoring either, used to leave the session unreadable on the next read from disk — resuming it after a restart failed with "stored session is corrupt". Exclusions and user-message edits were always fine, and nothing was lost: the log kept every original. The session reader now accepts the tab's replacements once their turn has closed, and a tool-result replacement keeps the whole stored record. Sessions already in this state resume normally after upgrading.

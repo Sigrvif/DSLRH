@@ -1,3 +1,30 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.41 (2026-12-05)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+      + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Context edits land where they happened (2.4.41)
+                      Two fixes for how a Context-tab edit presents
+                      outside the tab. An edited prompt, answer, or
+                      tool result used to appear as a new row at the
+                      BOTTOM of Chat and Trajectory -- the replacement
+                      anchored at its own end-of-log position, and an
+                      edited prompt resolved to no turn at all. Every
+                      view now presents a replacement at the position
+                      of the original it cites; the model side was
+                      always correct (the session surface splices the
+                      replacement into the cited position), so this
+                      was presentation only. And an edit, exclusion,
+                      or restore attempted while the session's turn
+                      was open failed with "session has an open turn"
+                      and the edit was lost; it now queues for the
+                      turn's close -- the Context tab shows a queued
+                      notice and refreshes when the queue drains, and
+                      a queued edit that can no longer apply reports
+                      its failure instead of vanishing. Condensation
+                      and recovery branches still refuse while busy.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.40 (2026-12-04)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
       + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
