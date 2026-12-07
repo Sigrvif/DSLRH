@@ -8,6 +8,7 @@ import { foldSurface } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { ContentBlock, Message } from '@deepseek-ai/dsh-llm'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
+import { checkpointSummaryText, isCompactCheckpointMessage } from './checkpoint.ts'
 import type { ContextPreview, ContextRow } from './types.ts'
 
 const ROLES: Record<string, ContextRow['role']> = {
@@ -99,15 +100,22 @@ export function previewFromEvents(sessionId: string, events: readonly SessionEve
         .filter(text => text !== '')
         .join('\n')
       : undefined
+    // A compaction checkpoint row (engine compaction, the model's compress
+    // tool, the tab's own Condense) reads as its summary alone: the framing
+    // boilerplate around it is structural, and the summary is what the tab
+    // previews, searches, and edits.
+    const checkpoint = isCompactCheckpointMessage(message)
+    const summary = checkpoint ? checkpointSummaryText(message.content) : undefined
     rows.push({
       seq,
       role: ROLES[event.type] ?? 'user',
-      text: textOf(message.content),
+      text: summary ?? textOf(message.content),
       blocks: message.content as unknown as JsonValue[],
       excluded,
       ...(replaced && citedSeqs !== undefined
         ? excluded ? { excludes: citedSeqs } : { editedFrom: citedSeqs }
         : {}),
+      ...(summary !== undefined ? { checkpoint: true } : {}),
       ...(excludesText !== undefined && excludesText !== '' ? { excludesText } : {}),
       estimateTokens: estimateMessage(message),
     })

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
 import { createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
+import { compactCheckpointSource, CompactionId } from '@deepseek-ai/dsh-compaction'
 import { previewFromEvents } from '../src/projection.ts'
 
 function conversation(): Session {
@@ -84,5 +85,34 @@ describe('previewFromEvents', () => {
     // The stub carries the shadowed text so the tab can show what was removed.
     expect(preview.rows[0]?.excludesText).toContain('hello world')
     expect(preview.rows[0]?.excludesText).toContain('the answer')
+  })
+
+  it('projects a framed compaction checkpoint as its summary with the shadowed citations', () => {
+    const session = conversation()
+    const userSeq = session.surface.nodes[0]!
+    const assistantSeq = session.surface.nodes[1]!
+    const summaryText = '- the user asked a question\n- the answer was given'
+    session.append('user/message', createUserMessage({
+      content: [
+        { type: 'text', text: 'Checkpoint preamble.\n\n<compacted-summary>' },
+        { type: 'text', text: summaryText },
+        { type: 'text', text: '</compacted-summary>' },
+      ],
+      source: compactCheckpointSource(CompactionId('fold-1')),
+    }), {
+      surfaceOp: { op: 'replace', startSeq: userSeq, endSeq: assistantSeq },
+      sourceEventSeqs: [userSeq, assistantSeq],
+    } as never)
+    const preview = previewFromEvents('preview', session.snapshotEvents())
+    const row = preview.rows.at(-1)
+    expect(row?.checkpoint).toBe(true)
+    // The row reads as the summary alone: the framing boilerplate is structural.
+    expect(row?.text).toBe(summaryText)
+    expect(row?.editedFrom).toEqual([userSeq, assistantSeq])
+    expect(row?.excluded).toBe(false)
+    // The blocks snapshot keeps the full framed message as stored.
+    const blocks = row?.blocks as { type: string; text?: string }[]
+    expect(blocks[0]?.text).toContain('<compacted-summary>')
+    expect(blocks.at(-1)?.text).toBe('</compacted-summary>')
   })
 })

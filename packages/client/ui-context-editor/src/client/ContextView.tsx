@@ -252,11 +252,14 @@ function ContextPane({ sessionId, api, labels, preview, reload }: {
             ) : (
               <span className={styles.text}>{clip(row.text)}</span>
             )}
-            {row.editedFrom !== undefined ? <span className={styles.badge}>{labels('badge.edited')}</span> : null}
+            {row.checkpoint === true ? <span className={styles.badge}>{labels('badge.checkpoint')}</span>
+              : row.editedFrom !== undefined ? <span className={styles.badge}>{labels('badge.edited')}</span> : null}
             {row.excluded ? <span className={styles.badge}>{labels('badge.excluded')}</span> : null}
             <span className={styles.tokens}>{row.estimateTokens}</span>
             <span className={styles.actions}>
-              {row.editedFrom === undefined && !row.excluded && !row.excludes
+              {/* A checkpoint row edits as its summary: the frame is rewrapped
+                server-side, so the summary is the draft's whole subject. */}
+              {!row.excluded && !row.excludes && (row.editedFrom === undefined || row.checkpoint === true)
                 ? <button type="button" disabled={busy} onClick={() => { setEditingSeq(row.seq); setDraft(row.text) }}>{labels('action.edit')}</button>
                 : null}
               {row.excluded || row.editedFrom !== undefined

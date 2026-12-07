@@ -11,15 +11,11 @@ import type { GenerateOptions, Message } from '@deepseek-ai/dsh-llm'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import { estimateMessage } from '@deepseek-ai/dsh-token-meter/estimate'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import { applyOperations } from './edits.ts'
-import { messageOf } from './projection.ts'
-
 // fork(context-editor): replicated framing constants — the upstream ones live in
 // a source-only subpath that cannot be imported from packaged node_modules.
-const SUMMARY_OPEN_TAG = '<compacted-summary>'
-const SUMMARY_CLOSE_TAG = '</compacted-summary>'
-const CHECKPOINT_PREAMBLE =
-  'This is an automatically generated checkpoint condensing an earlier span of the conversation to free up context. Treat the captured context as established background and build on it without restating it. Continue the task directly from the messages that follow, without acknowledging this checkpoint.'
+import { SUMMARY_CLOSE_TAG, SUMMARY_OPEN_TAG, CHECKPOINT_PREAMBLE } from './checkpoint.ts'
+import { applyOperations } from './edits.ts'
+import { messageOf } from './projection.ts'
 
 function frameSummary(summary: readonly ContentBlock[]): ContentBlock[] {
   return [

@@ -92,6 +92,42 @@ describe('ContextView', () => {
     await waitFor(() => { expect(screen.getAllByText('new text').length).toBeGreaterThan(0) })
   })
 
+  // fork(context-editor): a compressed (checkpoint) row reads and edits as its
+  // summary — the frame is rewrapped server-side — while restore still undoes the fold.
+  it('edits a compressed checkpoint row as its summary while keeping restore', async () => {
+    rendered = true
+    const calls: unknown[] = []
+    const checkpointRow = {
+      seq: 2, role: 'user' as const, text: 'summary of the folded span', blocks: [], excluded: false,
+      editedFrom: [1, 2], checkpoint: true, estimateTokens: 12,
+    }
+    const base: ContextPreview = { sessionId: 'ctx-view', rows: [checkpointRow], totalTokens: 12, config: {} }
+    const api = {
+      ...mockApi(Promise.resolve(base)),
+      editMessage: (args: { text: string }) => { calls.push(args); return Promise.resolve({ preview: base, pending: 0 }) },
+      restoreRange: (args: { startSeq: number }) => { calls.push(args); return Promise.resolve({ preview: base, pending: 0 }) },
+      listRequests: () => Promise.resolve({ entries: [], hasMore: false, captureDegraded: false }),
+      getOverrides: () => Promise.resolve({ record: null, inheritedByForks: false }),
+    } satisfies ContextEditorApi
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<ContextView sessionId="ctx-view" api={api} labels={labelsOf(en)} />)
+    await waitFor(() => { expect(screen.getByText('summary of the folded span')).toBeDefined() })
+    expect(screen.getByText('compressed')).toBeDefined()
+    // Edit opens the summary as the draft and saves it back as the row text.
+    fireEvent.click(screen.getByText('Edit'))
+    expect(screen.getByTestId<HTMLTextAreaElement>('edit-2').value).toBe('summary of the folded span')
+    fireEvent.change(screen.getByTestId('edit-2'), { target: { value: 'fixed summary' } })
+    fireEvent.click(screen.getByText('Save'))
+    await waitFor(() => { expect(calls).toHaveLength(1) })
+    expect((calls[0] as { text: string }).text).toBe('fixed summary')
+    // Restore still undoes the fold over the shadowed range.
+    expect(screen.getByText('Restore original')).toBeDefined()
+    fireEvent.click(screen.getByText('Restore original'))
+    await waitFor(() => { expect(calls).toHaveLength(2) })
+    expect(calls[1]).toMatchObject({ startSeq: 1, endSeq: 2 })
+    confirm.mockRestore()
+  })
+
   it('excludes a row through the confirm dialog', async () => {
     rendered = true
     const calls: unknown[] = []

@@ -13,6 +13,7 @@ import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import { editMessage, excludeFrom, excludeRange } from '../src/edits.ts'
 import { previewFromEvents } from '../src/projection.ts'
+import { compactCheckpointSource, CompactionId } from '@deepseek-ai/dsh-compaction'
 
 const roots: string[] = []
 const contexts: Context[] = []
@@ -229,6 +230,67 @@ describe('editMessage', () => {
     expect(blocks).toHaveLength(3)
     expect(blocks[0]).toEqual({ type: 'reasoning' })
     expect(blocks[1]).toEqual({ type: 'text' })
+  })
+})
+
+describe('editMessage over compaction checkpoints', () => {
+  /** The tool conversation with its first three surface nodes folded into one framed checkpoint. */
+  function checkpointConversation(session: ReturnType<Context['sessions']['create']>) {
+    toolConversation(session)
+    const [start, middle, end] = session.surface.nodes
+    session.append('user/message', createUserMessage({
+      content: [
+        { type: 'text', text: 'Auto checkpoint preamble.\n\n<compacted-summary>' },
+        { type: 'text', text: 'summary of the earlier span' },
+        { type: 'text', text: '</compacted-summary>' },
+      ],
+      source: compactCheckpointSource(CompactionId('ck-1')),
+    }), {
+      surfaceOp: { op: 'replace', startSeq: start!, endSeq: end! },
+      sourceEventSeqs: [start!, middle!, end!],
+    } as never)
+    return SessionSeq(Number(session.surface.nodes.at(-1)))
+  }
+
+  it('rewraps a whole-row edit in the stored frame instead of flattening it', async () => {
+    const { ctx } = await mounted()
+    const session = ctx.sessions.create(SessionId('checkpoint-edit'))
+    const checkpointSeq = checkpointConversation(session)
+    await editMessage(ctx, SessionId('checkpoint-edit'), checkpointSeq, { text: 'edited summary' })
+    // The replacement is a fresh event holding the checkpoint's surface slot;
+    // a user/message replacement's data IS the message.
+    const replacement = session.eventAt(SessionSeq(Number(session.surface.nodes.at(-1))))
+    const message = replacement?.data as { content?: { type: string; text?: string }[]; source?: { kind?: string; compactionId?: string } }
+    // Preamble and close tag survive; the summary payload is the one edit.
+    const content = message?.content ?? []
+    expect(content).toHaveLength(3)
+    expect(content[0]?.text).toContain('<compacted-summary>')
+    expect(content[1]?.text).toBe('edited summary')
+    expect(content[2]?.text).toBe('</compacted-summary>')
+    // The checkpoint source (and with it decompress/search) stays attached.
+    expect(message?.source?.kind).toBe('compact-checkpoint')
+    expect(message?.source?.compactionId).toBe('ck-1')
+    // The edited checkpoint projects as its summary; its citation chains into
+    // the first checkpoint, so no second restore is offered.
+    const row = previewFromEvents('checkpoint-edit', session.snapshotEvents()).rows.at(-1)
+    expect(row?.checkpoint).toBe(true)
+    expect(row?.text).toBe('edited summary')
+    expect(row?.editedFrom).toBeUndefined()
+  })
+
+  it('refuses block edits of the framing blocks but edits a summary block in place', async () => {
+    const { ctx } = await mounted()
+    const session = ctx.sessions.create(SessionId('checkpoint-blocks'))
+    const checkpointSeq = checkpointConversation(session)
+    await expect(editMessage(ctx, SessionId('checkpoint-blocks'), checkpointSeq, { text: 'x', blockIndex: 0 }))
+      .rejects.toThrow(/bad-range|framing/u)
+    await expect(editMessage(ctx, SessionId('checkpoint-blocks'), checkpointSeq, { text: 'x', blockIndex: 2 }))
+      .rejects.toThrow(/bad-range|framing/u)
+    await editMessage(ctx, SessionId('checkpoint-blocks'), checkpointSeq, { text: 'patched summary', blockIndex: 1 })
+    const replacement = session.eventAt(SessionSeq(Number(session.surface.nodes.at(-1))))
+    const content = (replacement?.data as { content?: { type: string; text?: string }[] }).content
+    expect(content?.[1]?.text).toBe('patched summary')
+    expect(content).toHaveLength(3)
   })
 })
 

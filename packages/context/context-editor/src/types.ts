@@ -72,6 +72,8 @@ export interface ContextRow {
   blocks: JsonValue[]
   /** True when this replacement is excluded from model input. */
   excluded: boolean
+  /** True when this row is a compaction checkpoint: `text` is the framed summary alone, and editing rewraps it in the frame. */
+  checkpoint?: boolean
   /** Source sequences of an edited replacement's original event(s). */
   editedFrom?: number[]
   /** Source sequences an excluded replacement shadows. */

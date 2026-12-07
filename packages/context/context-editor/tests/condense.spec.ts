@@ -97,8 +97,10 @@ describe('condenseRange', () => {
     expect(compactionId).toBeTruthy()
     const rows = previewFromEvents('condense', session.snapshotEvents()).rows
     expect(rows).toHaveLength(2)
-    expect(rows[0]?.text).toContain('<compacted-summary>')
-    expect(rows[0]?.text).toContain('condensed summary of the turn')
+    // The checkpoint row reads as its summary alone; the framing stays in blocks.
+    expect(rows[0]?.checkpoint).toBe(true)
+    expect(rows[0]?.text).toBe('condensed summary of the turn')
+    expect((rows[0]?.blocks as { type: string; text?: string }[])[0]?.text).toContain('<compacted-summary>')
     expect(rows[1]?.text).toBe('question two stays')
     // The summary request was a genuine prefix: region messages then the instruction.
     expect(adapter.requests).toHaveLength(1)

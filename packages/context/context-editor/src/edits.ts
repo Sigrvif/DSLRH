@@ -11,6 +11,7 @@ import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, Message } from '@deepseek-ai/dsh-llm'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
+import { checkpointFrameOf } from './checkpoint.ts'
 import { messageOf } from './projection.ts'
 
 const TEXTUAL = new Set(['text', 'reasoning'])
@@ -83,7 +84,18 @@ function replacementFor(
     throw new RemoteError('context-editor/bad-range', `event ${String(targetSeq)} is not a message`, { sessionId, startSeq: targetSeq, endSeq: targetSeq })
   }
   const data = dataRecord(target)
-  const content = editContent(message, edit.text, edit.blockIndex)
+  // A framed compaction checkpoint edits as its summary: a whole-row edit
+  // rewraps the replacement text in the stored frame (preamble + tags are
+  // structural, and flattening them would strip the checkpoint contract the
+  // model reads), and the two frame blocks refuse block edits outright.
+  const frame = checkpointFrameOf(message.content)
+  if (frame !== undefined && edit.blockIndex !== undefined
+    && (edit.blockIndex === 0 || edit.blockIndex === message.content.length - 1)) {
+    throw new RemoteError('context-editor/bad-range', `block ${String(edit.blockIndex)} carries the checkpoint framing and is not text-editable`, { sessionId, blockIndex: edit.blockIndex })
+  }
+  const content = frame !== undefined && edit.blockIndex === undefined
+    ? [...frame.leading, { type: 'text', text: edit.text } as ContentBlock, ...frame.trailing]
+    : editContent(message, edit.text, edit.blockIndex)
   const source = edit.blockIndex === undefined
     ? message.source
     : stripEditedSignature(message.source, edit.blockIndex, content)
