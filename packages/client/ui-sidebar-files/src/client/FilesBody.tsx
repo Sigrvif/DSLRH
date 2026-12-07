@@ -26,6 +26,7 @@ import {
   IconCloseOutlineRegular, IconSearchOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
+import { formatFileMention } from '@deepseek-ai/dsh-file-reference/grammar'
 import type { WorkspaceDirectoryEntry, WorkspaceFileSearchMatch } from '@deepseek-ai/dsh-api-workspace-files/types'
 // Type-only: pulls the ui-conversation SessionStandardProps merge (inputActions).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -107,9 +108,8 @@ interface TreeContext {
   readonly onReveal: (path: string) => void
   /** Run the search again, as its results are the snapshot of one search. */
   readonly onRetry: () => void
-  // fork(context-editor): the row context menu and the composer reference.
+  // fork(context-editor): the row context menu.
   readonly onMenu?: (path: string, isFile: boolean, x: number, y: number) => void
-  readonly onReference?: ((relativePath: string) => void) | undefined
   readonly t: TranslateNS<'sidebarFiles'>
 }
 
@@ -253,23 +253,30 @@ export function FilesBody({
 }: FilesBodyProps): ReactNode {
   const { tab } = useTabInfo()
   // fork(context-editor): the row context menu state. Hooks stay above the
-  // component's early returns; the relative path is computed when the menu
-  // opens, where the workspace root is at hand.
-  const [rowMenu, setRowMenu] = useState<{ path: string; relative: string; isFile: boolean; x: number; y: number } | undefined>(undefined)
+  // component's early returns; the relative path and its mention text are
+  // computed when the menu opens, where the workspace root is at hand.
+  const [rowMenu, setRowMenu] = useState<{
+    path: string
+    relative: string
+    isFile: boolean
+    mention: string | undefined
+    x: number
+    y: number
+  } | undefined>(undefined)
   const copyAbsolute = useClipboardCopy(rowMenu?.path ?? '')
   const copyRelative = useClipboardCopy(rowMenu?.relative ?? '')
   // A matched directory being shown in the tree, with the tab it belongs to:
   // the tree takes the results' place, and its still-collapsed ancestors open
   // one level at a time as each level above is listed.
   const [reveal, setReveal] = useState<{ tabId: TabId; path: string } | undefined>(undefined)
-  // Reference in chat drops an @-mention into the composer through the
-  // session's input face; unavailable without it (root contexts).
+  // Reference in chat drops a prepared @-mention into the composer through
+  // the session's input face; unavailable without it (root contexts).
   // oxlint-disable-next-line typescript/no-unnecessary-condition -- seat types it required; root contexts mount without the input face.
-  const onReference = inputActions === undefined
+  const reference = inputActions === undefined
     ? undefined
-    : (relativePath: string) => {
+    : (mention: string) => {
       const span = inputActions.captureInsertion()
-      inputActions.insertText(`@${relativePath} `, span)
+      inputActions.insertText(`${mention} `, span)
     }
   useEffect(() => tab.actions.bindCommands({ refresh: () => { refresh(tab.id) } }), [tab.actions, tab.id, refresh])
   const { signal, actions: tabActions } = tab
@@ -350,9 +357,14 @@ export function FilesBody({
     onRetry: () => { search(tab.id, query, signal) },
     onMenu: (path, isFile, x, y) => {
       const relative = path.startsWith(`${state.root}/`) ? path.slice(state.root.length + 1) : path
-      setRowMenu({ path, relative, isFile, x, y })
+      // The mention text follows the shared file-reference grammar: whitespace
+      // quotes the path, a directory keeps its trailing slash so the folder
+      // rule recognizes it, and a path the grammar cannot represent (quotes,
+      // control characters) leaves the item out instead of dropping a
+      // mention the composer would read as truncated.
+      const mention = formatFileMention({ path: isFile ? relative : `${relative}/`, kind: 'file' }, false)
+      setRowMenu({ path, relative, isFile, mention, x, y })
     },
-    onReference,
     t,
   }
   const reload = (): void => {
@@ -437,14 +449,14 @@ export function FilesBody({
           ...(rowMenu.isFile ? [{ id: 'open', label: t('action.open') }] : []),
           { id: 'copyAbsolute', label: t('action.copyAbsolute') },
           { id: 'copyRelative', label: t('action.copyRelative') },
-          ...(onReference !== undefined ? [{ id: 'reference', label: t('action.reference') }] : []),
+          ...(reference !== undefined && rowMenu.mention !== undefined ? [{ id: 'reference', label: t('action.reference') }] : []),
         ]}
         onSelect={(id) => {
           if (rowMenu === undefined) return
           if (id === 'open') tree.onOpen(rowMenu.path)
           else if (id === 'copyAbsolute') copyAbsolute.onCopy()
           else if (id === 'copyRelative') copyRelative.onCopy()
-          else if (id === 'reference' && onReference !== undefined) onReference(rowMenu.relative)
+          else if (id === 'reference' && reference !== undefined && rowMenu.mention !== undefined) reference(rowMenu.mention)
           setRowMenu(undefined)
         }}
         onClose={() => { setRowMenu(undefined) }}

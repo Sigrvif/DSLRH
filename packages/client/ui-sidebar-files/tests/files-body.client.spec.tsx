@@ -101,6 +101,42 @@ describe('FilesBody', () => {
     expect(insertText).toHaveBeenCalledWith('@README.md ', { start: 0, end: 0 })
   })
 
+  // fork(context-editor): the mention text follows the shared file-reference grammar.
+  it('quotes a reference whose path has spaces, gives a directory its trailing slash, and omits an unrepresentable path', async () => {
+    const insertText = vi.fn()
+    const inputActions = { captureInsertion: vi.fn(() => ({ start: 0, end: 0 })), insertText }
+    const { view, script } = mountBody(ROOT, undefined, { inputActions } as never)
+    await act(() => script.watches.ready(ROOT))
+    await act(() => script.settle({ ok: true, value: {
+      entries: [
+        { name: 'my notes.txt', type: 'file', size: 3 },
+        { name: 'my docs', type: 'directory' },
+        { name: 'we"ird.md', type: 'file', size: 1 },
+      ],
+      truncated: false,
+    } }))
+    const rowByPath = (path: string): HTMLElement =>
+      [...view.container.querySelectorAll<HTMLElement>('[data-files-path]')]
+        .find(row => row.getAttribute('data-files-path') === path)!
+
+    // Whitespace quotes the path, so the composer reads one whole mention.
+    fireEvent.contextMenu(rowByPath(`${ROOT}/my notes.txt`).querySelector('button')!)
+    fireEvent.click(screen.getByRole('menuitem', { name: zh['action.reference'] }))
+    expect(insertText).toHaveBeenCalledWith('@"my notes.txt" ', { start: 0, end: 0 })
+
+    // A completed directory keeps its trailing slash, closed quotes included.
+    fireEvent.contextMenu(rowByPath(`${ROOT}/my docs`).querySelector('button')!)
+    fireEvent.click(screen.getByRole('menuitem', { name: zh['action.reference'] }))
+    expect(insertText).toHaveBeenCalledWith('@"my docs/" ', { start: 0, end: 0 })
+    expect(insertText).toHaveBeenCalledTimes(2)
+
+    // A path the grammar cannot represent offers no reference item at all.
+    fireEvent.contextMenu(rowByPath(`${ROOT}/we"ird.md`).querySelector('button')!)
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent))
+      .toEqual([zh['action.open'], zh['action.copyAbsolute'], zh['action.copyRelative']])
+    expect(insertText).toHaveBeenCalledTimes(2)
+  })
+
   it('marks the root path clipped while its text is wider than its box, re-reading on resize', async () => {
     class FakeResizeObserver implements ResizeObserver {
       static latest: FakeResizeObserver | undefined
