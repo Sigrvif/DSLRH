@@ -1,8 +1,11 @@
 /** Ordered Chat rows, local echoes, and running status share the flow slot's parent. */
-import { memo, type ReactElement } from 'react'
+import { memo, useMemo, type ReactElement } from 'react'
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { ChatFlowSlotProps } from '../contract/slots.ts'
+// fork(context-editor): folded-row marking for compaction-shadowed rows.
+import { foldedSeqsKeyOfNodes, foldedSeqsOfKey } from '../contract/folded-rows.ts'
+import type { ChatNode } from '../contract/chat-nodes.ts'
 import { ChatNodeSeat } from './ChatNodeSeat.tsx'
 import { ChatGroupSeat } from './ChatGroupSeat.tsx'
 import { PendingSteeringBubble, PendingSubmissionBubble } from './MessageItem.tsx'
@@ -44,10 +47,21 @@ export const ChatFlow = memo(function ChatFlow({
     return (location?.kind === 'turn' || location?.kind === 'step') && location.turn.status === 'open'
   })
   const holding = !running && latestTurnOpen
+  // fork(context-editor): rows a compaction checkpoint folded away from the
+  // model render dimmed with a folded tag. `order` is the recompute trigger —
+  // every append (a checkpoint among them) replaces the array — and the set
+  // rebuilds through a string key, so unrelated updates keep its identity and
+  // the seats' memoization intact.
+  const order = useChat(snapshot => snapshot.order)
+  const foldedKey = useMemo(
+    () => foldedSeqsKeyOfNodes(nodeStore.values() as readonly ChatNode[]),
+    [nodeStore, order],
+  )
+  const foldedSeqs = useMemo(() => foldedSeqsOfKey(foldedKey), [foldedKey])
   const seatProps = {
     nodeStore, useChatNode, useChatNodeBottom, useChatNodeProcess, usePresentation,
     useStore, actions, renderSlot, t, useGroupAction, deferCollapse,
-    cwd, openFile, inspectCall, forkAt, loadImage, fileMentions,
+    cwd, openFile, inspectCall, forkAt, loadImage, fileMentions, foldedSeqs,
   }
   const rows = entries.map((entry) => {
     switch (entry.kind) {

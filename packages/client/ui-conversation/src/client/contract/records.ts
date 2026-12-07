@@ -206,6 +206,10 @@ export interface CompactionSummaryNode {
   shadowedItemCount: number | null
   /** Estimated token price of the replaced items, or null when the summary event is unavailable or malformed. */
   shadowedTokenCount: number | null
+  // fork(context-editor): the surface seqs this checkpoint shadows — the summary
+  // event's record, else the checkpoint's replace range. Chat marks those rows
+  // as folded so the reader sees which history the model no longer sees.
+  shadowedSeqs?: readonly number[]
 }
 
 /**

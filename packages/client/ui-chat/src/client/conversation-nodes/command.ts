@@ -102,6 +102,11 @@ function compactSummary(match: ConversationMatch | undefined, checkpoint: Conver
   let summary: string | null = null
   let shadowedItemCount: number | null = null
   let shadowedTokenCount: number | null = null
+  // fork(context-editor): the shadowed surface seqs feed the chat's folded-row
+  // marking. The summary event's record is authoritative; the checkpoint's own
+  // replace range covers the window-cut case (and survives checkpoint edits,
+  // which keep citing the same compaction id).
+  let shadowedSeqs: readonly number[] | undefined
   if (match?.event.type === 'compaction/summary') {
     const data = match.event.data
     if (Array.isArray(data.summary)) {
@@ -110,14 +115,26 @@ function compactSummary(match: ConversationMatch | undefined, checkpoint: Conver
         .join('')
       summary = text.trim() === '' ? null : text
     }
-    shadowedItemCount = Array.isArray(data.shadowedSeqs)
-      && data.shadowedSeqs.every(seq => Number.isSafeInteger(seq) && seq >= 0)
-      ? data.shadowedSeqs.length
-      : null
+    if (Array.isArray(data.shadowedSeqs) && data.shadowedSeqs.every(seq => Number.isSafeInteger(seq) && seq >= 0)) {
+      shadowedSeqs = [...data.shadowedSeqs]
+      shadowedItemCount = shadowedSeqs.length
+    } else {
+      shadowedItemCount = null
+    }
     shadowedTokenCount = Number.isSafeInteger(data.shadowedTokenCount)
       && data.shadowedTokenCount >= 0
       ? data.shadowedTokenCount
       : null
+  }
+  if (shadowedSeqs === undefined) {
+    // The client's SessionEventLike carries the surface op loosely (the same
+    // read the intake filter does); the replace op names the shadowed span.
+    const op = (checkpoint.event as { surfaceOp?: { op?: unknown; startSeq?: unknown; endSeq?: unknown } }).surfaceOp
+    if (op?.op === 'replace' && Number.isSafeInteger(op.startSeq) && Number.isSafeInteger(op.endSeq)) {
+      const seqs: number[] = []
+      for (let seq = Number(op.startSeq); seq <= Number(op.endSeq); seq += 1) seqs.push(seq)
+      shadowedSeqs = seqs
+    }
   }
   return {
     kind: 'compaction',
@@ -127,6 +144,7 @@ function compactSummary(match: ConversationMatch | undefined, checkpoint: Conver
     summaryEventSeq: match?.event.seq ?? null,
     shadowedItemCount,
     shadowedTokenCount,
+    ...(shadowedSeqs === undefined ? {} : { shadowedSeqs }),
   }
 }
 

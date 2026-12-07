@@ -2815,9 +2815,14 @@ describe('built-in conversation node Definitions', () => {
     expect((manual?.data as ManualCompactionChatData).compaction).toMatchObject({
       summary: 'manual summary',
       summaryEventSeq: 12,
+      shadowedSeqs: [1, 2],
     })
     const automatic = node(snapshot(compactions), 'compaction')
-    expect(automatic?.data).toMatchObject({ summary: 'automatic summary', summaryEventSeq: 21 })
+    expect(automatic?.data).toMatchObject({
+      summary: 'automatic summary',
+      summaryEventSeq: 21,
+      shadowedSeqs: [3, 4],
+    })
     expect(snapshot(compactions).nodes.values().filter(candidate => candidate.kind === 'compaction')).toHaveLength(1)
   })
 
@@ -2830,6 +2835,8 @@ describe('built-in conversation node Definitions', () => {
     ], true)
     const before = node(snapshot(value), 'compaction')
     expect(before?.data).toMatchObject({ summary: null, summaryEventSeq: null })
+    // Without the summary event the checkpoint's replace range feeds the fold set.
+    expect(before?.data).toMatchObject({ shadowedSeqs: [1, 2, 3, 4, 5, 6, 7, 8] })
 
     value.prepend([
       at(9, 'compaction/start', { compactionId: 'compact-1', turn: null }),
@@ -2853,6 +2860,8 @@ describe('built-in conversation node Definitions', () => {
       summaryEventSeq: 10,
       shadowedItemCount: 3,
       shadowedTokenCount: 42,
+      // The summary event's record supersedes the range fallback.
+      shadowedSeqs: [1, 2, 3],
     })
   })
 
