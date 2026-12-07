@@ -31,8 +31,11 @@ function formatCount(value: number): string {
 export async function foldUsage(ctx: Context, session: Session): Promise<FoldUsage> {
   // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
   const records = deriveFoldRecords(session.snapshotEvents())
+  // fork(context-editor): occupancy answers for the next request — the
+  // projected figure carries the surface's signed movement since the provider
+  // sample (a fold's own savings among it), which the raw sample cannot see.
   const meter = ctx.get('tokenMeter') as
-    | { contextPressure?: (session: Session) => { pressureTokens?: number; contextWindow?: number } }
+    | { contextPressure?: (session: Session) => { pressureTokens?: number; projectedTokens?: number; contextWindow?: number } }
     | undefined
   const pressure = meter?.contextPressure?.(session) ?? {}
   let contextWindow = pressure.contextWindow
@@ -49,7 +52,7 @@ export async function foldUsage(ctx: Context, session: Session): Promise<FoldUsa
     }
   }
   return {
-    pressureTokens: pressure.pressureTokens,
+    pressureTokens: pressure.projectedTokens ?? pressure.pressureTokens,
     contextWindow,
     foldCount: records.length,
     foldedTokens: records.reduce((sum, record) => sum + record.foldedTokens, 0),

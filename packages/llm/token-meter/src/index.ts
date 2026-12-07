@@ -31,7 +31,7 @@ import type {
   TokenMeterConfig,
 } from './types.ts'
 import { contextBreakdownProjectionDefinition } from './breakdown-projection.ts'
-import { contextPressureProjectionDefinition, tokenUsageProjectionDefinition } from './usage-projection.ts'
+import { contextPressureProjectionDefinition, contextPressureView, tokenUsageProjectionDefinition } from './usage-projection.ts'
 import type { ContextPressureState } from './usage-projection.ts'
 import { estimateMessage, estimateToolsTokens } from './estimate.ts'
 import { advanceMeasurement, measurementProjectionDefinition } from './measurement-projection.ts'
@@ -114,17 +114,20 @@ export class TokenMeter extends Service {
     })
   }
 
+  // fork(context-editor): the face serves the projected occupancy, not only the
+  // raw sample — a fold lands as a negative surface delta, and readers that
+  // report context size (the compress receipt, the nudges) must answer for the
+  // next request rather than restate the last one.
   /**
-   * Read the latest logged provider prompt size and route capacity.
+   * Read the latest logged provider prompt size, the projected occupancy, and route capacity.
    * @param session - Session whose committed usage and request capacity are read.
    * @returns context pressure; fields remain absent until their source events are recorded.
+   *   `projectedTokens` — the sample plus the surface's signed movement since it was
+   *   taken — is the figure a "context now" report wants: the raw `pressureTokens`
+   *   sample predates the surface changes that followed it, including compaction.
    */
-  contextPressure(session: Session): Pick<ContextPressureProjection, 'pressureTokens' | 'contextWindow'> {
-    const { pressureTokens, contextWindow } = this.contextPressureProjectionHandle.stateOf(session)
-    return {
-      ...pressureTokens === undefined ? {} : { pressureTokens },
-      ...contextWindow === undefined ? {} : { contextWindow },
-    }
+  contextPressure(session: Session): ContextPressureProjection {
+    return contextPressureView(this.contextPressureProjectionHandle.stateOf(session))
   }
 
   // fork(upstream-port): upstream's compaction reads this route from an answered-route projection built on

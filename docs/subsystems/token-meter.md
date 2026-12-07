@@ -107,11 +107,14 @@ Replay owner for one service-wide estimator and isolated per-session folds.
 
 ```ts cordis-catalog
 /**
- * Read the latest logged provider prompt size and route capacity.
+ * Read the latest logged provider prompt size, the projected occupancy, and route capacity.
  * @param session - Session whose committed usage and request capacity are read.
  * @returns context pressure; fields remain absent until their source events are recorded.
+ *   `projectedTokens` — the sample plus the surface's signed movement since it was
+ *   taken — is the figure a "context now" report wants: the raw `pressureTokens`
+ *   sample predates the surface changes that followed it, including compaction.
  */
-contextPressure(session: Session): Pick<ContextPressureProjection, 'pressureTokens' | 'contextWindow'>
+contextPressure(session: Session): ContextPressureProjection
 
 /**
  * Read the route of the request that produced the latest assistant message.

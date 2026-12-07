@@ -95,6 +95,20 @@ describe('foldUsage', () => {
     expect(usage.contextWindow).toBeUndefined()
     expect(usage.records).toEqual([])
   })
+
+  // fork(context-editor): the receipt must answer for the next request — the
+  // raw sample predates the fold it reports, so it restated the pre-fold size.
+  it('prefers the projected occupancy over the raw provider sample', async () => {
+    const ctx = new Context()
+    contexts.push(ctx)
+    ctx.provide('tokenMeter', {
+      contextPressure: () => ({ pressureTokens: 115_000, projectedTokens: 41_000, contextWindow: 131_072 }),
+    } as unknown as TokenMeter)
+    const session = plainSession('status-projected')
+    const usage = await foldUsage(ctx, session)
+    expect(usage.pressureTokens).toBe(41_000)
+    expect(usage.contextWindow).toBe(131_072)
+  })
 })
 
 const contexts: Context[] = []

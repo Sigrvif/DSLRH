@@ -3939,10 +3939,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Replay owner for one service-wide estimator and isolated per-session folds.',
     methods: [
       {
-        signature: 'contextPressure(session: Session): Pick<ContextPressureProjection, \'pressureTokens\' | \'contextWindow\'>',
-        description: 'Read the latest logged provider prompt size and route capacity.',
+        signature: 'contextPressure(session: Session): ContextPressureProjection',
+        description: 'Read the latest logged provider prompt size, the projected occupancy, and route capacity.',
         parameters: [{ name: 'session', description: 'Session whose committed usage and request capacity are read.' }],
-        returns: 'context pressure; fields remain absent until their source events are recorded.',
+        returns: 'context pressure; fields remain absent until their source events are recorded. `projectedTokens` — the sample plus the surface\'s signed movement since it was taken — is the figure a "context now" report wants: the raw `pressureTokens` sample predates the surface changes that followed it, including compaction.',
       },
       {
         signature: 'answeredRoute(session: Session): { provider: string; model: string } | undefined',

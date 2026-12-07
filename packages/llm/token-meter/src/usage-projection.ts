@@ -103,6 +103,24 @@ const contextPressureStateSchema = z.object({
 export type ContextPressureState = z.infer<typeof contextPressureStateSchema>
 
 /**
+ * The state's occupancy view: the provider sample plus the surface's signed
+ * movement since it was taken. Shared by the wire view and the meter's service
+ * face, so every reader answers for the next request rather than the last one.
+ * @param state - the context-pressure projection state.
+ * @returns the occupancy projection; `projectedTokens` is absent until a sample anchors it.
+ */
+export function contextPressureView(state: ContextPressureState): ContextPressureProjection {
+  const { contextWindow, pressureTokens, surfaceTokens, sampledSurfaceTokens } = state
+  return {
+    ...contextWindow === undefined ? {} : { contextWindow },
+    ...pressureTokens === undefined ? {} : { pressureTokens },
+    ...pressureTokens === undefined || sampledSurfaceTokens === undefined
+      ? {}
+      : { projectedTokens: Math.max(0, pressureTokens + surfaceTokens - sampledSurfaceTokens) },
+  }
+}
+
+/**
  * Token-meter's session projection unit.
  *
  * Each v2 Assistant settlement contributes the last usage sample embedded in
@@ -202,12 +220,6 @@ export const contextPressureProjectionDefinition = {
   },
   wire: {
     viewSchema: pressureSchema,
-    view: ({ contextWindow, pressureTokens, surfaceTokens, sampledSurfaceTokens }) => ({
-      ...contextWindow === undefined ? {} : { contextWindow },
-      ...pressureTokens === undefined ? {} : { pressureTokens },
-      ...pressureTokens === undefined || sampledSurfaceTokens === undefined
-        ? {}
-        : { projectedTokens: Math.max(0, pressureTokens + surfaceTokens - sampledSurfaceTokens) },
-    }),
+    view: contextPressureView,
   },
 } satisfies ProjectionDefinition<'contextPressure', ContextPressureState>

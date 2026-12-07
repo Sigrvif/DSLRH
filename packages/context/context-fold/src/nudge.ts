@@ -152,12 +152,16 @@ export function installNudge(ctx: Context, config: ResolvedFoldConfig): () => vo
   return ctx.on('agent/pre-step', async ({ agent, signal }, next) => {
     const decision = await next()
     if (decision.kind === 'reject' || signal.aborted) return decision
+    // fork(context-editor): the projected occupancy, not the raw sample —
+    // between requests the surface grows (and folds shrink it), and the nudge
+    // must read the pressure the next request will actually see.
     const meter = ctx.get('tokenMeter') as
-      | { contextPressure?: (session: Session) => { pressureTokens?: number; contextWindow?: number } }
+      | { contextPressure?: (session: Session) => { pressureTokens?: number; projectedTokens?: number; contextWindow?: number } }
       | undefined
     const pressure = meter?.contextPressure?.(agent.session)
-    if (pressure?.pressureTokens === undefined) return decision
-    const notice = decide(agent.session, config, pressure.pressureTokens, pressure.contextWindow)
+    const pressureTokens = pressure?.projectedTokens ?? pressure?.pressureTokens
+    if (pressureTokens === undefined) return decision
+    const notice = decide(agent.session, config, pressureTokens, pressure?.contextWindow)
     if (notice === undefined) return decision
     return { ...decision, messages: [...decision.messages, notice] }
   })
