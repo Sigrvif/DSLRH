@@ -1,3 +1,41 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.44 (2026-12-07)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+      + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Context folds you can see and fix (2.4.44)
+                      When the model compresses context (its compress
+                      tool, the engine's compaction, a manual /compact,
+                      or the Context tab's own Condense), the folded
+                      messages used to disappear from view without a
+                      trace: the Chat transcript kept rendering them
+                      exactly as before, so nothing told you your
+                      prompt now reaches the model only as a summary.
+                      Folded rows are now dimmed with a small "Folded"
+                      tag (hover restores full ink), right under the
+                      compaction marker that still expands the summary
+                      in place. The Context tab can finally read and
+                      fix those rows too: a compressed row shows its
+                      summary instead of framing boilerplate, carries
+                      a "Compressed" badge, and offers Edit beside
+                      Restore original -- editing rewraps the summary
+                      in the structural frame, so decompress and
+                      search_context keep working, and Restore still
+                      expands the fold back to the originals. The
+                      numbers tell the truth now as well: the fold
+                      receipt's "Context now", the pressure nudges,
+                      and acp_status report the post-fold occupancy
+                      instead of restating the last request's prompt
+                      size (a fold that saved ~74k tokens used to be
+                      followed by "Context now" barely below the
+                      pre-fold figure). And the Files tab's
+                      "Reference in chat" now quotes paths through
+                      the composer's mention grammar, so a file or
+                      folder whose path has spaces lands as one
+                      whole clickable mention instead of breaking at
+                      the first space.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.43 (2026-12-05)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
       + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
