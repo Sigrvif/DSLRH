@@ -22,7 +22,7 @@ import { applyOperations, turnOpen } from './edits.ts'
 import { messageOf } from './projection.ts'
 import { readEvents } from './condense.ts'
 
-/** The recorded route of the original summarization, copied for provenance. */
+/** The provider/model route recorded on the original `compaction/summary` event, copied for attribution. */
 interface SummaryRoute {
   provider: string
   model: string
@@ -90,7 +90,7 @@ export async function refoldRange(
   if (region.length === 0) {
     throw new RemoteError('context-editor/bad-range', `range ${String(startSeq)}..${String(endSeq)} covers no message events`, { sessionId, startSeq, endSeq })
   }
-  // The recorded route is provenance only — a re-fold runs no model — so it
+  // The recorded route is attribution only — a re-fold runs no model — so it
   // rides along when known and is omitted otherwise.
   const route = summaryRouteOf(events, checkpointSeq) ?? lastRequestRoute(events)
   const compactionId = CompactionId(randomUUID())

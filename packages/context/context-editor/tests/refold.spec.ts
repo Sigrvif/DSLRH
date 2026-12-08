@@ -47,7 +47,7 @@ function framedContent(summaryText: string): ContentBlock[] {
 }
 
 /** One question/answer turn (no trailing input), folded under a framed checkpoint. */
-function foldedConversation(ctx: Context, id: Parameters<Context['sessions']['create']>[0]) {
+function foldedConversation(ctx: Context, id: SessionId) {
   const session = ctx.sessions.create(id)
   session.append('turn/start', { turn: 1 })
   session.append('user/message', createUserMessage({
@@ -67,7 +67,8 @@ function foldedConversation(ctx: Context, id: Parameters<Context['sessions']['cr
   }, { surfaceOp: 'append' })
   session.append('step/end', { turn: 1, step: 1 })
   session.append('turn/end', { turn: 1, reason: { kind: 'stop' } as never })
-  const [userSeq, assistantSeq] = session.surface.nodes
+  const userSeq = session.surface.nodes[0]!
+  const assistantSeq = session.surface.nodes[1]!
   const summary = createMessage({
     role: 'user',
     content: framedContent('summary of the turn'),
@@ -92,7 +93,7 @@ function foldedConversation(ctx: Context, id: Parameters<Context['sessions']['cr
   return { session, checkpointSeq: Number(session.surface.nodes.at(-1)), userSeq, assistantSeq }
 }
 
-function previewOf(ctx: Context, id: Parameters<Context['sessions']['create']>[0]) {
+function previewOf(ctx: Context, id: SessionId) {
   const session = ctx.sessions.get(id)!
   return previewFromEvents(String(id), session.snapshotEvents())
 }
@@ -108,7 +109,9 @@ describe('refoldRange', () => {
     expect(restored.rows.map(row => row.text)).toEqual(['question one', 'answer one'])
     expect(restored.rows.map(row => row.refoldFrom)).toEqual([checkpointSeq, checkpointSeq])
     const restoredRange = restored.rows.map(row => row.seq)
-    await refoldRange(ctx, id, restoredRange[0]!, restoredRange.at(-1)!, checkpointSeq)
+    const rangeStart = restoredRange[0]!
+    const rangeEnd = restoredRange.at(-1)!
+    await refoldRange(ctx, id, rangeStart, rangeEnd, checkpointSeq)
     // The projection folds again: originals beneath the checkpoint row.
     const refolded = previewOf(ctx, id)
     expect(refolded.rows.map(row => row.text)).toEqual(['question one', 'answer one', 'summary of the turn'])
@@ -126,8 +129,8 @@ describe('refoldRange', () => {
     expect(newCheckpoint?.source?.compactionId).not.toBe('cp-1')
     // The protocol group prices the fold: start → summary (claim) → checkpoint → end.
     const freshId = newCheckpoint?.source?.compactionId
-    const protocol = events.filter(event => event.type.startsWith('compaction/')
-      && (event.data as { compactionId?: unknown }).compactionId === freshId) as SessionEvent[]
+    const protocol = events.filter((event): event is SessionEvent => event.type.startsWith('compaction/')
+      && (event.data as { compactionId?: unknown }).compactionId === freshId)
     expect(protocol.map(event => event.type)).toEqual(['compaction/start', 'compaction/summary', 'compaction/end'])
     const summaryData = protocol[1]?.data as {
       compactionId?: string
@@ -147,7 +150,7 @@ describe('refoldRange', () => {
     // The checkpoint's citations cover the protocol events and the shadowed rows.
     const surfaceEvent = events[newCheckpointSeq]
     expect(surfaceEvent?.sourceEventSeqs?.slice(0, 2)).toEqual([protocol[0]?.seq, protocol[1]?.seq])
-    expect(surfaceEvent?.surfaceOp).toEqual({ op: 'replace', startSeq: restoredRange[0], endSeq: restoredRange.at(-1) })
+    expect(surfaceEvent?.surfaceOp).toEqual({ op: 'replace', startSeq: rangeStart, endSeq: rangeEnd })
   })
 
   it('refuses to re-fold from a non-checkpoint event', async () => {

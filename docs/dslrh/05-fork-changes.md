@@ -110,6 +110,7 @@ The base stays at 0.2.2-alpha.2. 2.4.39 brings in selected fixes and small featu
 - The `minimal` preset's persistent-pwsh tool description claims no internet access; the shell is not restricted (upstream text, kept).
 - Out-of-process subagent backends and the desktop (Electron) distribution are not shipped.
 - Tools/params overrides apply to agent turns only and are not inherited by forks (upstream boundary).
+- Restoring a fold whose range holds assistant steps renders the restored prompts and tool results in the Chat transcript, but the restored answers can stay hidden: they fold into the step structures of the folded span, which the reduction keeps hidden (2.4.45). The restored rows are always complete in the Context tab and the Trajectory.
 
 ## Version history
 

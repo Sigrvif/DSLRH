@@ -52,6 +52,7 @@ export function toolChatSnapshot(
       turnTimings: new Map(),
       turnEnds: new Map(),
     },
+    compactedRanges: [],
   }
 }
 

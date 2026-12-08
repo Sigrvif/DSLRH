@@ -96,6 +96,7 @@ const chatState: ChatState = {
     partial: null,
     runningCalls: [],
   },
+  compactedRanges: [],
 }
 const trajectoryState: TrajectoryState = {
   eventNodes: [],
