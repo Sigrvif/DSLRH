@@ -6,7 +6,7 @@
   ],
   "ui-context-editor/src/client/ContextView.module.css": [
     ".tab, .tabActive: border-radius: 8px",
-    ".row, .rowExcluded: border-radius: 8px",
+    ".row, .rowExcluded, .rowFolded: border-radius: 8px",
     ".search: border-radius: 8px",
     ".editing textarea: border-radius: 8px",
     ".actions button: border-radius: 8px",

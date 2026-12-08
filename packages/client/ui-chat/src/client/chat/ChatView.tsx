@@ -64,8 +64,10 @@ export function ChatView({
   usePresentation, useProjection, useInteractionIds, dispatchInteraction, t, fileDrag,
 }: ChatViewSlotProps) {
   const order = useChat(s => s.order)
+  // Two selectors: `entries` is the change signal (its identity moves with the
+  // root list), the store is a stable handle read fresh on every render.
+  const groupedEntries = useConversation(snapshot => snapshot.views.grouped('chat')?.entries)
   const groupedStore = useConversation(snapshot => snapshot.views.grouped('chat'))
-  const groupedEntries = groupedStore?.entries
   const nodeStore = useChat(s => s.nodes)
   // fork(context-editor): the transcript reduces folded history to its summary.
   // Nodes anchored inside a compaction checkpoint's shadowed range render only
@@ -92,7 +94,7 @@ export function ChatView({
       const members = group === undefined ? [] : group.members
       return members.some(member => !hidden.has(member.key))
     })
-  }, [groupedStore, groupedEntries, order, compactedRanges, nodeStore])
+  }, [groupedEntries, groupedStore, order, compactedRanges, nodeStore])
   const deferCompletedTurns = usePresentation(policy => policy.collapseTiming === 'next-input')
   const transcriptView = usePresentation(policy => policy.mode)
   // The rail's items are accumulated in the Chat snapshot, so this selector is
