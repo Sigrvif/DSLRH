@@ -1,3 +1,37 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.45 (2026-12-08)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+      + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Context folds show what the model sees (2.4.45)
+                      The two context views told inverted stories: the Chat
+                      tab rendered folded messages in full (dimmed only)
+                      while the summary that replaced them hid behind a
+                      collapsed group and a collapsed marker, and the
+                      Context tab showed just the summary - the folded
+                      originals were invisible until you restored, and a
+                      restore could not be undone. Now the Chat tab shows
+                      what the model sees: a fold reduces the transcript to
+                      its summary (nodes the checkpoint shadowed render only
+                      in the Context tab and the Trajectory), the marker
+                      stands out of the collapsible step runs and opens with
+                      its summary visible, reads the checkpoint's own frame
+                      so an edited checkpoint shows the edited payload, and
+                      restores retire the marker while the restored rows
+                      render where they cite. Process groups open by
+                      default; a new "Collapse tool groups" preference in
+                      Settings - General opts back into collapsed-at-start
+                      groups. The Context tab keeps the history: a
+                      checkpoint row is preceded by dimmed Folded rows
+                      showing exactly what Restore brings back (outside the
+                      token total), restored rows cite the checkpoint they
+                      undid, and each restored group offers "Re-fold" - the
+                      stored frame goes back over the group without a
+                      summarization call, through the same compaction
+                      protocol events so the projected occupancy and the
+                      fold consumers keep working.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.44 (2026-12-07)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
       + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
