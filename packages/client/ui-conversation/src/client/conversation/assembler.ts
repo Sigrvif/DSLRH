@@ -12,7 +12,10 @@ import type {
 } from '../contract/conversation.ts'
 import { conversationContextKey } from '../contract/conversation.ts'
 // fork(context-editor): shadow-set intake filter + replacement detection.
-import { contextEditShadowedSeqs, isContextEditReplacement } from '@deepseek-ai/dsh-session/surface'
+import {
+  compactionFoldedRanges, contextEditShadowedSeqs, isCompactionCheckpointEvent, isContextEditReplacement,
+} from '@deepseek-ai/dsh-session/surface'
+import type { CompactionFoldedRange } from '@deepseek-ai/dsh-session/surface'
 import type {
   ConversationGroupData, ConversationGroupDefinition, ConversationGroupedView,
 } from '../contract/groups.ts'
@@ -219,6 +222,9 @@ export class ConversationNodeAssembler implements ConversationViewSnapshotStore 
   private rebuildPending = false
   private replacePending = true
   private timelineDirty = true
+  // fork(context-editor): cached compaction-fold ranges over the loaded window,
+  // recomputed only when the window gains a checkpoint-shaped event.
+  private compactedRanges: CompactionFoldedRange[] = []
 
   /**
    * @param eventDefinitions - live Event Definition registry.
@@ -264,6 +270,7 @@ export class ConversationNodeAssembler implements ConversationViewSnapshotStore 
     const sorted = [...entries].sort((left, right) => left.event.seq - right.event.seq)
     for (const entry of sorted) this.inputs.set(entry.event.seq, entry)
     this.locationIndex.rebuild(sorted)
+    this.compactedRanges = compactionFoldedRanges(sorted)
     this.timelineDirty = true
     // fork(context-editor): appends shadowed by a context-edit replacement never
     // fold — the replacement carries the effective content.
@@ -290,13 +297,21 @@ export class ConversationNodeAssembler implements ConversationViewSnapshotStore 
     if (this.revised.size > 0) this.revised.clear()
     this.inputs.set(event.seq, record)
     // fork(context-editor): a context-edit replacement must retire the
-    // already-projected originals it shadows. A full window replace is the
-    // one path that folds them (identical semantics to a reload), and
-    // replacements are rare, user-initiated events.
-    if (isContextEditReplacement(event)) {
+    // already-projected originals it shadows, and a restore (an unmarked
+    // replacement citing a compaction checkpoint) must retire that
+    // checkpoint's marker the same way. A full window replace is the one path
+    // that folds them (identical semantics to a reload), and replacements are
+    // rare, user-initiated events.
+    const replacement = event as { readonly surfaceOp?: unknown; readonly sourceEventSeqs?: readonly number[] }
+    if (isContextEditReplacement(event) || this.citesCheckpoint(replacement)) {
       return this.replaceWindow(
         [...this.inputs.values()].filter(entry => entry.type !== 'transient'),
         this.hasMore)
+    }
+    // fork(context-editor): a checkpoint append widens the fold cache; other
+    // appends leave it untouched (the per-event probe is one structural read).
+    if (compactionFoldedRanges([record]).length > 0) {
+      this.compactedRanges = compactionFoldedRanges(this.sortedInputs())
     }
     let publication: ConversationPublication = 'none'
     if (event.type !== 'assistant/live-chunk' && isLocationBoundary(event.type)) {
@@ -375,6 +390,10 @@ export class ConversationNodeAssembler implements ConversationViewSnapshotStore 
       .sort((left, right) => left.event.seq - right.event.seq)
     for (const entry of fresh) this.inputs.set(entry.event.seq, entry)
     this.hasMore = hasMore
+    // fork(context-editor): older pages may carry historical checkpoints.
+    if (compactionFoldedRanges(fresh).length > 0) {
+      this.compactedRanges = compactionFoldedRanges(this.sortedInputs())
+    }
     const previousTimeline = this.locationIndex.snapshot()
     const changedLocations = this.locationIndex.rebuild(this.sortedInputs())
     if (this.locationIndex.snapshot() !== previousTimeline) this.timelineDirty = true
@@ -541,6 +560,17 @@ export class ConversationNodeAssembler implements ConversationViewSnapshotStore 
 
   private sortedInputs(): SessionEventLikeEntry[] {
     return [...this.inputs.values()].sort((left, right) => left.event.seq - right.event.seq)
+  }
+
+  /** fork(context-editor): whether a replacement event cites a checkpoint in the loaded window. */
+  private citesCheckpoint(event: { readonly surfaceOp?: unknown; readonly sourceEventSeqs?: readonly number[] }): boolean {
+    if (typeof event.surfaceOp !== 'object' || event.surfaceOp === null) return false
+    const cited = event.sourceEventSeqs ?? []
+    for (const seq of cited) {
+      const target = this.inputs.get(seq)
+      if (target !== undefined && isCompactionCheckpointEvent(target.event)) return true
+    }
+    return false
   }
 
   private matchInput(input: SessionEventLikeEntry): ConversationPublication {
@@ -1018,9 +1048,12 @@ export class ConversationNodeAssembler implements ConversationViewSnapshotStore 
     }
     view.builder = builder
     const timeline = this.locationIndex.snapshot()
+    // fork(context-editor): builders get the compaction-fold ranges so view
+    // snapshots can reduce folded history (chat) while nodes stay materialized.
+    const foldedRanges = this.compactedRanges
     const snapshot = replacing
-      ? builder.replace({ nodes, timeline, changedTurns })
-      : builder.apply({ upserts: nodes, timeline, changedTurns })
+      ? builder.replace({ nodes, timeline, changedTurns, foldedRanges })
+      : builder.apply({ upserts: nodes, timeline, changedTurns, foldedRanges })
     if (definition !== undefined && builder.groupInput !== undefined) {
       let context = this.groups.get(view.target)
       const initial = context === undefined

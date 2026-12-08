@@ -3,6 +3,8 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatConversationViewNode, ChatNodeDataMap, ChatNodeKind } from './chat-nodes.ts'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+// fork(context-editor): compaction-fold ranges ride the chat snapshot.
+import type { CompactionFoldedRange } from '@deepseek-ai/dsh-session/surface'
 import type { TurnProcessSpec } from './turn-process.ts'
 
 export type {
@@ -115,6 +117,10 @@ export interface ChatSnapshot {
   readonly navigation: ChatTurnNavigationIndex
   readonly timeline: ConversationTimelineSnapshot
   readonly legacy: LegacyConversationSlice
+  // fork(context-editor): log-seq ranges the compaction checkpoints of the
+  // loaded window shadow. The transcript reduces them: nodes anchored inside
+  // a range render only in the Context tab and the Trajectory.
+  readonly compactedRanges: readonly CompactionFoldedRange[]
 }
 
 declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
@@ -124,6 +130,7 @@ declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
 }
 
 const EMPTY_LIST: readonly never[] = []
+const EMPTY_RANGES: readonly CompactionFoldedRange[] = []
 const EMPTY_TIMELINE: ConversationTimelineSnapshot = { turnOrder: EMPTY_LIST, turns: new Map() }
 const EMPTY_NODE_SOURCE: ChatNodeSource = {
   getSnapshot: () => undefined,
@@ -168,4 +175,5 @@ export const EMPTY_CHAT_SNAPSHOT: ChatSnapshot = {
     partial: null,
     runningCalls: EMPTY_LIST,
   },
+  compactedRanges: EMPTY_RANGES,
 }

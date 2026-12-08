@@ -98,27 +98,6 @@
   min-width: 0;
 }
 
-/* fork(context-editor): a row the model's context folded away reads dimmed with
-   a folded tag; hovering restores full ink for reading. */
-.flowItemFolded {
-  opacity: 0.55;
-}
-
-.flowItemFolded:hover {
-  opacity: 0.9;
-}
-
-.foldedTag {
-  display: inline-block;
-  margin-bottom: 2px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--dsh-text-secondary, inherit);
-  background: color-mix(in srgb, currentColor 8%, transparent);
-  user-select: none;
-}
 
 /* Bottom room: sized by the viewport owner while rows above the reader close,
    given back only as later content grows into it. */

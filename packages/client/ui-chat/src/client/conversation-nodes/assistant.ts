@@ -3,7 +3,7 @@ import type {
   AssistantBlock, AssistantMessageNode, ConversationLocation, ConversationMatch,
   ConversationNodeContext, ConversationNodeDefinition,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { contextEditAnchorSeq, isContextEditReplacement } from '@deepseek-ai/dsh-session/surface'
+import { contextEditAnchorSeq, isContextEditReplacement, isReplacementSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-llm-retry/types'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
@@ -314,8 +314,11 @@ export const assistantDefinition: ConversationNodeDefinition<AssistantState> = {
       return { id: `${event.data.turn}:${event.data.step}`, role: 'update' }
     }
     // fork(context-editor): edited assistant answers fold into their step as the
-    // effective content (the edit re-materializes the full step state).
-    if (event.type === 'assistant/message' && isContextEditReplacement(event)) {
+    // effective content (the edit re-materializes the full step state). A
+    // restored answer re-materializes as an unmarked replacement and joins its
+    // step the same way.
+    if (event.type === 'assistant/message'
+      && (isContextEditReplacement(event) || isReplacementSurfaceEvent(event))) {
       return { id: `${event.data.turn}:${event.data.step}`, role: 'update' }
     }
     if (event.type === 'llm/retry') {

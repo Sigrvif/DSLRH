@@ -563,5 +563,6 @@ export function chatSnapshotFixture(input: {
     navigation: { items: () => items },
     timeline,
     legacy,
+    compactedRanges: [],
   }
 }

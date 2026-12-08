@@ -791,7 +791,8 @@
   },
   "packages/context/context-editor/src/projection.ts": {
     "272a02e5f77cc1867fac86cab117455ae90ac11f696e128ffa5d66226824c2d9": 1,
-    "b7131ed146587269ea8e3dee1de6efa88d1f13a6faae370b7509d254dc7eb1a3": 1
+    "b7131ed146587269ea8e3dee1de6efa88d1f13a6faae370b7509d254dc7eb1a3": 1,
+    "48a99bd71f12f0af1d430ae929c9c564017e32a73ed9e807cf07e00bc89b9daa": 1
   },
   "packages/context/context-editor/tests/capture.spec.ts": {
     "d02f496b49771be2e9b15b001128edc6cee727d4049824d20be12a4043c0e4c8": 1

@@ -296,6 +296,9 @@ export interface ConversationViewBuilder<Node extends ConversationViewNode = Con
     readonly nodes: readonly Node[]
     readonly timeline: ConversationTimelineSnapshot
     readonly changedTurns?: readonly number[]
+    // fork(context-editor): log-seq ranges compaction checkpoints shadow, for
+    // transcript reduction (a chat target hides nodes anchored inside them).
+    readonly foldedRanges?: readonly { readonly start: number; readonly end: number }[]
   }): Snapshot
   /**
    * Apply only Nodes whose materialized values changed in this transaction.
@@ -306,6 +309,8 @@ export interface ConversationViewBuilder<Node extends ConversationViewNode = Con
     readonly upserts: readonly Node[]
     readonly timeline: ConversationTimelineSnapshot
     readonly changedTurns?: readonly number[]
+    // fork(context-editor): see replace().
+    readonly foldedRanges?: readonly { readonly start: number; readonly end: number }[]
   }): Snapshot
   /** @returns the latest target-processed Node inputs; required only for a grouped target. */
   groupInput?(): ConversationGroupInput<Node>

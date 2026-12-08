@@ -16,9 +16,6 @@ interface ChatNodeSeatProps extends ChatNodeOwnerProps {
   readonly nodeKey: string
   /** A replaced Builder must rebind keyed hooks even when references and keys survive. */
   readonly nodeStore: ChatNodeStore
-  // fork(context-editor): surface seqs a compaction checkpoint folded away from
-  // the model; membership dims the row and shows the folded tag.
-  readonly foldedSeqs: ReadonlySet<number>
   readonly useChatNode: ChatFlowSlotProps['useChatNode']
   readonly useChatNodeProcess: ChatFlowSlotProps['useChatNodeProcess']
   readonly usePresentation: UsePresentation
@@ -54,7 +51,6 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   nodeKey, groupPart, useChatNode, useChatNodeProcess, usePresentation,
   cwd, openFile, inspectCall, forkAt,
   loadImage, fileMentions, useStore, actions, renderSlot, t, useChatNodeBottom, deferCollapse, useGroupAction,
-  foldedSeqs,
 }: ChatNodeSeatProps) {
   const bottom = useChatNodeBottom(nodeKey)
   const node = useChatNode(nodeKey)
@@ -149,10 +145,6 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
     loadImage, fileMentions, turnProcess,
   ])
   if (routedNode === undefined || owner === null) return null
-  // fork(context-editor): a row the model's context folded away reads dimmed
-  // with a tag, so the transcript itself tells the reader which history the
-  // model sees only as the checkpoint summary.
-  const folded = foldedSeqs.has(routedNode.anchorSeq)
   // Runtime dispatch owns the correlation: every Node's discriminant is the
   // keyed-slot entry passed alongside that same Node. TypeScript does not
   // distribute an object containing a union into a union of objects itself.
@@ -161,7 +153,7 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   return (
     <div
       ref={wrapperRef}
-      className={folded ? `${css.flowItem} ${css.flowItemFolded}` : css.flowItem}
+      className={css.flowItem}
       data-chat-anchor-key={flowKey}
       data-chat-flow-key={flowKey}
       data-chat-paging-anchor={routedNode.kind !== 'turn-process' || undefined}
@@ -169,13 +161,9 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
       data-chat-group-part={groupPart}
       data-chat-flow-kind={routedNode.kind}
       data-chat-turn={turn}
-      data-chat-folded={folded || undefined}
       data-turn-process-member={processMember || undefined}
       data-turn-process-hidden={processHidden || undefined}
     >
-      {folded && (
-        <div className={css.foldedTag} title={t('message.foldedHint')}>{t('message.folded')}</div>
-      )}
       {renderSlot('conversation.chat.node', routedOwner, {
         entryKey: routedNode.kind,
         hookContext,

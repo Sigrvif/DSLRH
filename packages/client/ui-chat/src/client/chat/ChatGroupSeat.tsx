@@ -138,7 +138,10 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
   const turn = useChatGroup(groupKey, group => group?.data.turn)
   const closed = useChatGroup(groupKey, group => group?.data.closed)
   const foldCompleted = props.usePresentation(policy => policy.foldCompletedTurns)
-  const { expanded: open, setExpanded: setOpen } = useDisclosure()
+  // fork(context-editor): group bodies open by default — nothing hides behind a
+  // click; the collapse preference opts back into collapsed-at-start groups.
+  const collapseGroups = props.usePresentation(policy => policy.collapseGroups)
+  const { expanded: open, setExpanded: setOpen } = useDisclosure(0, !collapseGroups)
   const firstKey = members?.[0]?.key ?? ''
   const bottom = props.useChatNodeBottom(firstKey)
   const deferCollapse = bottom === true && props.deferCollapse

@@ -19,12 +19,15 @@ describe('Chat presentation policy', () => {
     ['verbose', false, 'none', true, false],
   ] as const)('maps %s to stable presentation capabilities', (mode, foldCompletedTurns, stepGrouping, settledReasoningPreview, liveProcessDetail) => {
     const policy = presentationPolicyFor(mode)
+    // fork(context-editor): group bodies default open; the collapse choice is
+    // the fourth policy dimension.
     expect(policy).toEqual({
-      mode, collapseTiming: 'completion', foldedReplies: 'all', foldCompletedTurns, stepGrouping, settledReasoningPreview, liveProcessDetail,
+      mode, collapseTiming: 'completion', foldedReplies: 'all', foldCompletedTurns, stepGrouping, settledReasoningPreview, liveProcessDetail, collapseGroups: false,
     })
     expect(presentationPolicyFor(mode)).toBe(policy)
     expect(presentationPolicyFor(mode, 'completion')).toBe(policy)
     expect(presentationPolicyFor(mode, 'completion', 'all')).toBe(policy)
+    expect(presentationPolicyFor(mode, 'completion', 'all', false)).toBe(policy)
     const deferred = presentationPolicyFor(mode, 'next-input')
     expect(deferred).toEqual({ ...policy, collapseTiming: 'next-input' })
     expect(presentationPolicyFor(mode, 'next-input')).toBe(deferred)
@@ -32,23 +35,31 @@ describe('Chat presentation policy', () => {
     const finalOnly = presentationPolicyFor(mode, 'completion', 'final')
     expect(finalOnly).toEqual({ ...policy, foldedReplies: 'final' })
     expect(presentationPolicyFor(mode, 'completion', 'final')).toBe(finalOnly)
+    const collapsed = presentationPolicyFor(mode, 'completion', 'all', true)
+    expect(collapsed).toEqual({ ...policy, collapseGroups: true })
+    expect(presentationPolicyFor(mode, 'completion', 'all', true)).toBe(collapsed)
   })
 
-  it('keeps all sixteen mode, timing, and folded-reply policies distinct and stable', () => {
+  it('keeps all thirty-two mode, timing, folded-reply, and group-collapse policies distinct and stable', () => {
     const policies = new Set<ChatPresentationPolicy>()
     for (const mode of ['compact', 'standard', 'detailed', 'verbose'] as const) {
       for (const timing of COLLAPSE_TIMINGS) {
-        for (const replies of FOLDED_REPLIES) policies.add(presentationPolicyFor(mode, timing, replies))
+        for (const replies of FOLDED_REPLIES) {
+          for (const collapseGroups of [false, true]) {
+            policies.add(presentationPolicyFor(mode, timing, replies, collapseGroups))
+          }
+        }
       }
     }
-    expect(policies.size).toBe(16)
+    expect(policies.size).toBe(32)
   })
 
-  it('forwards all three preferences and removes their subscriptions on disposal', () => {
+  it('forwards all four preferences and removes their subscriptions on disposal', () => {
     const mode = createSnapshotStore<TranscriptViewMode>('compact')
     const timing = createSnapshotStore<CollapseTiming>('completion')
     const replies = createSnapshotStore<FoldedReplies>('all')
-    const policy = derivePresentationPolicy(mode, timing, replies)
+    const groups = createSnapshotStore<boolean>(false)
+    const policy = derivePresentationPolicy(mode, timing, replies, groups)
     const listener = vi.fn()
     const dispose = policy.subscribe(listener)
     expect(policy.getSnapshot()).toBe(presentationPolicyFor('compact'))
@@ -63,11 +74,17 @@ describe('Chat presentation policy', () => {
     replies.set('final')
     expect(listener).toHaveBeenCalledTimes(3)
     expect(policy.getSnapshot()).toBe(presentationPolicyFor('detailed', 'next-input', 'final'))
+    groups.set(true)
+    expect(listener).toHaveBeenCalledTimes(4)
+    expect(policy.getSnapshot()).toBe(presentationPolicyFor('detailed', 'next-input', 'final', true))
+    groups.set(true)
+    expect(listener).toHaveBeenCalledTimes(4)
     dispose()
     mode.set('verbose')
     timing.set('completion')
     replies.set('all')
-    expect(listener).toHaveBeenCalledTimes(3)
+    groups.set(false)
+    expect(listener).toHaveBeenCalledTimes(4)
   })
 
   it('renders only consumers whose selected field changes', () => {

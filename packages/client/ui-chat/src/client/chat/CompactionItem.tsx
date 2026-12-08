@@ -1,5 +1,6 @@
-// A compaction marker does not replace shadowed transcript rows. It is
-// expandable only when the current window includes its cited summary.
+// fork(context-editor): the transcript reduces a fold to this marker, so the
+// summary shows open — the marker is where the folded history visibly ends.
+// It is expandable only when the current window includes its cited summary.
 
 import { memo, useMemo, useState } from 'react'
 import {
@@ -34,7 +35,7 @@ export const CompactionItem = memo(function CompactionItem({
   fallbackSummary,
   t,
 }: CompactionItemProps) {
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(true)
   const labels = useMemo(() => markdownLabels(t), [t])
   const expandable = node.summary !== null
   const open = expandable && expanded

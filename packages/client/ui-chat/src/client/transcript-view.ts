@@ -4,7 +4,8 @@ import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { CollapseTiming, FoldedReplies } from './presentation-policy.ts'
 import {
-  COLLAPSE_TIMING_FIELD, DEFAULT_COLLAPSE_TIMING, DEFAULT_FOLDED_REPLIES, FOLDED_REPLIES_FIELD,
+  COLLAPSE_GROUPS_FIELD, COLLAPSE_TIMING_FIELD, DEFAULT_COLLAPSE_GROUPS, DEFAULT_COLLAPSE_TIMING,
+  DEFAULT_FOLDED_REPLIES, FOLDED_REPLIES_FIELD,
   DEFAULT_TRANSCRIPT_VIEW_MODE, LEGACY_TRANSCRIPT_VIEW_MODE, LEGACY_EXPANDED_TRANSCRIPT_VIEW_MODE, TRANSCRIPT_VIEW_FIELD,
   type ChatSettings, type TranscriptViewMode,
 } from '../chat-settings.ts'
@@ -18,6 +19,9 @@ export class TranscriptViewPolicy {
   readonly collapseTiming: SnapshotStore<CollapseTiming> = createSnapshotStore<CollapseTiming>(DEFAULT_COLLAPSE_TIMING)
   /** Reactive folded-reply choice, keeping every reply until Host settings arrive. */
   readonly foldedReplies: SnapshotStore<FoldedReplies> = createSnapshotStore<FoldedReplies>(DEFAULT_FOLDED_REPLIES)
+  // fork(context-editor): group bodies stay open until Host settings arrive.
+  /** Reactive group-collapse choice, defaulting to open group bodies. */
+  readonly collapseGroups: SnapshotStore<boolean> = createSnapshotStore<boolean>(DEFAULT_COLLAPSE_GROUPS)
 
   /**
    * @param host - durable Chat settings scope.
@@ -65,6 +69,16 @@ export class TranscriptViewPolicy {
     void this.host.set(FOLDED_REPLIES_FIELD, replies)
   }
 
+  /**
+   * Publish and persist whether group bodies start collapsed (fork(context-editor)).
+   * @param collapseGroups - collapsed-at-start groups, or the open default.
+   */
+  setCollapseGroups(collapseGroups: boolean): void {
+    if (this.collapseGroups.getSnapshot() === collapseGroups) return
+    this.collapseGroups.set(collapseGroups)
+    void this.host.set(COLLAPSE_GROUPS_FIELD, collapseGroups)
+  }
+
   /** Adopt the latest accepted Host section without writing it back. */
   private adopt(): void {
     const section = this.host.getSnapshot().value
@@ -77,5 +91,7 @@ export class TranscriptViewPolicy {
     if (this.collapseTiming.getSnapshot() !== timing) this.collapseTiming.set(timing)
     const replies = section.foldedReplies ?? DEFAULT_FOLDED_REPLIES
     if (this.foldedReplies.getSnapshot() !== replies) this.foldedReplies.set(replies)
+    const collapseGroups = section.collapseGroups ?? DEFAULT_COLLAPSE_GROUPS
+    if (this.collapseGroups.getSnapshot() !== collapseGroups) this.collapseGroups.set(collapseGroups)
   }
 }

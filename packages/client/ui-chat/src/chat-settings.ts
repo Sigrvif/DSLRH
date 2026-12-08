@@ -32,6 +32,14 @@ export type FoldedReplies = typeof FOLDED_REPLIES[number]
 /** Keep every Assistant reply visible when no folded-reply preference is saved. */
 export const DEFAULT_FOLDED_REPLIES: FoldedReplies = 'all'
 
+// fork(context-editor): group bodies open by default so nothing hides behind a
+// click; this field opts back into collapsed-at-start groups.
+/** Field carrying whether tool-activity group bodies start collapsed. */
+export const COLLAPSE_GROUPS_FIELD = 'collapseGroups'
+
+/** Start group bodies open when no collapse preference is saved. */
+export const DEFAULT_COLLAPSE_GROUPS = false
+
 /** Work-details presentation modes a user can choose. */
 export const TRANSCRIPT_VIEW_MODES = ['compact', 'standard', 'detailed', 'verbose'] as const
 
@@ -78,6 +86,8 @@ export interface ChatSettings {
   collapseTiming?: CollapseTiming
   /** Replies kept visible in a folded Turn; absence keeps every reply. */
   foldedReplies?: FoldedReplies
+  /** Tool-activity group bodies start collapsed; absence keeps them open. */
+  collapseGroups?: boolean
   /** Detail level for composer statistics and completed-Turn usage. */
   performanceUsage: PerformanceUsageMode
   /** Default destination for Chat HTTP(S) links. */
@@ -88,6 +98,7 @@ export interface ChatSettings {
 export const ChatSettingsFields = {
   [COLLAPSE_TIMING_FIELD]: z.union([...COLLAPSE_TIMINGS]).default(DEFAULT_COLLAPSE_TIMING),
   [FOLDED_REPLIES_FIELD]: z.union([...FOLDED_REPLIES]).default(DEFAULT_FOLDED_REPLIES),
+  [COLLAPSE_GROUPS_FIELD]: z.boolean().default(DEFAULT_COLLAPSE_GROUPS),
   linkOpening: z.union(['sidebar', 'new-tab']).default(DEFAULT_LINK_OPENING),
   performanceUsage: z.union([...PERFORMANCE_USAGE_MODES]).default(DEFAULT_PERFORMANCE_USAGE),
   // Missing and unrecognized modes defer to the client's default.

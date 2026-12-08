@@ -311,6 +311,15 @@ export interface PerformanceUsageInjected {
   }
 }
 
+// fork(context-editor): group bodies open by default; this face serves the opt-out.
+/** Shared settings source for the group-collapse row. */
+export interface CollapseGroupsInjected {
+  hooks: {
+    /** Accepted group-collapse preference (true = bodies start collapsed). */
+    collapseGroups: ObservableSnapshot<boolean>
+  }
+}
+
 /** Business callbacks injected into the Chat view. */
 export interface ChatViewInjected {
   /** File preparation and failure callbacks owned by the file-drag plugin. */

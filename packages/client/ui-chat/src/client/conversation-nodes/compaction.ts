@@ -52,7 +52,9 @@ export const compactionDefinition: ConversationNodeDefinition<CompactionState> =
     const state = context.state ?? fallbackState(context)
     if (state.checkpoint === undefined) return null
     const marker = compactSummary(state.summary, state.checkpoint)
-    return chatNode(context, 'compaction', marker.seq, marker)
+    // fork(context-editor): the fold marker stands alone at turn level — it is
+    // context state, not step-run activity, and must not hide in a collapsed run.
+    return chatNode(context, 'compaction', marker.seq, marker, { groupTree: 'turn' })
   },
 }
 

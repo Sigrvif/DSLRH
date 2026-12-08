@@ -4,12 +4,14 @@ import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { UseDisclosure } from '../contract/slots.ts'
 
 /**
- * Own one initially collapsed disclosure without an external subscription.
+ * Own one disclosure without an external subscription.
  * @param version - reset generation; unchanged generations retain local open state.
+ * @param initialExpanded - whether the disclosure starts open (fork(context-editor):
+ * process groups default open; the collapse preference opts back into the old default).
  * @returns the open state, an explicit setter, and a toggle action.
  */
-export function useDisclosure(version = 0): ReturnType<UseDisclosure> {
-  const [expandedVersion, setExpandedVersion] = useState<number | null>(null)
+export function useDisclosure(version = 0, initialExpanded = false): ReturnType<UseDisclosure> {
+  const [expandedVersion, setExpandedVersion] = useState<number | null>(initialExpanded ? version : null)
   const expanded = expandedVersion === version
   const setExpanded = useCallback((open: boolean) => {
     setExpandedVersion(open ? version : null)

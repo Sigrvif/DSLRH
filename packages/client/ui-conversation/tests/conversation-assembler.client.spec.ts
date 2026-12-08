@@ -2110,4 +2110,92 @@ describe('ConversationNodeAssembler', () => {
     expect(testSnapshot(assembler)!.order).toEqual([])
     expect(testSnapshot(assembler)!.nodes.size).toBe(0)
   })
+
+  // fork(context-editor): compaction-fold ranges ride the view builder input,
+  // cached at window rebuilds and widened by checkpoint appends and prepends.
+  it('exposes compaction-folded ranges through the view builder input', () => {
+    const definitions: ConversationNodeDefinition<{ text: string }>[] = [{
+      kind: 'msg',
+      target: 'test',
+      match: event => isContextEditReplacement(event) ? null : { id: String(event.seq), role: 'start' },
+      start: (_context, match) => ({ text: (match.event.data as { text?: string }).text ?? '' }),
+      update: context => context.state,
+      buildViewNode: context => node(context, context.state),
+    }]
+    const view = trackedView('test')
+    const assembler = new ConversationNodeAssembler(
+      new TestEventDefinitions(definitions), new TestViewDefinitions([view.definition]),
+    )
+    const checkpointAt = (seq: number, start: number, end: number): SessionEvent => ({
+      ...at(SessionSeq(seq), 'user/message', { source: { kind: 'compact-checkpoint', compactionId: `cp-${String(seq)}` } }),
+      surfaceOp: { op: 'replace', startSeq: start, endSeq: end },
+    } as SessionEvent)
+
+    assembler.flush()
+    expect(view.replace).toHaveBeenLastCalledWith(expect.objectContaining({ foldedRanges: [] }))
+
+    assembler.replaceWindow([input(checkpointAt(5, 1, 4))], false)
+    assembler.flush()
+    expect(view.replace).toHaveBeenLastCalledWith(expect.objectContaining({ foldedRanges: [{ start: 1, end: 4 }] }))
+
+    // A live checkpoint append widens the cache; the view sees it at the next
+    // materialized update, and an ordinary append keeps the array's identity.
+    assembler.append(input(checkpointAt(9, 6, 8)))
+    assembler.append(input(at(SessionSeq(10), 'user/message', { text: 'plain' })))
+    assembler.flush()
+    expect(view.apply).toHaveBeenLastCalledWith(
+      expect.objectContaining({ foldedRanges: [{ start: 1, end: 4 }, { start: 6, end: 8 }] }))
+    const lastInput = (view.apply.mock.calls.at(-1)?.[0] ?? {}) as { foldedRanges?: readonly unknown[] }
+    const cached = lastInput.foldedRanges
+    expect(cached).toEqual([{ start: 1, end: 4 }, { start: 6, end: 8 }])
+    assembler.append(input(at(SessionSeq(11), 'user/message', { text: 'plain again' })))
+    assembler.flush()
+    const again = (view.apply.mock.calls.at(-1)?.[0] ?? {}) as { foldedRanges?: readonly unknown[] }
+    expect(again.foldedRanges).toBe(cached)
+
+    // An older page carrying a historical checkpoint widens the cache too.
+    assembler.prepend([input(checkpointAt(1, 0, 0))], false)
+    assembler.flush()
+    const afterPrepend = (view.apply.mock.calls.at(-1)?.[0] ?? {}) as { foldedRanges?: readonly unknown[] }
+    expect(afterPrepend.foldedRanges).toEqual([{ start: 0, end: 0 }, { start: 1, end: 4 }, { start: 6, end: 8 }])
+  })
+
+  // fork(context-editor): a restore (an unmarked replacement citing a
+  // compaction checkpoint) retires that checkpoint's marker at intake, and its
+  // own re-materialized content stays projected.
+  it('retires a restored checkpoint marker while keeping the restored rows', () => {
+    const definitions: ConversationNodeDefinition<{ text: string }>[] = [{
+      kind: 'msg',
+      target: 'test',
+      match: event => isContextEditReplacement(event) ? null : { id: String(event.seq), role: 'start' },
+      start: (_context, match) => ({ text: (match.event.data as { text?: string }).text ?? '' }),
+      update: context => context.state,
+      buildViewNode: context => node(context, context.state),
+    }]
+    const assembler = new ConversationNodeAssembler(
+      new TestEventDefinitions(definitions), new TestViewDefinitions([testView()]),
+    )
+    const checkpoint = {
+      ...at(SessionSeq(3), 'user/message', { text: 'summary', source: { kind: 'compact-checkpoint', compactionId: 'cp-1' } }),
+      surfaceOp: { op: 'replace', startSeq: 1, endSeq: 2 },
+    }
+    assembler.replaceWindow([
+      input(at(SessionSeq(4), 'user/message', { text: 'live question' })),
+      input(checkpoint),
+    ], false)
+    assembler.flush()
+    // A live checkpoint marker itself projects.
+    expect(testSnapshot(assembler)!.order).toEqual(['3:msg3', '3:msg4'])
+
+    // A restore replaces the checkpoint's slot and cites it: the marker event
+    // folds from intake while the restored row stays.
+    const restored = {
+      ...at(SessionSeq(5), 'user/message', { text: 'restored original', source: { kind: 'user' } }),
+      surfaceOp: { op: 'replace', startSeq: 3, endSeq: 3 },
+      sourceEventSeqs: [3, 1],
+    }
+    assembler.append(input(restored))
+    assembler.flush()
+    expect(testSnapshot(assembler)!.order).toEqual(['3:msg4', '3:msg5'])
+  })
 })

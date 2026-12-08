@@ -382,6 +382,7 @@ function makeHarness(
   init: HarnessUpdate = {},
   sessionOverrides: Partial<TestSessionSnapshot> = {},
   chatSnapshot?: ChatSnapshot,
+  collapseGroupsInit = true,
 ) {
   const {
     chat: initialChat, nodes, partial, runningCalls, turnTimings, turnEnds, turnUsages,
@@ -436,6 +437,10 @@ function makeHarness(
   const transcriptView = createSnapshotStore<TranscriptViewMode>('compact')
   const collapseTiming = createSnapshotStore<CollapseTiming>('completion')
   const foldedReplies = createSnapshotStore<FoldedReplies>('all')
+  // fork(context-editor): the mechanical group tests run under the collapse
+  // opt-out, where groups start collapsed; the shipped open default has its
+  // own tests below.
+  const collapseGroups = createSnapshotStore<boolean>(collapseGroupsInit)
   const performanceUsage = createSnapshotStore<'compact' | 'detailed'>('detailed')
   const originRenderer = createSnapshotStore<UserChainState>({ renderer: undefined })
   const t = makeTranslate(zh, commonZh)
@@ -531,7 +536,7 @@ function makeHarness(
     actions: chat.actions,
     useInteractionIds: bindSnapshotSelector(createSnapshotStore<readonly string[]>([])),
     dispatchInteraction: () => null,
-    usePresentation: bindSnapshotSelector(derivePresentationPolicy(transcriptView, collapseTiming, foldedReplies)),
+    usePresentation: bindSnapshotSelector(derivePresentationPolicy(transcriptView, collapseTiming, foldedReplies, collapseGroups)),
     // The fixture implements the concrete flow dispatch behind the generic slot signature.
     renderSlot: renderSlot as ChatViewSlotProps['renderSlot'],
     SessionProvider: SessionProviderStub,
@@ -900,6 +905,61 @@ describe('ChatView', () => {
     fireEvent.click(control)
     expect(bodies.every(body => !body.hasAttribute('hidden'))).toBe(true)
     expect([...view.container.querySelectorAll<HTMLElement>('[data-chat-group-key]')]).toEqual(roots)
+  })
+
+  it('renders process groups open by default and collapses from the header (fork context-editor)', () => {
+    const nodes = [
+      userInTurn(1, 'old question', 1), reasoningAssistant(2, 'old analysis', 1, 1),
+      assistant(3, 'old progress', 1, 2), steering(4, 'old direction', 1),
+      reasoningAssistant(5, 'old follow-up analysis', 1, 3), assistant(6, 'old answer', 1, 4),
+    ]
+    const builder = new ChatSnapshotBuilder()
+    const groups = new ConversationGroupStore<ProcessGroupData>()
+    const state = new ProcessState()
+    const project = () => installGroupedSnapshot(builder, state, groups, chatSnapshotFixture({
+      nodes,
+      turnTimings: new Map([[1, { startTime: 0 }]]),
+      turnEnds: new Map([[1, 7]]),
+    }))
+    const h = makeHarness({ chat: project() }, { running: false }, undefined, false)
+    h.setGrouped(groups)
+    const view = render(<h.ChatView {...h.props} />)
+    const roots = [...view.container.querySelectorAll<HTMLElement>('[data-chat-group-key]')]
+    expect(roots.length).toBeGreaterThan(0)
+    for (const root of roots) {
+      const header = root.querySelector<HTMLButtonElement>('[data-process-activity]')!
+      const body = root.querySelector<HTMLElement>('[data-step-process-body]')!
+      expect(header.getAttribute('aria-expanded')).toBe('true')
+      expect(body.hasAttribute('hidden')).toBe(false)
+    }
+    // The header still collapses on demand.
+    const firstHeader = roots[0]!.querySelector<HTMLButtonElement>('[data-process-activity]')!
+    fireEvent.click(firstHeader)
+    expect(firstHeader.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('hides folded rows from the transcript and keeps the marker (fork context-editor)', () => {
+    const base = chatSnapshotFixture({
+      nodes: [
+        user(1, 'kept prompt'), user(2, 'folded one'), user(3, 'folded two'),
+        user(4, 'live prompt'),
+        {
+          kind: 'compaction', seq: 9, time: 0, summary: 'fold summary',
+          summaryEventSeq: null, shadowedItemCount: 2, shadowedTokenCount: 10,
+        },
+      ],
+    })
+    const reduced: ChatSnapshot = { ...base, compactedRanges: [{ start: 2, end: 3 }] }
+    const h = makeHarness({}, {}, reduced)
+    const view = render(<h.ChatView {...h.props} />)
+    // Nodes anchored inside the shadowed range are reduced away; the rest and
+    // the marker itself stay.
+    expect(view.getByText('kept prompt')).toBeTruthy()
+    expect(view.getByText('live prompt')).toBeTruthy()
+    expect(view.queryByText('folded one')).toBeNull()
+    expect(view.queryByText('folded two')).toBeNull()
+    // The marker itself is exempt from the range (it anchors just past it).
+    expect(view.container.querySelector('[data-chat-flow-kind="compaction"]')).not.toBeNull()
   })
 
   it.each(['compact', 'standard', 'detailed', 'verbose'] as const)(
@@ -4713,13 +4773,18 @@ describe('ChatView', () => {
     expect(view.queryByText('上下文已压缩')).toBeNull()
     expect(view.getByText('已压缩 16 条历史记录（约 11309 tokens）')).toBeTruthy()
     const row = view.getByRole('button', { name: /compact/ })
-    expect(row.getAttribute('aria-expanded')).toBe('false')
+    // fork(context-editor): the marker opens with its summary visible — it is
+    // where the folded history visibly ends — and still collapses on demand.
+    expect(row.getAttribute('aria-expanded')).toBe('true')
     expect(row.querySelector('[data-compaction-icon="context"]')).not.toBeNull()
+    expect(row.querySelector('[data-compaction-disclosure="expanded"]')).not.toBeNull()
+    expect(view.getByRole('heading', { name: '压缩摘要' })).toBeTruthy()
+    fireEvent.click(row)
+    expect(row.getAttribute('aria-expanded')).toBe('false')
     expect(row.querySelector('[data-compaction-disclosure="collapsed"]')).not.toBeNull()
     expect(view.queryByText('保留的事实。')).toBeNull()
     fireEvent.click(row)
     expect(row.getAttribute('aria-expanded')).toBe('true')
-    expect(row.querySelector('[data-compaction-disclosure="expanded"]')).not.toBeNull()
     expect(view.getByRole('heading', { name: '压缩摘要' })).toBeTruthy()
   })
 

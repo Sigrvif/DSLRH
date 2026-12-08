@@ -92,6 +92,12 @@ export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
           ? null
           : { id: String(event.data.id), role: 'start' }
       }
+      // fork(context-editor): a restore re-materializes original content as an
+      // unmarked replacement — it renders like the live message it is, while
+      // the superseded checkpoint retires at intake.
+      if (isReplacementSurfaceEvent(event) && !isCompactionCheckpoint(event)) {
+        return { id: String(event.data.id), role: 'start' }
+      }
       return isAppendSurfaceEvent(event) && !isCompactionCheckpoint(event)
         ? { id: String(event.data.id), role: 'start' }
         : null
@@ -102,8 +108,13 @@ export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
     const event = match.event
     if (event.type !== 'user/message') throw new Error('input-message start requires user/message')
     // fork(context-editor): a replacement presents at the seq of the original
-    // it cites, so the bubble keeps its position and pairing facts.
-    const seq = contextEditAnchorSeq(event) ?? event.seq
+    // it cites, so the bubble keeps its position and pairing facts. Restored
+    // rows cite their checkpoint first — the earliest citation is the slot.
+    const cited = event.sourceEventSeqs
+    const earliestCited = cited !== undefined && cited.length > 0
+      ? Math.min(...[...cited].map(Number))
+      : undefined
+    const seq = contextEditAnchorSeq(event) ?? earliestCited ?? event.seq
     if (event.data.source.kind !== 'user') {
       const nextTurn = reader.previous<InboxState>('inbox-next-turn')?.state
       const nextStep = reader.previous<InboxState>('inbox-next-step')?.state

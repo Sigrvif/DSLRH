@@ -879,14 +879,16 @@ describe('MessageItem arms', () => {
       />,
     )
     const row = view.getByRole('button', { name: /上下文已压缩/ })
-    expect(row.getAttribute('aria-expanded')).toBe('false')
-    expect(view.getByText('已压缩 16 条历史记录（约 11309 tokens）')).toBeTruthy()
-    expect(view.queryByText(/保留的事实/)).toBeNull()
-    fireEvent.click(row)
+    // fork(context-editor): the marker opens with its summary visible and
+    // still collapses on demand.
     expect(row.getAttribute('aria-expanded')).toBe('true')
+    expect(view.getByText('已压缩 16 条历史记录（约 11309 tokens）')).toBeTruthy()
     expect(view.getByRole('heading', { name: '摘要标题' })).toBeTruthy()
     fireEvent.click(row)
     expect(row.getAttribute('aria-expanded')).toBe('false')
+    expect(view.queryByText(/保留的事实/)).toBeNull()
+    fireEvent.click(row)
+    expect(row.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('anchors the sticky-header selector: the compaction body sits under compactionRow only while open', () => {
@@ -900,11 +902,11 @@ describe('MessageItem arms', () => {
       }}
       />,
     )
-    // Collapsed there is no body sibling, so the rule's `:has(.compactionBody)`
-    // gate never matches.
-    expect(view.container.querySelector('[class*="compactionRow"] [class*="compactionBody"]')).toBeNull()
-    fireEvent.click(view.getByRole('button', { name: /上下文已压缩/ }))
+    // fork(context-editor): the marker opens with the summary; the rule's
+    // `:has(.compactionBody)` gate matches only while it stays open.
     expect(view.container.querySelector('[class*="compactionRow"] [class*="compactionBody"]')).not.toBeNull()
+    fireEvent.click(view.getByRole('button', { name: /上下文已压缩/ }))
+    expect(view.container.querySelector('[class*="compactionRow"] [class*="compactionBody"]')).toBeNull()
   })
 
   it('a marker whose cited summary event fell outside the window is not expandable', () => {

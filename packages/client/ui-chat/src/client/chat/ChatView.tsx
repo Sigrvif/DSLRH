@@ -64,10 +64,35 @@ export function ChatView({
   usePresentation, useProjection, useInteractionIds, dispatchInteraction, t, fileDrag,
 }: ChatViewSlotProps) {
   const order = useChat(s => s.order)
-  const groupedEntries = useConversation(snapshot => snapshot.views.grouped('chat')?.entries)
-  const entries = useMemo<readonly RenderEntry[]>(() => groupedEntries
-    ?? order.map(key => ({ kind: 'node', key: key as NodeKey })), [groupedEntries, order])
+  const groupedStore = useConversation(snapshot => snapshot.views.grouped('chat'))
+  const groupedEntries = groupedStore?.entries
   const nodeStore = useChat(s => s.nodes)
+  // fork(context-editor): the transcript reduces folded history to its summary.
+  // Nodes anchored inside a compaction checkpoint's shadowed range render only
+  // in the Context tab and the Trajectory; groups left empty go with them.
+  // Synthetic anchors sit within ±0.9 of their event seq and the offsets
+  // collide across a range boundary, so the wide net errs toward hiding.
+  const compactedRanges = useChat(s => s.compactedRanges)
+  const entries = useMemo<readonly RenderEntry[]>(() => {
+    const all = groupedEntries ?? order.map(key => ({ kind: 'node', key: key as NodeKey }))
+    if (compactedRanges.length === 0) return all
+    const hidden = new Set<string>()
+    const inFoldedRange = (anchorSeq: number): boolean =>
+      compactedRanges.some(range => anchorSeq >= range.start - 0.95 && anchorSeq <= range.end + 0.95)
+    for (const node of nodeStore.values()) {
+      if (node.kind === 'compaction' || node.kind === 'manual-compaction') continue
+      if (inFoldedRange(node.anchorSeq)) hidden.add(node.key)
+    }
+    if (hidden.size === 0) return all
+    return all.filter((entry) => {
+      if (entry.kind === 'node') return !hidden.has(entry.key)
+      // The group store reads fresh per render (the entries selector above is
+      // the change signal: member key sets only change with the root list).
+      const group = groupedStore === undefined ? undefined : groupedStore.groupSource(entry.key).getSnapshot()
+      const members = group === undefined ? [] : group.members
+      return members.some(member => !hidden.has(member.key))
+    })
+  }, [groupedStore, groupedEntries, order, compactedRanges, nodeStore])
   const deferCompletedTurns = usePresentation(policy => policy.collapseTiming === 'next-input')
   const transcriptView = usePresentation(policy => policy.mode)
   // The rail's items are accumulated in the Chat snapshot, so this selector is

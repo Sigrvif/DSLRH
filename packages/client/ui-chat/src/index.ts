@@ -22,6 +22,9 @@ export interface Config {
   collapseTiming: Volatile<CollapseTiming>
   /** Assistant replies kept visible while a completed Turn folds its process. */
   foldedReplies: Volatile<FoldedReplies>
+  // fork(context-editor): opt back into collapsed-at-start tool-activity groups.
+  /** Whether tool-activity group bodies start collapsed instead of open. */
+  collapseGroups: Volatile<boolean>
   /** Performance and usage detail level. */
   performanceUsage: Volatile<PerformanceUsageMode>
   /** Default destination for Chat HTTP(S) links. */
@@ -33,6 +36,7 @@ export const Config = z.object({
   [TRANSCRIPT_VIEW_FIELD]: ChatSettingsFields[TRANSCRIPT_VIEW_FIELD].volatile(),
   collapseTiming: ChatSettingsFields.collapseTiming.volatile(),
   foldedReplies: ChatSettingsFields.foldedReplies.volatile(),
+  collapseGroups: ChatSettingsFields.collapseGroups.volatile(),
   performanceUsage: ChatSettingsFields['performanceUsage'].volatile(),
   linkOpening: ChatSettingsFields.linkOpening.volatile(),
 })

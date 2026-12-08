@@ -782,8 +782,26 @@ export interface ContextEditIntakeEntry {
  */
 export function contextEditShadowedSeqs(entries: readonly ContextEditIntakeEntry[]): Set<number> {
   const shadowed = new Set<number>()
+  const bySeq = new Map<number, ContextEditIntakeEntry>()
+  for (const entry of entries) {
+    const seq = (entry.event as { seq?: unknown }).seq
+    if (typeof seq === 'number' && Number.isSafeInteger(seq)) bySeq.set(seq, entry)
+  }
   for (const { event } of entries) {
-    if (contextEditMarkerOf(event) === undefined) continue
+    if (contextEditMarkerOf(event) === undefined) {
+      // fork(context-editor): an unmarked replacement that cites a compaction
+      // checkpoint — a restore putting the originals back, or a newer fold over
+      // an older one — supersedes that checkpoint's marker slot. Skip the
+      // checkpoint event so its transcript marker retires with the fold; the
+      // replacement's other citations are its own content and stay visible.
+      if (typeof event.surfaceOp === 'object' && event.surfaceOp !== null) {
+        for (const seq of event.sourceEventSeqs ?? []) {
+          const cited = bySeq.get(seq)
+          if (isCompactionCheckpointEvent(cited?.event ?? {})) shadowed.add(seq)
+        }
+      }
+      continue
+    }
     const op = event.surfaceOp
     if (typeof op !== 'object' || op === null) continue
     const replaceOp = op as { op?: string; startSeq?: number; endSeq?: number }
@@ -818,4 +836,54 @@ export function contextEditAnchorSeq(event: {
     if (seq < earliest) earliest = seq
   }
   return earliest
+}
+
+// fork(context-editor): the Chat transcript reduces folded history to its
+// summary. Every compaction checkpoint carries the log range it shadowed on
+// the event itself (its replace surfaceOp), so the client fold can hide the
+// whole range without depending on marker nodes — which disappear when a
+// checkpoint is edited or restored, while the dead history must not reappear.
+
+/**
+ * Whether an event is a compaction checkpoint message (structural read).
+ * @param event - a session event; only its `data` field is read.
+ * @returns true for the `compact-checkpoint` source kind.
+ */
+export function isCompactionCheckpointEvent(event: { readonly data?: unknown }): boolean {
+  return (event.data as { source?: { kind?: unknown } } | undefined)?.source?.kind === 'compact-checkpoint'
+}
+
+/** One compaction checkpoint's shadowed log range, as the transcript reads it. */
+export interface CompactionFoldedRange {
+  /** First shadowed log seq, inclusive. */
+  readonly start: number
+  /** Last shadowed log seq, inclusive. */
+  readonly end: number
+}
+
+/**
+ * The log-seq ranges compaction checkpoints shadow, for transcript reduction.
+ * Ranges come from every checkpoint-shaped event in the window — on-surface or
+ * not — so history a fold took stays hidden across edits and restores alike,
+ * while restored rows (re-materialized under fresh seqs outside the range)
+ * keep rendering.
+ * @param entries - one intake entry per candidate checkpoint event.
+ * @returns the shadowed ranges in event order, de-duplicated.
+ */
+export function compactionFoldedRanges(entries: readonly ContextEditIntakeEntry[]): CompactionFoldedRange[] {
+  const ranges: CompactionFoldedRange[] = []
+  const seen = new Set<string>()
+  for (const { event } of entries) {
+    if (!isCompactionCheckpointEvent(event)) continue
+    const op = event.surfaceOp
+    if (typeof op !== 'object' || op === null) continue
+    const replaceOp = op as { op?: string; startSeq?: number; endSeq?: number }
+    if (replaceOp.op !== 'replace') continue
+    const range = { start: Number(replaceOp.startSeq), end: Number(replaceOp.endSeq) }
+    const key = `${String(range.start)}..${String(range.end)}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    ranges.push(range)
+  }
+  return ranges
 }

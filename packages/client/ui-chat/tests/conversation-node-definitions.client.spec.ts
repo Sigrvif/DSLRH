@@ -2688,32 +2688,33 @@ describe('built-in conversation node Definitions', () => {
     expect(after?.data).toMatchObject({ skillNames: ['demo-skill'] })
   })
 
-  it('keeps replacement copies out of Chat business nodes', () => {
+  it('renders restored replacements at the slot they cite (fork context-editor)', () => {
     const value = assembler([
       at(1, 'turn/start', { turn: 1 }),
       at(2, 'step/start', { turn: 1, step: 1 }),
       at(3, 'user/message', {
-        ...textMessage('replacement-user', 'model-only context'),
-        source: { kind: 'foreign' },
-      }, { surfaceOp: { op: 'replace', startSeq: 1, endSeq: 1 } }),
+        ...textMessage('restored-user', 'the restored prompt'),
+        source: { kind: 'user' },
+      }, { surfaceOp: { op: 'replace', startSeq: 1, endSeq: 1 }, sourceEventSeqs: [1, 2] }),
       at(4, 'assistant/message', {
         turn: 1,
         step: 1,
-        message: assistantMessage('replacement-assistant', 'rewritten answer'),
-      }, { surfaceOp: { op: 'replace', startSeq: 2, endSeq: 2 } }),
-      at(5, 'tool/call', { turn: 1, step: 1, callId: 'root', name: 'read', arguments: '{}' }),
-      at(6, 'tool/result', {
-        turn: 1,
-        step: 1,
-        message: toolResult('root', 'pruned result'),
-      }, { surfaceOp: { op: 'replace', startSeq: 3, endSeq: 3 } }),
+        message: assistantMessage('restored-assistant', 'restored answer'),
+      }, { surfaceOp: { op: 'replace', startSeq: 2, endSeq: 2 }, sourceEventSeqs: [1, 2] }),
+      at(5, 'user/message', {
+        ...textMessage('checkpoint', 'checkpoint'),
+        source: { kind: 'compact-checkpoint', compactionId: 'cp-1' },
+      }, { surfaceOp: { op: 'replace', startSeq: 1, endSeq: 4 } }),
     ])
 
     const current = snapshot(value)
-    expect(node(current, 'user')).toBeUndefined()
-    expect(node(current, 'context')).toBeUndefined()
-    expect(node(current, 'assistant-step')).toBeUndefined()
-    expect((node(current, 'tool-call')?.data as ToolChatData).root).not.toHaveProperty('kind')
+    // A restored message renders as the live content it is, at the slot it cites.
+    const user = node(current, 'user')
+    expect(user?.data).toMatchObject({ seq: 1, messageId: 'restored-user' })
+    expect(user?.anchorSeq).toBe(1)
+    expect(node(current, 'assistant-step')).not.toBeUndefined()
+    // A checkpoint replacement itself stays out of business nodes.
+    expect(node(current, 'user')?.id).not.toBe('5:user/messagecheckpoint')
   })
 
   it('assembles retry chains and keeps manual and automatic compaction ownership separate', () => {
@@ -2815,14 +2816,16 @@ describe('built-in conversation node Definitions', () => {
     expect((manual?.data as ManualCompactionChatData).compaction).toMatchObject({
       summary: 'manual summary',
       summaryEventSeq: 12,
-      shadowedSeqs: [1, 2],
     })
+    // fork(context-editor): the marker anchors at the slot its fold took, not
+    // at the checkpoint's log-tail seq.
+    expect(manual?.anchorSeq).toBe(1)
     const automatic = node(snapshot(compactions), 'compaction')
     expect(automatic?.data).toMatchObject({
       summary: 'automatic summary',
       summaryEventSeq: 21,
-      shadowedSeqs: [3, 4],
     })
+    expect(automatic?.anchorSeq).toBe(3)
     expect(snapshot(compactions).nodes.values().filter(candidate => candidate.kind === 'compaction')).toHaveLength(1)
   })
 
@@ -2835,8 +2838,9 @@ describe('built-in conversation node Definitions', () => {
     ], true)
     const before = node(snapshot(value), 'compaction')
     expect(before?.data).toMatchObject({ summary: null, summaryEventSeq: null })
-    // Without the summary event the checkpoint's replace range feeds the fold set.
-    expect(before?.data).toMatchObject({ shadowedSeqs: [1, 2, 3, 4, 5, 6, 7, 8] })
+    // fork(context-editor): the marker anchors at the fold's slot even before
+    // any summary event is loaded.
+    expect(before?.anchorSeq).toBe(1)
 
     value.prepend([
       at(9, 'compaction/start', { compactionId: 'compact-1', turn: null }),
@@ -2860,9 +2864,47 @@ describe('built-in conversation node Definitions', () => {
       summaryEventSeq: 10,
       shadowedItemCount: 3,
       shadowedTokenCount: 42,
-      // The summary event's record supersedes the range fallback.
-      shadowedSeqs: [1, 2, 3],
     })
+  })
+
+  it('claims an edited checkpoint and shows its edited summary (fork context-editor)', () => {
+    const value = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'user/message', { ...textMessage('old', 'old question'), source: { kind: 'user' } }),
+      at(3, 'compaction/start', { compactionId: 'cp-edit-1', turn: null }),
+      at(4, 'compaction/summary', {
+        compactionId: 'cp-edit-1',
+        summary: [{ type: 'text', text: 'original summary' }],
+        shadowedSeqs: [2],
+        shadowedTokenCount: 10,
+      }),
+      at(5, 'user/message', {
+        ...textMessage('checkpoint', 'checkpoint'),
+        source: { kind: 'compact-checkpoint', compactionId: 'cp-edit-1' },
+      }, { surfaceOp: { op: 'replace', startSeq: 2, endSeq: 2 } }),
+      at(6, 'compaction/end', { compactionId: 'cp-edit-1', turn: null }),
+      // The Context tab's edit of the checkpoint: a marked replacement whose
+      // frame carries the edited summary.
+      at(7, 'user/message', {
+        id: 'edited-checkpoint',
+        content: [
+          { type: 'text', text: 'Preamble.\n\n<compacted-summary>' },
+          { type: 'text', text: 'edited summary' },
+          { type: 'text', text: '</compacted-summary>' },
+        ],
+        source: { kind: 'compact-checkpoint', compactionId: 'cp-edit-1' },
+        contextEdit: { mode: 'edited' },
+      }, { surfaceOp: { op: 'replace', startSeq: 5, endSeq: 5 }, sourceEventSeqs: [5] }),
+    ])
+
+    const marker = node(snapshot(value), 'compaction')
+    expect(marker).not.toBeUndefined()
+    // The edit replacement claims the compaction; the pre-edit checkpoint event
+    // is intake-skipped, so exactly one marker remains.
+    expect(marker?.data).toMatchObject({ summary: 'edited summary', summaryEventSeq: 4 })
+    // It presents at the slot the claimant occupies and stands alone at turn level.
+    expect(marker?.anchorSeq).toBe(5)
+    expect(marker?.groupTree).toBe('turn')
   })
 
   it('renders a historical compaction when its start remains outside the loaded window', () => {

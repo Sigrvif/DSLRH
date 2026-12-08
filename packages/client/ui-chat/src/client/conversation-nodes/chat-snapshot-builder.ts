@@ -7,6 +7,8 @@ import type {
 import type { ChatConversationViewNode, ChatNode, ChatNodeDataMap, ChatNodeKind } from '../contract/chat-nodes.ts'
 import { isRunningTool } from '../contract/chat-nodes.ts'
 import { isVisibleChatNode } from '../contract/chat-visibility.ts'
+// fork(context-editor): compaction-fold ranges ride the builder input.
+import type { CompactionFoldedRange } from '@deepseek-ai/dsh-session/surface'
 import type {
   ChatLocationNodeIndex, ChatNodeProcessSource, ChatNodeSource, ChatNodeStore, ChatSnapshot,
   ChatTurnNavigationIndex, ChatTurnProcessPresentation, LegacyConversationSlice, TurnNavigationItem,
@@ -22,6 +24,8 @@ const EMPTY_KEYS: readonly string[] = []
 const EMPTY_TURNS: readonly number[] = []
 const EMPTY_ITEMS: readonly TurnNavigationItem[] = []
 const EMPTY_LIST: readonly never[] = []
+// fork(context-editor): stable empty fold-range list.
+const EMPTY_RANGES: readonly CompactionFoldedRange[] = []
 
 function sameReferences<T>(left: readonly T[], right: readonly T[]): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index])
@@ -1087,6 +1091,9 @@ export class ChatSnapshotBuilder implements ConversationViewBuilder<ChatConversa
   private readonly referenceLabels = new ReferenceLabelProjector()
   private readonly skillNames = new SkillNameProjector()
   private order: readonly string[] = EMPTY_KEYS
+  // fork(context-editor): compaction-fold ranges over the loaded window, from
+  // the assembler's event-level cache (stable across node-only updates).
+  private compactedRanges: readonly CompactionFoldedRange[] = EMPTY_RANGES
   private latestGroupInput: ConversationGroupInput<ChatConversationViewNode>
   private readonly readGroupNode = (key: NodeKey): ChatConversationViewNode | undefined => this.store.get(key)
   private readonly readGroupTurn = (turn: number): readonly NodeKey[] => this.locations.getTurn(turn) as readonly NodeKey[]
@@ -1110,7 +1117,9 @@ export class ChatSnapshotBuilder implements ConversationViewBuilder<ChatConversa
   replace(input: {
     readonly nodes: readonly ChatConversationViewNode[]
     readonly timeline: ConversationTimelineSnapshot
+    readonly foldedRanges?: readonly CompactionFoldedRange[]
   }): ChatSnapshot {
+    this.compactedRanges = input.foldedRanges ?? EMPTY_RANGES
     const nodes = this.skillNames.replace(this.referenceLabels.replace(input.nodes))
     this.store.replace(nodes)
     this.order = orderedVisibleChatNodes(nodes).map(node => node.key)
@@ -1135,7 +1144,9 @@ export class ChatSnapshotBuilder implements ConversationViewBuilder<ChatConversa
     readonly upserts: readonly ChatConversationViewNode[]
     readonly timeline: ConversationTimelineSnapshot
     readonly changedTurns?: readonly number[]
+    readonly foldedRanges?: readonly CompactionFoldedRange[]
   }): ChatSnapshot {
+    this.compactedRanges = input.foldedRanges ?? EMPTY_RANGES
     const upserts = this.skillNames.apply(this.referenceLabels.apply(input.upserts, this.store), this.store)
     const processTurns = new Set<number>()
     let structural = false
@@ -1209,6 +1220,7 @@ export class ChatSnapshotBuilder implements ConversationViewBuilder<ChatConversa
       navigation: this.navigation,
       timeline,
       legacy,
+      compactedRanges: this.compactedRanges,
     }
   }
 }

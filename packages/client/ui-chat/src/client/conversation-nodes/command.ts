@@ -3,6 +3,7 @@ import type {
   CommandNode, CompactionSummaryNode, ConversationMatch, ConversationNodeContext, ConversationNodeDefinition,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { CompactionCheckpointSource } from '@deepseek-ai/dsh-compaction/checkpoint'
+import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-compaction/types'
 import type {} from '@deepseek-ai/dsh-commands/types'
 import { isReplacementSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
@@ -93,58 +94,80 @@ function compactSource(event: Parameters<ConversationNodeDefinition['match']>[0]
 }
 
 /**
+ * Read a checkpoint's own framed summary text. An edited checkpoint is the
+ * claimant (its citation points at the pre-edit event, not a summary event),
+ * and its frame carries the edited payload — this keeps the marker honest.
+ * The frame tags are replicated inline: the host constants live in
+ * `@deepseek-ai/dsh-context-editor`, not on the client graph.
+ * @param data - the checkpoint replacement event's data.
+ * @returns the summary text between the frame tags, or null when unframed.
+ */
+function framedSummaryOf(data: unknown): string | null {
+  const content = (data as { content?: ContentBlock[] }).content
+  if (content === undefined || content.length < 3) return null
+  const leading = content[0]
+  const trailing = content.at(-1)
+  if (leading?.type !== 'text' || trailing?.type !== 'text') return null
+  if (!leading.text.trimEnd().endsWith('<compacted-summary>')) return null
+  if (trailing.text.trim() !== '</compacted-summary>') return null
+  const text = content.slice(1, -1)
+    .map(block => block.type === 'text' ? block.text : '')
+    .filter(part => part !== '')
+    .join('\n')
+  return text.trim() === '' ? null : text
+}
+
+/**
+ * Where a checkpoint presents: the first seq its replace op shadowed. A
+ * checkpoint event appends at the log tail while its surface slot sits where
+ * the fold happened (an engine fold, an edited checkpoint, or a re-fold over
+ * restored rows), so the log seq would sort it after newer history.
+ * @param event - the checkpoint replacement event.
+ * @returns the shadowed range's first seq, or undefined when unset.
+ */
+function checkpointAnchorSeq(event: Parameters<ConversationNodeDefinition['match']>[0]): number | undefined {
+  const op = (event as { surfaceOp?: { op?: unknown; startSeq?: unknown } }).surfaceOp
+  return op?.op === 'replace' && Number.isSafeInteger(op.startSeq) ? Number(op.startSeq) : undefined
+}
+
+/**
  * Build the visible summary marker from optional lifecycle evidence.
  * @param match - compaction/summary Match, when loaded.
  * @param checkpoint - replacement checkpoint Match.
  * @returns final compaction summary Node data.
  */
 function compactSummary(match: ConversationMatch | undefined, checkpoint: ConversationMatch): CompactionSummaryNode {
-  let summary: string | null = null
+  // fork(context-editor): the claimed checkpoint's own frame is the primary
+  // source — it is byte-identical to the summary event's payload for a fresh
+  // fold, and for an edited checkpoint (the claimant is the edit replacement)
+  // it is the only source carrying the edited payload. The summary event is
+  // the fallback for producers that wrote an unframed checkpoint.
+  let summary = framedSummaryOf(checkpoint.event.data)
   let shadowedItemCount: number | null = null
   let shadowedTokenCount: number | null = null
-  // fork(context-editor): the shadowed surface seqs feed the chat's folded-row
-  // marking. The summary event's record is authoritative; the checkpoint's own
-  // replace range covers the window-cut case (and survives checkpoint edits,
-  // which keep citing the same compaction id).
-  let shadowedSeqs: readonly number[] | undefined
   if (match?.event.type === 'compaction/summary') {
     const data = match.event.data
-    if (Array.isArray(data.summary)) {
+    if (summary === null && Array.isArray(data.summary)) {
       const text = data.summary
         .map(block => block.type === 'text' ? block.text : '')
         .join('')
       summary = text.trim() === '' ? null : text
     }
-    if (Array.isArray(data.shadowedSeqs) && data.shadowedSeqs.every(seq => Number.isSafeInteger(seq) && seq >= 0)) {
-      shadowedSeqs = [...data.shadowedSeqs]
-      shadowedItemCount = shadowedSeqs.length
-    } else {
-      shadowedItemCount = null
-    }
+    shadowedItemCount = Array.isArray(data.shadowedSeqs) ? data.shadowedSeqs.length : null
     shadowedTokenCount = Number.isSafeInteger(data.shadowedTokenCount)
       && data.shadowedTokenCount >= 0
       ? data.shadowedTokenCount
       : null
   }
-  if (shadowedSeqs === undefined) {
-    // The client's SessionEventLike carries the surface op loosely (the same
-    // read the intake filter does); the replace op names the shadowed span.
-    const op = (checkpoint.event as { surfaceOp?: { op?: unknown; startSeq?: unknown; endSeq?: unknown } }).surfaceOp
-    if (op?.op === 'replace' && Number.isSafeInteger(op.startSeq) && Number.isSafeInteger(op.endSeq)) {
-      const seqs: number[] = []
-      for (let seq = Number(op.startSeq); seq <= Number(op.endSeq); seq += 1) seqs.push(seq)
-      shadowedSeqs = seqs
-    }
-  }
   return {
     kind: 'compaction',
-    seq: checkpoint.event.seq,
+    // fork(context-editor): the checkpoint presents at the slot its fold took.
+    seq: checkpointAnchorSeq(checkpoint.event) ?? checkpoint.event.seq,
     time: checkpoint.event.time,
     summary,
     summaryEventSeq: match?.event.seq ?? null,
     shadowedItemCount,
     shadowedTokenCount,
-    ...(shadowedSeqs === undefined ? {} : { shadowedSeqs }),
   }
 }
 
@@ -229,7 +252,9 @@ export const commandDefinition: ConversationNodeDefinition<CommandState> = {
       ? null
       : compactSummary(state.summary, state.checkpoint)
     const data: ManualCompactionChatData = { command: state.command, compaction }
-    return chatNode(context, 'manual-compaction', compaction?.seq ?? state.command.seq, data)
+    // fork(context-editor): the fold marker stands alone at turn level — it is
+    // context state, not step-run activity, and must not hide in a collapsed run.
+    return chatNode(context, 'manual-compaction', compaction?.seq ?? state.command.seq, data, { groupTree: 'turn' })
   },
 }
 

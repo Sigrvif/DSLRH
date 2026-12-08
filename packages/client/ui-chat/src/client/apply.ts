@@ -45,6 +45,7 @@ import { derivePresentationPolicy } from './presentation-policy.ts'
 import { CHAT_SETTINGS_NAMESPACE, DEFAULT_LINK_OPENING, DEFAULT_TRANSCRIPT_VIEW_MODE, type ChatSettings } from '../chat-settings.ts'
 import { LinkOpeningRow, type LinkOpeningRowInjected } from './settings/LinkOpeningRow.tsx'
 import { PerformanceUsageRow, type PerformanceUsageRowInjected } from './settings/PerformanceUsageRow.tsx'
+import { CollapseGroupsRow, type CollapseGroupsRowInjected } from './settings/CollapseGroupsRow.tsx'
 import { PerformanceUsagePolicy } from './performance-usage.ts'
 import { useTurnDataValue } from './chat/use-turn-data.ts'
 import { bindDisclosure } from './chat/use-disclosure.ts'
@@ -186,7 +187,9 @@ export function apply(ctx: Context): void {
     }, LinkOpeningRow))
   })
   const transcriptView = new TranscriptViewPolicy(chatSettings, 'dshDesktop' in globalThis ? 'standard' : DEFAULT_TRANSCRIPT_VIEW_MODE)
-  const presentation = derivePresentationPolicy(transcriptView.mode, transcriptView.collapseTiming, transcriptView.foldedReplies)
+  // fork(context-editor): group-collapse preference rides the same policy object.
+  const presentation = derivePresentationPolicy(
+    transcriptView.mode, transcriptView.collapseTiming, transcriptView.foldedReplies, transcriptView.collapseGroups)
   const performancePolicy = new PerformanceUsagePolicy(chatSettings)
   ctx.effect(() => () => { transcriptView.dispose(); performancePolicy.dispose() })
   const performanceUsage = performancePolicy.mode
@@ -223,6 +226,18 @@ export function apply(ctx: Context): void {
       setFoldedReplies: (replies) => { transcriptView.setFoldedReplies(replies) },
     }),
   }, TranscriptViewRow))
+
+  // fork(context-editor): opt back into collapsed-at-start tool-activity groups.
+  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+    name: 'settings.general.item',
+    id: 'collapse-groups',
+    order: 13,
+    locale: NS,
+    inject: (): CollapseGroupsRowInjected => ({
+      hooks: { collapseGroups: transcriptView.collapseGroups },
+      setCollapseGroups: (collapse) => { transcriptView.setCollapseGroups(collapse) },
+    }),
+  }, CollapseGroupsRow))
 
   const connectionState = (ctx.get('connection') as ConnectionHandle).state
   const nodeSources = (binding: SessionBinding): Pick<ChatViewInjected, 'keyedHooks'> => {

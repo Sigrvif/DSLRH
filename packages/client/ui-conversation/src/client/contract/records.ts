@@ -185,10 +185,11 @@ export interface ToolResultNode {
 }
 
 /**
- * One landed compaction, marked at the checkpoint's own log position. The
- * conversation it shadowed on the model surface stays in the transcript above
- * it: the marker reports where the model stopped seeing that history, it does
- * not replace it. The framed checkpoint payload is an instruction envelope
+ * One landed compaction, marked at the checkpoint's own log position.
+ * fork(context-editor): the transcript it shadowed is REDUCED — nodes anchored
+ * inside the checkpoint's shadowed range render only in the Context tab and
+ * the Trajectory, so the marker is where that history visibly ends and its
+ * summary begins. The framed checkpoint payload is an instruction envelope
  * written for the model and never renders.
  */
 export interface CompactionSummaryNode {
@@ -197,8 +198,9 @@ export interface CompactionSummaryNode {
   seq: number
   /** Unix epoch ms of the checkpoint event. */
   time: number
-  /** Summary text from the checkpoint's cited `compaction/summary` event; null when
-   *  the window cut left that event outside (the marker is then not expandable). */
+  /** Summary text from the checkpoint's cited `compaction/summary` event, else from
+   *  the checkpoint's own frame (an edited checkpoint carries the edited text);
+   *  null only when neither is readable (the marker is then not expandable). */
   summary: string | null
   /** Seq of the loaded `compaction/summary` event, or null when that event is outside the window. */
   summaryEventSeq: number | null
@@ -206,10 +208,6 @@ export interface CompactionSummaryNode {
   shadowedItemCount: number | null
   /** Estimated token price of the replaced items, or null when the summary event is unavailable or malformed. */
   shadowedTokenCount: number | null
-  // fork(context-editor): the surface seqs this checkpoint shadows — the summary
-  // event's record, else the checkpoint's replace range. Chat marks those rows
-  // as folded so the reader sees which history the model no longer sees.
-  shadowedSeqs?: readonly number[]
 }
 
 /**
