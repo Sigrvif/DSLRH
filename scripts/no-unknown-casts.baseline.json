@@ -480,7 +480,8 @@
   "packages/client/ui-conversation/tests/conversation-assembler.client.spec.ts": {
     "4f0372ca57fb46ff69e3e5b98c4159760f3efb72debc51704a17829e7559be0e": 1,
     "a7d8cc8d42e37ad5cc4882241492ac572ed8163c7fb8663180e893c7178e906f": 2,
-    "e4cebb35a6cc2bbb575d30d8dabbf41bcd0e3b0614d216d8a3f4c14a190ad340": 5
+    "e4cebb35a6cc2bbb575d30d8dabbf41bcd0e3b0614d216d8a3f4c14a190ad340": 5,
+    "9b14928f37c22acc9250f98dffdc7d2c46e42b7eeda500d6d0b6174f284b398c": 1
   },
   "packages/client/ui-conversation/tests/history-transport.perf.client.ts": {
     "4f87e6fde86dc32832b0255e38a4239e92589bbac81e5655f1ed5e1a83243b1f": 1,

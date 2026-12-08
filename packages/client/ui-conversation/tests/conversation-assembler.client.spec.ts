@@ -121,8 +121,10 @@ function trackedView(target: string) {
   return { definition, create, replace, apply }
 }
 
-function at(seq: SessionSeq, type: string, data: unknown): SessionEvent {
-  return { seq, time: 1_700_000_000_000 + seq, type, data } as SessionEvent
+function at(seq: SessionSeq, type: string, data: unknown, extra: Record<string, unknown> = {}): SessionEvent {
+  // fork(context-editor): replacement fixtures carry surfaceOp/citations the
+  // event union's append-only intent type cannot express.
+  return { seq, time: 1_700_000_000_000 + seq, type, data, ...extra } as unknown as SessionEvent
 }
 
 function input(event: SessionEvent): SessionLiveEventEntry {
@@ -2126,10 +2128,10 @@ describe('ConversationNodeAssembler', () => {
     const assembler = new ConversationNodeAssembler(
       new TestEventDefinitions(definitions), new TestViewDefinitions([view.definition]),
     )
-    const checkpointAt = (seq: number, start: number, end: number): SessionEvent => ({
-      ...at(SessionSeq(seq), 'user/message', { source: { kind: 'compact-checkpoint', compactionId: `cp-${String(seq)}` } }),
-      surfaceOp: { op: 'replace', startSeq: start, endSeq: end },
-    } as SessionEvent)
+    const checkpointAt = (seq: number, start: number, end: number): SessionEvent =>
+      at(SessionSeq(seq), 'user/message', { source: { kind: 'compact-checkpoint', compactionId: `cp-${String(seq)}` } }, {
+        surfaceOp: { op: 'replace', startSeq: start, endSeq: end },
+      })
 
     assembler.flush()
     expect(view.replace).toHaveBeenLastCalledWith(expect.objectContaining({ foldedRanges: [] }))
@@ -2175,10 +2177,9 @@ describe('ConversationNodeAssembler', () => {
     const assembler = new ConversationNodeAssembler(
       new TestEventDefinitions(definitions), new TestViewDefinitions([testView()]),
     )
-    const checkpoint = {
-      ...at(SessionSeq(3), 'user/message', { text: 'summary', source: { kind: 'compact-checkpoint', compactionId: 'cp-1' } }),
+    const checkpoint = at(SessionSeq(3), 'user/message', { text: 'summary', source: { kind: 'compact-checkpoint', compactionId: 'cp-1' } }, {
       surfaceOp: { op: 'replace', startSeq: 1, endSeq: 2 },
-    }
+    })
     assembler.replaceWindow([
       input(at(SessionSeq(4), 'user/message', { text: 'live question' })),
       input(checkpoint),
@@ -2189,11 +2190,10 @@ describe('ConversationNodeAssembler', () => {
 
     // A restore replaces the checkpoint's slot and cites it: the marker event
     // folds from intake while the restored row stays.
-    const restored = {
-      ...at(SessionSeq(5), 'user/message', { text: 'restored original', source: { kind: 'user' } }),
+    const restored = at(SessionSeq(5), 'user/message', { text: 'restored original', source: { kind: 'user' } }, {
       surfaceOp: { op: 'replace', startSeq: 3, endSeq: 3 },
       sourceEventSeqs: [3, 1],
-    }
+    })
     assembler.append(input(restored))
     assembler.flush()
     expect(testSnapshot(assembler)!.order).toEqual(['3:msg4', '3:msg5'])
