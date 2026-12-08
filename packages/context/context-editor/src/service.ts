@@ -11,6 +11,7 @@ import { keyFor, installRequestCapture } from './capture.ts'
 import type { RequestCapture } from './capture.ts'
 import { condenseRange } from './condense.ts'
 import { editMessage as editMessageOp, excludeFrom as excludeFromOp, excludeRange as excludeRangeOp } from './edits.ts'
+import { refoldRange as refoldRangeOp } from './refold.ts'
 import { createRecoveryBranch, expandCheckpoint, restoreRange } from './restore.ts'
 import { buildOverrides, validateParams } from './overrides.ts'
 import { contextEditorDomain } from './domain.ts'
@@ -279,6 +280,18 @@ export class ContextEditorService extends TypertRemoteService {
   @Remote('expand-checkpoint')
   async expandCheckpoint(request: { sessionId: SessionId; checkpointSeq: number }): Promise<EditPreview> {
     return this.runEdit(request.sessionId, () => expandCheckpoint(this.ctx, request.sessionId, request.checkpointSeq))
+  }
+
+  /**
+   * Put a restored compaction checkpoint back over the restored rows (fork
+   * context-editor): re-applies the stored frame without a summarization call.
+   * @param request - the session id, the restored seq range, and the checkpoint seq to re-apply.
+   * @returns the effective preview after the fold, plus `pending`.
+   */
+  @Remote('refold-range')
+  async refoldRange(request: { sessionId: SessionId; startSeq: number; endSeq: number; checkpointSeq: number }): Promise<EditPreview> {
+    const { startSeq, endSeq, checkpointSeq } = request
+    return this.runEdit(request.sessionId, () => refoldRangeOp(this.ctx, request.sessionId, startSeq, endSeq, checkpointSeq))
   }
 
   /**

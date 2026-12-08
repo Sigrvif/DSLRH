@@ -41,6 +41,7 @@ function mockApi(): ContextEditorApi & {
     excludeRange: () => { throw new Error('unused') },
     restoreRange: () => { throw new Error('unused') },
     expandCheckpoint: () => { throw new Error('unused') },
+    refoldRange: () => { throw new Error('unused') },
     pendingEdits: () => Promise.resolve({ pending: 0, errors: [] }),
     createRecoveryBranch: () => { throw new Error('unused') },
     condenseRange: () => { throw new Error('unused') },

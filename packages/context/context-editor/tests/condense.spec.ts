@@ -95,13 +95,23 @@ describe('condenseRange', () => {
     const assistantSeq = session.surface.nodes[1]!
     const { compactionId } = await condenseRange(ctx, SessionId('condense'), userSeq, assistantSeq)
     expect(compactionId).toBeTruthy()
-    const rows = previewFromEvents('condense', session.snapshotEvents()).rows
-    expect(rows).toHaveLength(2)
+    const preview = previewFromEvents('condense', session.snapshotEvents())
+    const rows = preview.rows
+    // The fold keeps its originals readable: two folded rows precede the checkpoint.
+    expect(rows).toHaveLength(4)
+    expect(rows[0]?.folded).toBe(true)
+    expect(rows[0]?.text).toBe('question one with detail')
+    expect(rows[1]?.folded).toBe(true)
+    expect(rows[1]?.text).toBe('answer one')
     // The checkpoint row reads as its summary alone; the framing stays in blocks.
-    expect(rows[0]?.checkpoint).toBe(true)
-    expect(rows[0]?.text).toBe('condensed summary of the turn')
-    expect((rows[0]?.blocks as { type: string; text?: string }[])[0]?.text).toContain('<compacted-summary>')
-    expect(rows[1]?.text).toBe('question two stays')
+    expect(rows[2]?.checkpoint).toBe(true)
+    expect(rows[2]?.folded).toBeUndefined()
+    expect(rows[2]?.text).toBe('condensed summary of the turn')
+    expect((rows[2]?.blocks as { type: string; text?: string }[])[0]?.text).toContain('<compacted-summary>')
+    expect(rows[3]?.text).toBe('question two stays')
+    // Folded originals are display-only: the token total prices the live rows.
+    const liveTotal = rows.reduce((sum, row) => sum + (row.folded === true ? 0 : row.estimateTokens), 0)
+    expect(preview.totalTokens).toBe(liveTotal)
     // The summary request was a genuine prefix: region messages then the instruction.
     expect(adapter.requests).toHaveLength(1)
     expect(adapter.requests[0]?.purpose).toBe('compaction')

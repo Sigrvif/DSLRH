@@ -64,10 +64,12 @@ function reMaterialized(
   const [first, ...rest] = originals
   if (first === undefined) throw new TypeError('reMaterialized: no originals')
   // Coverage validation demands the shadowed node (the covering event) be cited;
-  // the re-materialized originals ride along as cited sources.
+  // the re-materialized originals ride along as cited sources. Appends cite the
+  // covering event too, so every restored row carries the link its projection
+  // row needs to offer Re-fold (fork context-editor).
   const cited = mode === 'in-place'
     ? [covering.seq, first.seq, ...rest.map(original => original.seq)]
-    : [first.seq]
+    : [covering.seq, first.seq]
   return {
     type: first.type,
     data: withFreshId(first.data as Record<string, unknown>),

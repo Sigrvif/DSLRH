@@ -40,6 +40,7 @@ function mockApi(preview: Promise<ContextPreview>): ContextEditorApi {
     excludeFrom: () => { throw new Error('unused') },
     restoreRange: () => { throw new Error('unused') },
     expandCheckpoint: () => { throw new Error('unused') },
+    refoldRange: () => { throw new Error('unused') },
     pendingEdits: () => Promise.resolve({ pending: 0, errors: [] }),
     createRecoveryBranch: () => { throw new Error('unused') },
     condenseRange: () => { throw new Error('unused') },
@@ -126,6 +127,62 @@ describe('ContextView', () => {
     await waitFor(() => { expect(calls).toHaveLength(2) })
     expect(calls[1]).toMatchObject({ startSeq: 1, endSeq: 2 })
     confirm.mockRestore()
+  })
+
+  it('renders folded originals dimmed without affordances beneath their checkpoint', async () => {
+    rendered = true
+    const foldedUser = {
+      seq: 1, role: 'user' as const, text: 'the folded question', blocks: [], excluded: false,
+      folded: true, estimateTokens: 6,
+    }
+    const checkpointRow = {
+      seq: 3, role: 'user' as const, text: 'summary of the folded span', blocks: [], excluded: false,
+      editedFrom: [1, 2], checkpoint: true, estimateTokens: 12,
+    }
+    const base: ContextPreview = { sessionId: 'ctx-view', rows: [foldedUser, checkpointRow], totalTokens: 18, config: {} }
+    render(<ContextView sessionId="ctx-view" api={mockApi(Promise.resolve(base))} labels={labelsOf(en)} />)
+    await waitFor(() => { expect(screen.getByText('the folded question')).toBeDefined() })
+    expect(screen.getByText('folded')).toBeDefined()
+    // No checkbox, no edit, no exclude: a folded row is display-only.
+    expect(screen.queryByTestId('edit-1')).toBeNull()
+    expect(screen.queryByTestId('exclude-to-end-1')).toBeNull()
+    expect(screen.queryByText('Re-fold')).toBeNull()
+    // The checkpoint keeps its own affordances.
+    expect(screen.getByText('Edit')).toBeDefined()
+    expect(screen.getByText('Restore original')).toBeDefined()
+  })
+
+  it('re-folds a restored group back into its checkpoint', async () => {
+    rendered = true
+    const calls: unknown[] = []
+    const restoredA = {
+      seq: 5, role: 'user' as const, text: 'restored question', blocks: [], excluded: false,
+      refoldFrom: 3, estimateTokens: 6,
+    }
+    const restoredB = {
+      seq: 6, role: 'assistant' as const, text: 'restored answer', blocks: [], excluded: false,
+      refoldFrom: 3, estimateTokens: 9,
+    }
+    const plain = {
+      seq: 8, role: 'user' as const, text: 'later question', blocks: [], excluded: false, estimateTokens: 4,
+    }
+    const base: ContextPreview = { sessionId: 'ctx-view', rows: [restoredA, restoredB, plain], totalTokens: 19, config: {} }
+    const api = {
+      ...mockApi(Promise.resolve(base)),
+      refoldRange: (args: { startSeq: number; endSeq: number; checkpointSeq: number }) => {
+        calls.push(args)
+        return Promise.resolve({ preview: base, pending: 0 })
+      },
+      listRequests: () => Promise.resolve({ entries: [], hasMore: false, captureDegraded: false }),
+      getOverrides: () => Promise.resolve({ record: null, inheritedByForks: false }),
+    } satisfies ContextEditorApi
+    render(<ContextView sessionId="ctx-view" api={api} labels={labelsOf(en)} />)
+    await waitFor(() => { expect(screen.getByText('restored question')).toBeDefined() })
+    // One button for the group: on its first row, spanning the group's extent.
+    expect(screen.getAllByText('Re-fold')).toHaveLength(1)
+    fireEvent.click(screen.getByText('Re-fold'))
+    await waitFor(() => { expect(calls).toHaveLength(1) })
+    expect(calls[0]).toMatchObject({ startSeq: 5, endSeq: 6, checkpointSeq: 3 })
   })
 
   it('excludes a row through the confirm dialog', async () => {

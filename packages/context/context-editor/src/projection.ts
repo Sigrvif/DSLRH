@@ -73,8 +73,19 @@ function citedSeqsOf(event: SessionEvent): number[] {
  * @returns the model-visible rows with their source citations plus the latest request header.
  */
 export function previewFromEvents(sessionId: string, events: readonly SessionEvent[]): ContextPreview {
-  const { nodes } = foldSurface(events)
+  const { nodes, replacements } = foldSurface(events)
   const rows: ContextRow[] = []
+  // fork(context-editor): folds stay readable. A checkpoint row is preceded by
+  // the rows it shadowed (flagged `folded`, outside the token total) so the tab
+  // shows what unfolding would bring back.
+  const shadowedByCheckpoint = new Map<number, number[]>()
+  for (const replacement of replacements) {
+    shadowedByCheckpoint.set(Number(replacement.seq), replacement.shadowedSeqs.map(Number))
+  }
+  const checkpointSeqOf = (candidate: SessionEvent | undefined): number | undefined => {
+    const message = candidate === undefined ? undefined : messageOf(candidate)
+    return message !== undefined && isCompactCheckpointMessage(message) ? Number(candidate?.seq) : undefined
+  }
   for (const seq of nodes) {
     const event = events[seq]
     const message = event === undefined ? undefined : messageOf(event)
@@ -106,6 +117,45 @@ export function previewFromEvents(sessionId: string, events: readonly SessionEve
     // previews, searches, and edits.
     const checkpoint = isCompactCheckpointMessage(message)
     const summary = checkpoint ? checkpointSummaryText(message.content) : undefined
+    if (checkpoint) {
+      // An edited checkpoint is an edit replacement, not a fresh fold: its row
+      // shows alone, exactly like any edited row shows without its original.
+      const editMarker = (event.data as { contextEdit?: { mode?: string } }).contextEdit?.mode
+      const shadowed = editMarker === undefined ? shadowedByCheckpoint.get(seq) : undefined
+      if (shadowed !== undefined) {
+        for (const shadowedSeq of shadowed) {
+          const shadowedEvent = events[shadowedSeq]
+          const shadowedMessage = shadowedEvent === undefined ? undefined : messageOf(shadowedEvent)
+          if (shadowedEvent === undefined || shadowedMessage === undefined) continue
+          const shadowedIsCheckpoint = isCompactCheckpointMessage(shadowedMessage)
+          const shadowedSummary = shadowedIsCheckpoint ? checkpointSummaryText(shadowedMessage.content) : undefined
+          rows.push({
+            seq: shadowedSeq,
+            role: ROLES[shadowedEvent.type] ?? 'user',
+            text: shadowedSummary ?? textOf(shadowedMessage.content),
+            blocks: shadowedMessage.content as unknown as JsonValue[],
+            excluded: false,
+            folded: true,
+            ...(shadowedIsCheckpoint ? { checkpoint: true } : {}),
+            estimateTokens: estimateMessage(shadowedMessage),
+          })
+        }
+      }
+    }
+    // fork(context-editor): rows a restore put back cite the checkpoint they
+    // undid (restore appends cite their covering checkpoint) — that link is
+    // the Re-fold affordance. Excluded stubs and checkpoint rows themselves
+    // keep their own affordances instead.
+    let refoldFrom: number | undefined
+    if (!checkpoint && !excluded && event.sourceEventSeqs !== undefined) {
+      for (const candidate of event.sourceEventSeqs) {
+        const found = checkpointSeqOf(events[Number(candidate)])
+        if (found !== undefined) {
+          refoldFrom = found
+          break
+        }
+      }
+    }
     rows.push({
       seq,
       role: ROLES[event.type] ?? 'user',
@@ -117,6 +167,7 @@ export function previewFromEvents(sessionId: string, events: readonly SessionEve
         : {}),
       ...(summary !== undefined ? { checkpoint: true } : {}),
       ...(excludesText !== undefined && excludesText !== '' ? { excludesText } : {}),
+      ...(refoldFrom !== undefined ? { refoldFrom } : {}),
       estimateTokens: estimateMessage(message),
     })
   }
@@ -132,7 +183,7 @@ export function previewFromEvents(sessionId: string, events: readonly SessionEve
   return {
     sessionId,
     rows,
-    totalTokens: rows.reduce((sum, row) => sum + row.estimateTokens, 0),
+    totalTokens: rows.reduce((sum, row) => sum + (row.folded === true ? 0 : row.estimateTokens), 0),
     config,
     ...tools === undefined ? {} : { tools },
   }

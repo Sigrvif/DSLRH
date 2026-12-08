@@ -115,4 +115,78 @@ describe('previewFromEvents', () => {
     expect(blocks[0]?.text).toContain('<compacted-summary>')
     expect(blocks.at(-1)?.text).toBe('</compacted-summary>')
   })
+
+  it('precedes a checkpoint row with its folded originals outside the token total', () => {
+    const session = conversation()
+    const userSeq = session.surface.nodes[0]!
+    const assistantSeq = session.surface.nodes[1]!
+    session.append('user/message', createUserMessage({
+      content: [
+        { type: 'text', text: 'Checkpoint preamble.\n\n<compacted-summary>' },
+        { type: 'text', text: 'fold summary' },
+        { type: 'text', text: '</compacted-summary>' },
+      ],
+      source: compactCheckpointSource(CompactionId('fold-2')),
+    }), {
+      surfaceOp: { op: 'replace', startSeq: userSeq, endSeq: assistantSeq },
+      sourceEventSeqs: [userSeq, assistantSeq],
+    } as never)
+    const preview = previewFromEvents('preview', session.snapshotEvents())
+    expect(preview.rows).toHaveLength(3)
+    const [foldedUser, foldedAssistant, checkpoint] = preview.rows
+    expect(foldedUser?.folded).toBe(true)
+    expect(foldedUser?.seq).toBe(userSeq)
+    expect(foldedUser?.text).toBe('hello world')
+    expect(foldedAssistant?.folded).toBe(true)
+    expect(foldedAssistant?.text).toContain('the answer')
+    expect(checkpoint?.checkpoint).toBe(true)
+    expect(checkpoint?.folded).toBeUndefined()
+    expect(checkpoint?.editedFrom).toEqual([userSeq, assistantSeq])
+    // Folded originals are display-only: the total prices the live rows.
+    const liveTotal = preview.rows.reduce((sum, row) => sum + (row.folded === true ? 0 : row.estimateTokens), 0)
+    expect(preview.totalTokens).toBe(liveTotal)
+  })
+
+  it('marks rows a restore put back with the checkpoint they undid', () => {
+    const session = conversation()
+    const userSeq = session.surface.nodes[0]!
+    const assistantSeq = session.surface.nodes[1]!
+    session.append('user/message', createUserMessage({
+      content: [
+        { type: 'text', text: 'Checkpoint preamble.\n\n<compacted-summary>' },
+        { type: 'text', text: 'fold summary' },
+        { type: 'text', text: '</compacted-summary>' },
+      ],
+      source: compactCheckpointSource(CompactionId('fold-3')),
+    }), {
+      surfaceOp: { op: 'replace', startSeq: userSeq, endSeq: assistantSeq },
+      sourceEventSeqs: [userSeq, assistantSeq],
+    } as never)
+    const checkpointSeq = Number(session.surface.nodes.at(-1))
+    // A tail restore re-materializes the originals: one in-place replacement
+    // over the checkpoint's slot, then plain appends — all citing the checkpoint.
+    session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'hello world' }],
+      source: { kind: 'user' },
+    }), {
+      surfaceOp: { op: 'replace', startSeq: checkpointSeq, endSeq: checkpointSeq },
+      sourceEventSeqs: [checkpointSeq, userSeq],
+    } as never)
+    session.append('assistant/message', {
+      turn: 1,
+      step: 1,
+      stream: [],
+      message: createAssistantMessage({
+        content: [{ type: 'text', text: 'the answer' }],
+        source: { kind: 'model', provider: 'llm-pi-ai', model: 'm.gguf' },
+      } as never),
+    }, { surfaceOp: 'append', sourceEventSeqs: [checkpointSeq, assistantSeq] } as never)
+    const preview = previewFromEvents('preview', session.snapshotEvents())
+    // The checkpoint is gone from the surface; the restored rows cite it.
+    expect(preview.rows.map(row => row.text)).toEqual(['hello world', 'the answer'])
+    expect(preview.rows.map(row => row.refoldFrom)).toEqual([checkpointSeq, checkpointSeq])
+    // The chain rule keeps restored rows plain (no undo affordance).
+    expect(preview.rows.every(row => row.editedFrom === undefined)).toBe(true)
+    expect(preview.rows.every(row => row.folded === undefined)).toBe(true)
+  })
 })

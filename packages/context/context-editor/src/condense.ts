@@ -34,7 +34,13 @@ function turnOpen(events: readonly SessionEvent[]): boolean {
   return open
 }
 
-async function readEvents(ctx: Context, sessionId: SessionId): Promise<readonly SessionEvent[]> {
+/**
+ * Read a session's events live or from persistence (shared fold-path reader).
+ * @param ctx - the host context.
+ * @param sessionId - the session id to read.
+ * @returns the session's full event log.
+ */
+export async function readEvents(ctx: Context, sessionId: SessionId): Promise<readonly SessionEvent[]> {
   const live = ctx.sessions.get(sessionId)
   if (live !== undefined) {
     // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.

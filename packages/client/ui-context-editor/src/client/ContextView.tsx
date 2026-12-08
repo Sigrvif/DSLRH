@@ -133,6 +133,33 @@ function ContextPane({ sessionId, api, labels, preview, reload }: {
     })
   }
 
+  // fork(context-editor): one Re-fold per restored group — the first row of
+  // each refoldFrom group re-applies the checkpoint over the group's extent.
+  const refoldGroups = new Map<number, { start: number; end: number; firstSeq: number }>()
+  for (const row of preview.rows) {
+    const from = row.refoldFrom
+    if (from === undefined) continue
+    const group = refoldGroups.get(from)
+    if (group === undefined) {
+      refoldGroups.set(from, { start: row.seq, end: row.seq, firstSeq: row.seq })
+    } else {
+      group.start = Math.min(group.start, row.seq)
+      group.end = Math.max(group.end, row.seq)
+    }
+  }
+
+  const refold = (row: ContextRow): void => {
+    const from = row.refoldFrom
+    const group = from === undefined ? undefined : refoldGroups.get(from)
+    if (from === undefined || group === undefined) return
+    run(() => api.refoldRange({
+      sessionId: sessionId as never,
+      startSeq: group.start,
+      endSeq: group.end,
+      checkpointSeq: from,
+    }))
+  }
+
   const toggleBatch = (seq: number): void => {
     setBatch(current => current.includes(seq) ? current.filter(seq_ => seq_ !== seq) : [...current, seq].sort((a, b) => a - b))
   }
@@ -217,15 +244,17 @@ function ContextPane({ sessionId, api, labels, preview, reload }: {
         {filtered.map(row => (
           <li
             key={row.seq}
-            className={row.excluded ? styles.rowExcluded : styles.row}
+            className={row.folded === true ? styles.rowFolded : row.excluded ? styles.rowExcluded : styles.row}
             data-testid={`context-row-${row.role}`}
           >
-            <input
-              type="checkbox"
-              aria-label={labels('action.edit')}
-              checked={batch.includes(row.seq)}
-              onChange={() => { toggleBatch(row.seq) }}
-            />
+            {row.folded === true ? null : (
+              <input
+                type="checkbox"
+                aria-label={labels('action.edit')}
+                checked={batch.includes(row.seq)}
+                onChange={() => { toggleBatch(row.seq) }}
+              />
+            )}
             <span className={styles.role}>{row.role}</span>
             {editingSeq === row.seq ? (
               <span className={styles.editing}>
@@ -252,25 +281,33 @@ function ContextPane({ sessionId, api, labels, preview, reload }: {
             ) : (
               <span className={styles.text}>{clip(row.text)}</span>
             )}
-            {row.checkpoint === true ? <span className={styles.badge}>{labels('badge.checkpoint')}</span>
-              : row.editedFrom !== undefined ? <span className={styles.badge}>{labels('badge.edited')}</span> : null}
+            {/* A folded row names its fold first: what it was compressed into
+              is the checkpoint row that follows it. */}
+            {row.folded === true ? <span className={styles.badge}>{labels('badge.folded')}</span>
+              : row.checkpoint === true ? <span className={styles.badge}>{labels('badge.checkpoint')}</span>
+                : row.editedFrom !== undefined ? <span className={styles.badge}>{labels('badge.edited')}</span> : null}
             {row.excluded ? <span className={styles.badge}>{labels('badge.excluded')}</span> : null}
             <span className={styles.tokens}>{row.estimateTokens}</span>
-            <span className={styles.actions}>
-              {/* A checkpoint row edits as its summary: the frame is rewrapped
-                server-side, so the summary is the draft's whole subject. */}
-              {!row.excluded && !row.excludes && (row.editedFrom === undefined || row.checkpoint === true)
-                ? <button type="button" disabled={busy} onClick={() => { setEditingSeq(row.seq); setDraft(row.text) }}>{labels('action.edit')}</button>
-                : null}
-              {row.excluded || row.editedFrom !== undefined
-                ? <button type="button" disabled={busy} data-testid={`restore-${String(row.seq)}`} onClick={() => { restore(row) }}>{labels('action.restore')}</button>
-                : (
-                  <>
-                    <button type="button" disabled={busy} onClick={() => { exclude(row.seq, row.seq) }}>{labels('action.exclude')}</button>
-                    <button type="button" disabled={busy} data-testid={`exclude-to-end-${String(row.seq)}`} onClick={() => { excludeToEnd(row.seq) }}>{labels('action.excludeToEnd')}</button>
-                  </>
-                )}
-            </span>
+            {row.folded === true ? null : (
+              <span className={styles.actions}>
+                {/* A checkpoint row edits as its summary: the frame is rewrapped
+                  server-side, so the summary is the draft's whole subject. */}
+                {!row.excluded && !row.excludes && (row.editedFrom === undefined || row.checkpoint === true)
+                  ? <button type="button" disabled={busy} onClick={() => { setEditingSeq(row.seq); setDraft(row.text) }}>{labels('action.edit')}</button>
+                  : null}
+                {row.refoldFrom !== undefined && refoldGroups.get(row.refoldFrom)?.firstSeq === row.seq
+                  ? <button type="button" disabled={busy} data-testid={`refold-${String(row.seq)}`} onClick={() => { refold(row) }}>{labels('action.refold')}</button>
+                  : null}
+                {row.excluded || row.editedFrom !== undefined
+                  ? <button type="button" disabled={busy} data-testid={`restore-${String(row.seq)}`} onClick={() => { restore(row) }}>{labels('action.restore')}</button>
+                  : (
+                    <>
+                      <button type="button" disabled={busy} onClick={() => { exclude(row.seq, row.seq) }}>{labels('action.exclude')}</button>
+                      <button type="button" disabled={busy} data-testid={`exclude-to-end-${String(row.seq)}`} onClick={() => { excludeToEnd(row.seq) }}>{labels('action.excludeToEnd')}</button>
+                    </>
+                  )}
+              </span>
+            )}
           </li>
         ))}
       </ul>

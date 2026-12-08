@@ -13,6 +13,8 @@ export interface ContextEditorApi {
   excludeFrom(args: { sessionId: SessionId; startSeq: number }): Promise<EditPreview>
   restoreRange(args: { sessionId: SessionId; startSeq: number; endSeq: number }): Promise<EditPreview>
   expandCheckpoint(args: { sessionId: SessionId; checkpointSeq: number }): Promise<EditPreview>
+  // fork(context-editor): put a restored compaction checkpoint back over its restored rows.
+  refoldRange(args: { sessionId: SessionId; startSeq: number; endSeq: number; checkpointSeq: number }): Promise<EditPreview>
   pendingEdits(args: { sessionId: SessionId; reset?: boolean }): Promise<{ pending: number; errors: string[] }>
   createRecoveryBranch(args: { sessionId: SessionId; boundarySeq: number }): Promise<{ sessionId: SessionId }>
   condenseRange(args: { sessionId: SessionId; startSeq: number; endSeq: number; instruction?: string }): Promise<{ compactionId: string }>

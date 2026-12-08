@@ -80,6 +80,13 @@ export interface ContextRow {
   excludes?: number[]
   /** Concatenated text the exclusion shadows, so the stub can show what it removed. */
   excludesText?: string
+  // fork(context-editor): folds stay readable. `folded` marks a row the
+  // following checkpoint shadows (display-only, outside the token total);
+  // `refoldFrom` marks a restored row via the checkpoint it undid.
+  /** True when this row shows a folded original shadowed by the checkpoint row that follows it. */
+  folded?: boolean
+  /** Seq of the compaction checkpoint this row was restored from; re-folding puts that checkpoint back over this row's group. */
+  refoldFrom?: number
   estimateTokens: number
 }
 
