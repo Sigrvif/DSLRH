@@ -1,3 +1,34 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.46 (2026-12-09)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+      + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Fabricate context: insert entries where you need them (2.4.46)
+                      The Context tab could edit, exclude, restore, and
+                      condense existing rows but could not add any - shaping
+                      a session for a specific test had no path. Rows now
+                      offer "Insert after": an inline form takes a role
+                      (user, assistant, or tool call + result) and text, and
+                      the insert lands between that row and the rest. The
+                      tail run from the anchor row re-materializes behind
+                      the new entry as citing copies, so the model's next
+                      request reads exactly the intended sequence, and a
+                      compaction/prune shadow price keeps the projected
+                      occupancy truthful. An assistant entry arrives with
+                      its own little turn envelope; a TOOL entry is a
+                      synthetic pair - an assistant message carrying one
+                      tool-call block (fresh call id, name and JSON
+                      arguments you specify) immediately followed by its
+                      result - the only wire-valid shape. Inserted rows
+                      carry an Inserted badge, edit like any message of
+                      their role, and their Restore reverts the whole
+                      insert. Two fork-marked relaxations in the surface's
+                      tool-rewrite guard make this sound, and one fixes a
+                      latent bug: restoring an excluded tool result used to
+                      refuse outright; it now re-materializes the cited
+                      original.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.45 (2026-12-08)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
       + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
