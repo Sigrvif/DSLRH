@@ -16,9 +16,10 @@ import { messageOf } from './projection.ts'
 
 const TEXTUAL = new Set(['text', 'reasoning'])
 
-/** The fork's replacement marker on replacement event data. */
+/** The fork's replacement marker on replacement event data. `inserted` marks
+ * an insert batch's slot event and `reverted` a revert's slot event (2.4.46). */
 export interface ContextEditMarker {
-  mode: 'edited' | 'excluded'
+  mode: 'edited' | 'excluded' | 'inserted' | 'reverted'
 }
 
 function dataRecord(event: SessionEvent): Record<string, unknown> {

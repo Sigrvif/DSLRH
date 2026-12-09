@@ -11,5 +11,6 @@ export type {
   ContextPreview,
   ContextRow,
   EditPreview,
+  InsertEntry,
   OverridesRecord,
 } from './types.ts'

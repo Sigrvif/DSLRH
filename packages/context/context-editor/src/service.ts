@@ -11,13 +11,14 @@ import { keyFor, installRequestCapture } from './capture.ts'
 import type { RequestCapture } from './capture.ts'
 import { condenseRange } from './condense.ts'
 import { editMessage as editMessageOp, excludeFrom as excludeFromOp, excludeRange as excludeRangeOp } from './edits.ts'
+import { insertEntries as insertEntriesOp } from './insert.ts'
 import { refoldRange as refoldRangeOp } from './refold.ts'
 import { createRecoveryBranch, expandCheckpoint, restoreRange } from './restore.ts'
 import { buildOverrides, validateParams } from './overrides.ts'
 import { contextEditorDomain } from './domain.ts'
 import { previewFromEvents } from './projection.ts'
 import { ContextEditQueue } from './queue.ts'
-import type { CapturedRequest, ContextPreview, EditPreview, OverridesRecord } from './types.ts'
+import type { CapturedRequest, ContextPreview, EditPreview, InsertEntry, OverridesRecord } from './types.ts'
 
 const PAGE_SIZE = 30
 
@@ -292,6 +293,18 @@ export class ContextEditorService extends TypertRemoteService {
   async refoldRange(request: { sessionId: SessionId; startSeq: number; endSeq: number; checkpointSeq: number }): Promise<EditPreview> {
     const { startSeq, endSeq, checkpointSeq } = request
     return this.runEdit(request.sessionId, () => refoldRangeOp(this.ctx, request.sessionId, startSeq, endSeq, checkpointSeq))
+  }
+
+  /**
+   * Insert one fabricated entry after a surface row (fork context-editor): the
+   * tail run re-materializes behind it so the surface reads the intended
+   * sequence. Restore on the inserted row reverts the whole insert.
+   * @param request - the session id, the anchor row's seq, and the entry.
+   * @returns the effective preview after the insert, plus `pending`.
+   */
+  @Remote('insert-message')
+  async insertMessage(request: { sessionId: SessionId; afterSeq: number; entry: InsertEntry }): Promise<EditPreview> {
+    return this.runEdit(request.sessionId, () => insertEntriesOp(this.ctx, request.sessionId, request.afterSeq, request.entry))
   }
 
   /**

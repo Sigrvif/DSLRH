@@ -41,6 +41,7 @@ function mockApi(preview: Promise<ContextPreview>): ContextEditorApi {
     restoreRange: () => { throw new Error('unused') },
     expandCheckpoint: () => { throw new Error('unused') },
     refoldRange: () => { throw new Error('unused') },
+    insertMessage: () => { throw new Error('unused') },
     pendingEdits: () => Promise.resolve({ pending: 0, errors: [] }),
     createRecoveryBranch: () => { throw new Error('unused') },
     condenseRange: () => { throw new Error('unused') },
@@ -150,6 +151,54 @@ describe('ContextView', () => {
     // The checkpoint keeps its own affordances.
     expect(screen.getByText('Edit')).toBeDefined()
     expect(screen.getByText('Restore original')).toBeDefined()
+  })
+
+  it('inserts a fabricated entry after a chosen row (fork context-editor)', async () => {
+    rendered = true
+    const calls: unknown[] = []
+    const base: ContextPreview = {
+      sessionId: 'ctx-view',
+      rows: [{ seq: 1, role: 'user', text: 'the question', blocks: [], excluded: false, estimateTokens: 6 }],
+      totalTokens: 6,
+      config: {},
+    }
+    const api = {
+      ...mockApi(Promise.resolve(base)),
+      insertMessage: (args: { afterSeq: number; entry: { role: string; text: string } }) => {
+        calls.push(args)
+        return Promise.resolve({ preview: base, pending: 0 })
+      },
+      listRequests: () => Promise.resolve({ entries: [], hasMore: false, captureDegraded: false }),
+      getOverrides: () => Promise.resolve({ record: null, inheritedByForks: false }),
+    } satisfies ContextEditorApi
+    render(<ContextView sessionId="ctx-view" api={api} labels={labelsOf(en)} />)
+    await waitFor(() => { expect(screen.getByText('the question')).toBeDefined() })
+    fireEvent.click(screen.getByText('Insert after'))
+    fireEvent.change(screen.getByTestId('insert-text'), { target: { value: 'the fabricated entry' } })
+    fireEvent.click(screen.getByTestId('insert-submit'))
+    await waitFor(() => { expect(calls).toHaveLength(1) })
+    expect(calls[0]).toMatchObject({ afterSeq: 1, entry: { role: 'user', text: 'the fabricated entry' } })
+  })
+
+  it('renders an inserted row with its own badge (fork context-editor)', async () => {
+    rendered = true
+    const insertedRow = {
+      seq: 2, role: 'user' as const, text: 'the fabricated entry', blocks: [], excluded: false,
+      inserted: true, editedFrom: [1], estimateTokens: 5,
+    }
+    const base: ContextPreview = {
+      sessionId: 'ctx-view',
+      rows: [{ seq: 1, role: 'user', text: 'the question', blocks: [], excluded: false, estimateTokens: 6 }, insertedRow],
+      totalTokens: 11,
+      config: {},
+    }
+    render(<ContextView sessionId="ctx-view" api={mockApi(Promise.resolve(base))} labels={labelsOf(en)} />)
+    await waitFor(() => { expect(screen.getByText('the fabricated entry')).toBeDefined() })
+    expect(screen.getByText('inserted')).toBeDefined()
+    // Its Restore reverts the whole insert over the cited range.
+    expect(screen.getByTestId('restore-2')).toBeDefined()
+    // Fabricated entries edit like any message of their role.
+    expect(screen.getAllByText('Edit').length).toBeGreaterThan(0)
   })
 
   it('re-folds a restored group back into its checkpoint', async () => {

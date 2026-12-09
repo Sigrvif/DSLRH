@@ -82,12 +82,27 @@ export interface ContextRow {
   excludesText?: string
   // fork(context-editor): folds stay readable. `folded` marks a row the
   // following checkpoint shadows (display-only, outside the token total);
-  // `refoldFrom` marks a restored row via the checkpoint it undid.
+  // `refoldFrom` marks a restored row via the checkpoint it undid;
+  // `inserted` marks a fabricated entry (its Restore reverts the insert).
   /** True when this row shows a folded original shadowed by the checkpoint row that follows it. */
   folded?: boolean
   /** Seq of the compaction checkpoint this row was restored from; re-folding puts that checkpoint back over this row's group. */
   refoldFrom?: number
+  /** True when this row is a fabricated entry; Restore reverts the whole insert. */
+  inserted?: boolean
   estimateTokens: number
+}
+
+// fork(context-editor): one fabricated entry the Context tab inserts after an
+// existing row (see insert.ts for the surface mechanics).
+/** An entry to insert: role, text, and — for `tool` — the synthetic call fields. */
+export interface InsertEntry {
+  role: 'user' | 'assistant' | 'tool'
+  /** The entry's text; for `tool`, the fabricated RESULT text. */
+  text: string
+  /** Tool-pair fields: the inserted assistant carries one tool-call block with
+   * a fresh call id, immediately followed by this result. */
+  tool?: { name: string; arguments: string; isError: boolean }
 }
 
 /** The effective next-request view for one session. */

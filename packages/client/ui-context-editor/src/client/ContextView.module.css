@@ -41,6 +41,25 @@
   margin: 0; padding: 4px 10px;
   color: light-dark(#b3261e, #f2b8b5); font-size: 0.85em;
 }
+.insertForm {
+  display: flex; flex-direction: column; gap: 6px;
+  margin: 4px 10px; padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 8px;
+}
+.insertForm select,
+.insertForm input[type="text"] {
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 8px; background: transparent; color: inherit; font: inherit;
+}
+.insertForm textarea {
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 8px; background: transparent; color: inherit;
+  font: inherit; line-height: inherit; resize: vertical;
+}
+.insertError { font-size: 0.85em; opacity: 0.8; display: flex; gap: 6px; align-items: center; }
 .editing { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 .editing textarea {
   width: 100%; min-height: 7em; padding: 8px 10px;

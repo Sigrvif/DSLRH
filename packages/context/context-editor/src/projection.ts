@@ -92,6 +92,10 @@ export function previewFromEvents(sessionId: string, events: readonly SessionEve
     if (event === undefined || message === undefined) continue
     const replaced = isReplacement(event)
     const excluded = isExcluded(event)
+    // fork(context-editor): a fabricated entry (the Context tab's insert)
+    // shows its own badge; its Restore reverts the whole insert.
+    const inserted = replaced
+      && (event.data as { contextEdit?: { mode?: string } }).contextEdit?.mode === 'inserted'
     // The range fallback cites the shadowed SURFACE nodes only. Rows
     // whose cited sources chain into another replacement are restores: their
     // "originals" were already re-materialized, so no undo is offered.
@@ -165,6 +169,7 @@ export function previewFromEvents(sessionId: string, events: readonly SessionEve
       ...(replaced && citedSeqs !== undefined
         ? excluded ? { excludes: citedSeqs } : { editedFrom: citedSeqs }
         : {}),
+      ...(inserted ? { inserted: true } : {}),
       ...(summary !== undefined ? { checkpoint: true } : {}),
       ...(excludesText !== undefined && excludesText !== '' ? { excludesText } : {}),
       ...(refoldFrom !== undefined ? { refoldFrom } : {}),

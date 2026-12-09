@@ -484,7 +484,17 @@ function isDeepEqualJson(a: unknown, b: unknown): boolean {
   return aKeys.every(key => Object.hasOwn(b, key) && isDeepEqualJson((a as Record<string, unknown>)[key], bRecord[key]))
 }
 
-/** Restrict a tool-result replacement to one current result's content. */
+/** Restrict a tool-result replacement to one current result's content.
+ *
+ * fork(context-editor): two Context Editor cases bypass the structural checks
+ * because their replacements are wire-consistent by construction —
+ * - an `'inserted'`/`'reverted'` marker marks an editor batch's
+ *   re-materialized run: the copies carry their calls' pairing with them, and
+ *   the slot event may shadow a multi-node run of mixed roles;
+ * - restoring an excluded tool result re-materializes the cited original over
+ *   its exclusion stub (a `user/message`), whose copy of the result keeps the
+ *   call pairing intact.
+ * Everything else keeps the strict one-result, content-only contract. */
 function assertToolResultRewrite(
   event: SessionEvent,
   shadowedSeqs: readonly SessionSeq[],
@@ -492,6 +502,12 @@ function assertToolResultRewrite(
   baseSeq: SessionLogOffset,
 ): void {
   if (event.type !== 'tool/result') return
+  const editorMode = contextEditMarkerOf(event)?.mode
+  if (editorMode === 'inserted' || editorMode === 'reverted') return
+  if (shadowedSeqs.length === 1) {
+    const shadowed = events[shadowedSeqs[0] as number - baseSeq]
+    if (shadowed !== undefined && contextEditMarkerOf(shadowed)?.mode === 'excluded') return
+  }
   if (shadowedSeqs.length !== 1) {
     throw new Error('tool/result surface replacement must rewrite exactly one current node')
   }

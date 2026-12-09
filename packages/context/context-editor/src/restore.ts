@@ -13,6 +13,8 @@ import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import { MessageId } from '@deepseek-ai/dsh-llm'
 import { randomUUID } from 'node:crypto'
 import { foldSurface, SessionSeq } from '@deepseek-ai/dsh-session'
+// fork(context-editor): the insert revert detects the insert marker on the covering replacement.
+import { contextEditMarkerOf } from '@deepseek-ai/dsh-session/surface'
 import { applyOperations } from './edits.ts'
 import type { Replacement } from './edits.ts'
 import { messageOf } from './projection.ts'
@@ -56,7 +58,16 @@ function withFreshId(data: Record<string, unknown>): Record<string, unknown> {
   return { ...data, id: fresh }
 }
 
-function reMaterialized(
+/**
+ * Re-materialize one original as a replacement event (exported for the
+ * insert batch's tail copies — fork context-editor).
+ * @param originals - the originals to re-materialize; the first is the event.
+ * @param covering - the replacement whose slot the first original takes (and
+ *   whose seq the append citations carry).
+ * @param mode - `in-place` replaces the covering's slot; `append` re-appends.
+ * @returns the replacement event spec.
+ */
+export function reMaterialized(
   originals: readonly SessionEvent[],
   covering: SessionEvent,
   mode: 'in-place' | 'append',
@@ -118,8 +129,45 @@ function expansion(originals: readonly SessionEvent[], covering: SessionEvent): 
   return originals.map((_, index) => reMaterialized(originals.slice(index), covering, index === 0 ? 'in-place' : 'append'))
 }
 
+/** fork(context-editor): undo an insert. The insert event shadows the tail run
+ * it replaced, and everything after it in the surface is the insert's own
+ * appends and copies — so the revert replaces the WHOLE current run from the
+ * insert slot to the surface tail with the re-materialized originals, removing
+ * the inserted entries and copies in the same stroke. The slot event carries
+ * the `reverted` marker (the tool-rewrite guard relaxation covers the case
+ * where the first original is a tool result). */
+function revertInsert(
+  events: readonly SessionEvent[],
+  append: (replacement: Replacement) => SessionEvent,
+  covering: SessionEvent,
+  sessionId: SessionId,
+): void {
+  const originals = shadowedSurfaceNodes(events, covering)
+  if (originals.length === 0) {
+    throw new RemoteError('context-editor/bad-range', `the insert at ${String(covering.seq)} shadows no surface nodes`, { sessionId, startSeq: covering.seq, endSeq: covering.seq })
+  }
+  const lastSeq = Number(foldSurface(events).nodes.at(-1))
+  const surfaceRange: number[] = []
+  for (const seq of foldSurface(events).nodes) {
+    const value = Number(seq)
+    if (value >= Number(covering.seq) && value <= lastSeq) surfaceRange.push(value)
+  }
+  const firstOriginal = originals[0] as SessionEvent
+  append({
+    type: firstOriginal.type,
+    data: { ...withFreshId(firstOriginal.data as Record<string, unknown>), contextEdit: { mode: 'reverted' } },
+    surfaceOp: { op: 'replace', startSeq: Number(covering.seq), endSeq: lastSeq },
+    sourceEventSeqs: [...new Set([...surfaceRange, ...originals.map(original => Number(original.seq))])],
+  })
+  for (let index = 1; index < originals.length; index += 1) {
+    append(reMaterialized(originals.slice(index), covering, 'append'))
+  }
+}
+
 /**
  * Undo an edit or exclusion: re-materialize the shadowed originals (spec §4.1b).
+ * A covering insert reverts instead: the inserted entry and its copies leave
+ * the surface and the shadowed tail run comes back (fork context-editor).
  * @param ctx - the host context.
  * @param sessionId - the session id holding the replacement to undo.
  * @param startSeq - first log seq of the shadowed range to restore.
@@ -132,7 +180,15 @@ export async function restoreRange(
   endSeq: number,
 ): Promise<void> {
   await applyOperations(ctx, sessionId, (events, append) => {
-    const { originals, covering } = planRestore(events, sessionId, startSeq, endSeq, 'replacement')
+    const covering = coveringReplacement(events, startSeq, endSeq)
+    if (covering === undefined) {
+      throw new RemoteError('context-editor/bad-range', `no replacement shadows ${String(startSeq)}..${String(endSeq)}`, { sessionId, startSeq, endSeq })
+    }
+    if (contextEditMarkerOf(covering)?.mode === 'inserted') {
+      revertInsert(events, append, covering, sessionId)
+      return
+    }
+    const { originals } = planRestore(events, sessionId, startSeq, endSeq, 'replacement')
     if (originals.length === 1) {
       append(reMaterialized(originals, covering, 'in-place'))
       return

@@ -63,6 +63,7 @@ function contextEditorApi(namespace: unknown): ContextEditorApi {
     restoreRange: args => call('restore-range', args),
     expandCheckpoint: args => call('expand-checkpoint', args),
     refoldRange: args => call('refold-range', args),
+    insertMessage: args => call('insert-message', args),
     pendingEdits: args => call('pending-edits', args),
     createRecoveryBranch: args => call('create-recovery-branch', args),
     condenseRange: args => call('condense-range', args),

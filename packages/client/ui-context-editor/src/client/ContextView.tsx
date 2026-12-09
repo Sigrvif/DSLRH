@@ -35,6 +35,13 @@ function ContextPane({ sessionId, api, labels, preview, reload }: {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | undefined>(undefined)
   const [showJson, setShowJson] = useState(false)
+  // fork(context-editor): fabricate one entry after an existing row.
+  const [insertAfterSeq, setInsertAfterSeq] = useState<number | undefined>(undefined)
+  const [insertRole, setInsertRole] = useState<'user' | 'assistant' | 'tool'>('user')
+  const [insertText, setInsertText] = useState('')
+  const [insertToolName, setInsertToolName] = useState('')
+  const [insertToolArguments, setInsertToolArguments] = useState('{}')
+  const [insertToolError, setInsertToolError] = useState(false)
 
   const filtered = search === ''
     ? preview.rows
@@ -160,6 +167,34 @@ function ContextPane({ sessionId, api, labels, preview, reload }: {
     }))
   }
 
+  // fork(context-editor): one fabricated entry per action; the op accepts the
+  // structured tool fields for the synthetic call+result pair.
+  const openInsert = (seq: number): void => {
+    setInsertAfterSeq(seq)
+    setInsertRole('user')
+    setInsertText('')
+    setInsertToolName('')
+    setInsertToolArguments('{}')
+    setInsertToolError(false)
+  }
+
+  const submitInsert = (): void => {
+    const afterSeq = insertAfterSeq
+    if (afterSeq === undefined) return
+    setInsertAfterSeq(undefined)
+    run(() => api.insertMessage({
+      sessionId: sessionId as never,
+      afterSeq,
+      entry: insertRole === 'tool'
+        ? {
+          role: 'tool',
+          text: insertText,
+          tool: { name: insertToolName, arguments: insertToolArguments, isError: insertToolError },
+        }
+        : { role: insertRole, text: insertText },
+    }))
+  }
+
   const toggleBatch = (seq: number): void => {
     setBatch(current => current.includes(seq) ? current.filter(seq_ => seq_ !== seq) : [...current, seq].sort((a, b) => a - b))
   }
@@ -240,6 +275,66 @@ function ContextPane({ sessionId, api, labels, preview, reload }: {
         </div>
       ) : null}
       {notice !== undefined ? <p className={styles.notice} role="alert">{notice}</p> : null}
+      {insertAfterSeq !== undefined ? (
+        // fork(context-editor): fabricate one entry after the chosen row.
+        <div className={styles.insertForm} data-testid="insert-form">
+          <span className={styles.stubRange}>{labels('insert.title').replace('{seq}', String(insertAfterSeq))}</span>
+          <select
+            value={insertRole}
+            data-testid="insert-role"
+            onChange={(event) => { setInsertRole(event.target.value as 'user' | 'assistant' | 'tool') }}
+          >
+            <option value="user">{labels('insert.role.user')}</option>
+            <option value="assistant">{labels('insert.role.assistant')}</option>
+            <option value="tool">{labels('insert.role.tool')}</option>
+          </select>
+          {insertRole === 'tool' ? (
+            <>
+              <input
+                type="text"
+                placeholder={labels('insert.toolName')}
+                value={insertToolName}
+                data-testid="insert-tool-name"
+                onChange={(event) => { setInsertToolName(event.target.value) }}
+              />
+              <input
+                type="text"
+                placeholder={labels('insert.toolArguments')}
+                value={insertToolArguments}
+                data-testid="insert-tool-arguments"
+                onChange={(event) => { setInsertToolArguments(event.target.value) }}
+              />
+              <label className={styles.insertError}>
+                <input
+                  type="checkbox"
+                  checked={insertToolError}
+                  onChange={(event) => { setInsertToolError(event.target.checked) }}
+                />
+                {labels('insert.toolError')}
+              </label>
+              <textarea
+                rows={4}
+                placeholder={labels('insert.toolResult')}
+                value={insertText}
+                data-testid="insert-text"
+                onChange={(event) => { setInsertText(event.target.value) }}
+              />
+            </>
+          ) : (
+            <textarea
+              rows={4}
+              placeholder={labels('insert.text')}
+              value={insertText}
+              data-testid="insert-text"
+              onChange={(event) => { setInsertText(event.target.value) }}
+            />
+          )}
+          <span className={styles.actions}>
+            <button type="button" disabled={busy} data-testid="insert-submit" onClick={() => { submitInsert() }}>{labels('action.insert')}</button>
+            <button type="button" onClick={() => { setInsertAfterSeq(undefined) }}>{labels('action.cancel')}</button>
+          </span>
+        </div>
+      ) : null}
       <ul className={styles.rows} data-testid="context-rows">
         {filtered.map(row => (
           <li
@@ -282,18 +377,24 @@ function ContextPane({ sessionId, api, labels, preview, reload }: {
               <span className={styles.text}>{clip(row.text)}</span>
             )}
             {/* A folded row names its fold first: what it was compressed into
-              is the checkpoint row that follows it. */}
+              is the checkpoint row that follows it. A fabricated entry names
+              itself so its Restore reads as the revert it is. */}
             {row.folded === true ? <span className={styles.badge}>{labels('badge.folded')}</span>
-              : row.checkpoint === true ? <span className={styles.badge}>{labels('badge.checkpoint')}</span>
-                : row.editedFrom !== undefined ? <span className={styles.badge}>{labels('badge.edited')}</span> : null}
+              : row.inserted === true ? <span className={styles.badge}>{labels('badge.inserted')}</span>
+                : row.checkpoint === true ? <span className={styles.badge}>{labels('badge.checkpoint')}</span>
+                  : row.editedFrom !== undefined ? <span className={styles.badge}>{labels('badge.edited')}</span> : null}
             {row.excluded ? <span className={styles.badge}>{labels('badge.excluded')}</span> : null}
             <span className={styles.tokens}>{row.estimateTokens}</span>
             {row.folded === true ? null : (
               <span className={styles.actions}>
                 {/* A checkpoint row edits as its summary: the frame is rewrapped
-                  server-side, so the summary is the draft's whole subject. */}
-                {!row.excluded && !row.excludes && (row.editedFrom === undefined || row.checkpoint === true)
+                  server-side, so the summary is the draft's whole subject. A
+                  fabricated entry edits like any message of its role. */}
+                {!row.excluded && !row.excludes && (row.editedFrom === undefined || row.checkpoint === true || row.inserted === true)
                   ? <button type="button" disabled={busy} onClick={() => { setEditingSeq(row.seq); setDraft(row.text) }}>{labels('action.edit')}</button>
+                  : null}
+                {row.role !== 'system'
+                  ? <button type="button" disabled={busy} data-testid={`insert-after-${String(row.seq)}`} onClick={() => { openInsert(row.seq) }}>{labels('action.insert')}</button>
                   : null}
                 {row.refoldFrom !== undefined && refoldGroups.get(row.refoldFrom)?.firstSeq === row.seq
                   ? <button type="button" disabled={busy} data-testid={`refold-${String(row.seq)}`} onClick={() => { refold(row) }}>{labels('action.refold')}</button>

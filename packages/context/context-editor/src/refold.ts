@@ -41,7 +41,12 @@ function summaryRouteOf(events: readonly SessionEvent[], checkpointSeq: number):
   return undefined
 }
 
-function lastRequestRoute(events: readonly SessionEvent[]): SummaryRoute | undefined {
+/**
+ * The last recorded request route (exported for the insert batch — fork context-editor).
+ * @param events - the session's event log to scan.
+ * @returns the recorded provider/model route, or undefined when no request header exists.
+ */
+export function lastRequestRoute(events: readonly SessionEvent[]): SummaryRoute | undefined {
   for (let index = events.length - 1; index >= 0; index -= 1) {
     const event = events[index]
     if (event?.type !== 'request/header') continue
