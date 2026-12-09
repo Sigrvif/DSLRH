@@ -147,6 +147,44 @@ describe('previewFromEvents', () => {
     expect(preview.totalTokens).toBe(liveTotal)
   })
 
+  it('renders a fold over an earlier fold as the live summary with the old one dimmed beneath', () => {
+    const session = conversation()
+    const userSeq = session.surface.nodes[0]!
+    const assistantSeq = session.surface.nodes[1]!
+    const fold = (compactionId: string, summaryText: string, startSeq: number, endSeq: number) => {
+      session.append('user/message', createUserMessage({
+        content: [
+          { type: 'text', text: 'Checkpoint preamble.\n\n<compacted-summary>' },
+          { type: 'text', text: summaryText },
+          { type: 'text', text: '</compacted-summary>' },
+        ],
+        source: compactCheckpointSource(CompactionId(compactionId)),
+      }), {
+        surfaceOp: { op: 'replace', startSeq, endSeq },
+        sourceEventSeqs: [startSeq, endSeq],
+      } as never)
+      return Number(session.surface.nodes.at(-1))
+    }
+    const firstCheckpointSeq = fold('fold-a', 'first fold summary', userSeq, assistantSeq)
+    // New live traffic, then a second fold whose window covers the first checkpoint.
+    session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'follow-up question' }],
+      source: { kind: 'user' },
+    }), { surfaceOp: 'append' })
+    const followUpSeq = Number(session.surface.nodes.at(-1))
+    fold('fold-b', 'second fold summary', firstCheckpointSeq, followUpSeq)
+
+    const preview = previewFromEvents('preview', session.snapshotEvents())
+    // The second checkpoint is the only live row; the first summary is a
+    // dimmed folded row beneath it, still readable.
+    expect(preview.rows.filter(row => row.folded !== true)).toHaveLength(1)
+    expect(preview.rows.at(-1)?.checkpoint).toBe(true)
+    expect(preview.rows.at(-1)?.text).toBe('second fold summary')
+    const foldedSummaries = preview.rows.filter(row => row.folded === true && row.checkpoint === true)
+    expect(foldedSummaries.map(row => row.text)).toEqual(['first fold summary'])
+    expect(foldedSummaries[0]?.seq).toBe(firstCheckpointSeq)
+  })
+
   it('marks rows a restore put back with the checkpoint they undid', () => {
     const session = conversation()
     const userSeq = session.surface.nodes[0]!
