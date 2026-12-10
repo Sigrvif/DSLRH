@@ -67,8 +67,10 @@ function cardProps(overrides: {
 }
 
 describe('ui-fork-slr-unload browser plugin', () => {
-  it('declares the services the options need', () => {
-    expect(inject).toEqual(['slots', 'locale', 'configForms', 'remote.session'])
+  // The model list reads the provider profile through the settings mirror —
+  // the same pipeline as the writes — so no gateway namespace is declared.
+  it('declares the services the options need (settings mirror, no remote)', () => {
+    expect(inject).toEqual(['slots', 'locale', 'configForms'])
   })
 
   it('registers one keyed entry under the pi-ai namespace and unregisters with the fiber', async () => {
@@ -84,7 +86,6 @@ describe('ui-fork-slr-unload browser plugin', () => {
         set: async () => true,
       }),
     })
-    ctx.provide('remote.session', { modelCatalog: async () => ({ ok: true as const, value: { groups: [], default: { provider: 'slr-runtime', model: 'x' }, routableProviders: [], failures: [] } }) })
     const slots = ctx.get('slots') as SlotRegistry
     slots.register({
       name: 'root',
