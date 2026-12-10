@@ -1,3 +1,34 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.48 (2026-12-10)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Free the model's memory for heavy commands (2.4.48)
+                      A small model on the same machine loses to its own
+                      tool calls: a build, a test run, or a video encode
+                      competes with the loaded model for RAM, and
+                      GPU-using commands compete for VRAM that SLR
+                      Runtime keeps nearly full by design. SLR Runtime
+                      can unload a model without stopping and reloads it
+                      on the next request; the harness now uses that.
+                      SLR Runtime becomes a shipped provider type - it
+                      leads the third-party picker, survives removal,
+                      and its endpoint defaults to 127.0.0.1:1234/v1.
+                      Around a foreground shell command the harness
+                      unloads up front when the command matches the GPU
+                      list or carries the new unload_model flag (offered
+                      per model), and while any foreground command runs
+                      when free memory reaches the reserve or is about
+                      to by its own pace - never while the model holds
+                      less than 512 MB. One marker line lands in the
+                      command's result; the reload costs a full context
+                      re-prefill, which is why nothing fires until
+                      memory is genuinely short. The options live in the
+                      SLR Runtime card on the Models page. Measured on
+                      the dev pod: unload 0.15-0.2 s with the model on
+                      GPU, 0.86-0.94 s in RAM at 128k context; a busy
+                      model is reported and retried, never truncated.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.47 (2026-12-10)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
       + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)

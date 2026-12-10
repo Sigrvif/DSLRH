@@ -198,6 +198,15 @@ attention (`job_kill` stops one; `job_output`/`job_list` inspect). Closing
 the harness kills the whole process tree of everything it started; MCP
 servers and the included browser terminate through their own lifecycle.
 
+## Free the model's memory for heavy commands (2.4.48)
+
+A small model served by SLR Runtime on the same machine competes with its own tool calls for RAM, and GPU-using commands compete for VRAM the runtime keeps nearly full. The harness can now unload the served model around a heavy foreground shell command — SLR Runtime reloads it on the next request, at the cost of a full context re-prefill, so nothing fires until memory is genuinely short:
+
+- **SLR Runtime is a shipped provider type now.** It leads "Add model provider → Third-party model provider", it returns there when removed, and its endpoint defaults to `http://127.0.0.1:1234/v1` (editable per profile — another port just overwrites the default).
+- **The unload triggers two ways.** Up front, when the command matches the GPU list or the model itself sets `unload_model` on the call (the flag is offered only to the models you enable it for). While the command runs, a watcher fires when free memory reaches the reserve (1.5 GB) or is about to at the command's own pace within 3 s — and never when the model holds less than 512 MB, because unloading that frees nothing is pure reload cost.
+- **The result says so.** One line lands before the exit-code marker: `[model unloaded before this command (you asked for it); it reloads on your next request]` — a failed unload names its reason and never fails the command.
+- **The options live in the SLR Runtime card** on the Models page: the master switch, the GPU list (with restore), the per-model flag, and the thresholds under Advanced.
+
 ## Models one click away (2.4.47)
 
 The Models page (provider API keys, base URLs, model lists) is the first thing a user needs and was the best-buried: Settings → Models, scroll past every configured card, **Add model provider**, **Third-party model provider**, and only then the pick — six clicks. The sidebar now opens it directly: a **Models** row, first in the panel list above Plugins, opens the Settings dialog straight onto the Models page. The page itself leads with **Add model provider** now — the add entry sits above the provider cards instead of below them, so gaining a provider never asks for a scroll, and the card opens at the top of the page (still on the custom-model mode, this deployment's primary flow). The sidebar's **More** button is gone: it held only "Browse other plugins" (which re-opened the Plugins panel the row above already reaches) and "Create your plugin", both still available in the conversation header's Views ⋯ menu and the right-sidebar guide menu. Plugins and Automation tasks keep their rows; Settings stays at the foot.
