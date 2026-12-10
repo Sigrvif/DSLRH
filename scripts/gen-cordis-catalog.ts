@@ -136,6 +136,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   subprocess: 'subprocess.md',
   systemPrompt: 'system-prompt.md',
   jobs: 'jobs.md',
+  modelUnload: 'tools.md',
   jobController: 'jobs.md',
   sessionTelemetry: 'session-telemetry.md',
   liveshareShares: 'liveshare.md',

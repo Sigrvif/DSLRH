@@ -116,6 +116,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns the card tool, card state, user actions and status notices; card kinds register their actions and handlers.',
   },
   {
+    key: 'modelUnload',
+    pkg: 'slr-unload',
+    title: 'Model memory unload for shell commands',
+    mode: 'service',
+    consumers: ['tool-bash', 'tool-pwsh'],
+    note: 'Frees the SLR Runtime model around heavy foreground commands; the shell tools probe its presence to advertise unload_model.',
+  },
+  {
     key: 'pluginRecommendations',
     pkg: 'plugin-recommendations',
     title: 'Explicit-need plugin recommendations',

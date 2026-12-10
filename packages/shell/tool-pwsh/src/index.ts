@@ -36,6 +36,9 @@ import { ESCALATION_TARGETS, approveEscalation, sandboxPermissionsDescription, v
 import type { SandboxPolicyService } from '@deepseek-ai/dsh-sandbox-policy'
 import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@deepseek-ai/dsh-shell'
 import { parseExitStatus } from '@deepseek-ai/dsh-shell'
+// fork(slr-unload): type-only — pulls the modelUnload Context merge so the
+// presence probe below is typed; this package never imports the plugin itself.
+import type {} from '@deepseek-ai/dsh-slr-unload'
 import { RANGE_SETTLE_WINDOW_MS, noteSurvivingProcesses, processJob, processOutcome, processSources, ringDelta } from './background.ts'
 import { renderPwshJobRead, renderPwshPromoted, renderPwshResult } from './render.ts'
 import type { RenderablePwshResult } from './render.ts'
@@ -83,6 +86,8 @@ interface PwshToolArgs {
   timeoutMs?: number
   workdir?: string
   run_in_background?: boolean
+  // fork(slr-unload): asks for the local model's memory while this command runs.
+  unload_model?: boolean
   sandbox_permissions?: string
   justification?: string
 }
@@ -113,6 +118,11 @@ function validatePwshArgs(args: PwshToolArgs): void {
   }
   if (args.timeoutMs !== undefined && (!Number.isFinite(args.timeoutMs) || args.timeoutMs <= 0)) {
     throw new Error(`invalid timeoutMs: expected a positive number, got ${JSON.stringify(args.timeoutMs)}`)
+  }
+  // fork(slr-unload): the unload is scheduled around a process with a clear
+  // end, so a background launch (no wait, no deadline) cannot carry the flag.
+  if (args.unload_model === true && args.run_in_background === true) {
+    throw new Error('unload_model applies only to a foreground command: a background job has no clear end to unload around')
   }
   validateEscalationArgs(args.sandbox_permissions, args.justification)
 }
@@ -483,6 +493,17 @@ export function apply(ctx: Context, config: Config = {}): void {
         workdir: { type: 'string', description: 'Working directory for this command. Defaults to the session workspace; a relative path is resolved against it.' },
         ...background ? {
           run_in_background: { type: 'boolean' as const, description: 'Run in the background and return a job id immediately (collect with job_output, stop with job_kill). No timeout applies.' },
+        } : {},
+        // fork(slr-unload): offered only while the model-unload plugin is
+        // composed (the same presence rule run_in_background follows for the
+        // job registry); the flag itself is enforced on the foreground paths.
+        ...ctx.get('modelUnload') !== undefined ? {
+          unload_model: {
+            type: 'boolean' as const,
+            description: 'Set true only for a command that needs a large share of system memory or the GPU '
+              + '(a full build, a test suite, video encoding). The harness frees the local model\'s memory while '
+              + 'this command runs; it reloads on your next request. Foreground commands only.',
+          },
         } : {},
         ...escalationModes.length > 0 ? {
           sandbox_permissions: {

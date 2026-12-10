@@ -850,5 +850,8 @@ export class AgentLoop extends Service implements AgentFactory {
 // service feeds and the agent-loop seams read.
 export { lookupContextEditOverrides, registerContextEditOverrides } from './context-edit-registry.ts'
 export type { ContextEditOverrides } from './context-edit-registry.ts'
+// fork(slr-unload): the standing per-request shaper list on the same registry.
+export { registerRequestToolShaper, requestToolShapers } from './context-edit-registry.ts'
+export type { RequestToolShaper } from './context-edit-registry.ts'
 
 export default AgentLoop

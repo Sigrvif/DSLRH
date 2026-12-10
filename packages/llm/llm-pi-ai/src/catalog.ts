@@ -14,6 +14,11 @@
 
 import { builtinProviders, getAllBuiltinModels, getBuiltinModels } from '@earendil-works/pi-ai/providers/all'
 import type { BuiltinProvider } from '@earendil-works/pi-ai/providers/all'
+// fork(slr-unload): the shipped SLR Runtime entry streams over the same
+// lazily loaded OpenAI-completions implementation a hand-declared route
+// reaches through provider.ts's protocol table (that table imports this
+// module, so the API is bound here directly rather than through it).
+import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import type {
   AnthropicMessagesCompat,
   Api,
@@ -27,6 +32,7 @@ import type {
   OpenAICompletionsCompat,
   OpenAIResponsesCompat,
   Provider,
+  ProviderStreams,
   ThinkingLevelMap,
 } from '@earendil-works/pi-ai'
 
@@ -178,6 +184,64 @@ function servesChat(provider: Provider): boolean {
   return getBuiltinModels(id).length > 0 || getAllBuiltinModels(id).length === 0
 }
 
+// fork(slr-unload): the SLR Runtime (the fork's target local llama.cpp server)
+// is a shipped provider type, not a profile a user layer must spell out. The
+// entry lives here rather than in the generated data because it is fork-owned:
+// it is built from parts over the same OpenAI-completions implementation a
+// hand-declared route reaches, carries no models of its own (its catalog is the
+// GGUFs the server serves, listed in configuration or fetched from the
+// endpoint), and its auth mirrors what `routeAuth` builds for a hand-declared
+// route — the harness resolves the credential per request and hands it over;
+// with no credential the route sends no key, which is what SLR Runtime expects.
+/** The provider route key the shipped SLR Runtime entry registers under. */
+export const SLR_RUNTIME_PROVIDER_ID = 'slr-runtime'
+/** The endpoint SLR Runtime serves when started with its defaults. */
+export const SLR_RUNTIME_BASE_URL = 'http://127.0.0.1:1234/v1'
+/**
+ * The wire protocol an `slr-runtime` profile names when its own `api` is
+ * unset. Applied in `resolveRouteModels`'s route fallback, so a profile needs
+ * only its model list (and, in this deployment, the credential reference).
+ */
+export const SLR_RUNTIME_API = 'openai-completions'
+
+/** Api-key auth for the shipped SLR Runtime route; see the fork block above. */
+function slrApiKeyAuth(): Provider['auth'] {
+  return {
+    apiKey: {
+      name: SLR_RUNTIME_PROVIDER_ID,
+      resolve: ({ credential }) => Promise.resolve({
+        auth: credential?.key === undefined ? {} : { apiKey: credential.key },
+        source: SLR_RUNTIME_PROVIDER_ID,
+      }),
+    },
+  }
+}
+
+/** The shipped SLR Runtime catalog provider, constructed once. */
+let slrProvider: Provider | undefined
+function slrRuntimeProvider(): Provider {
+  slrProvider ??= {
+    id: SLR_RUNTIME_PROVIDER_ID,
+    name: SLR_RUNTIME_PROVIDER_ID,
+    baseUrl: SLR_RUNTIME_BASE_URL,
+    auth: slrApiKeyAuth(),
+    getModels: () => [],
+    stream: (model, context, options) => slrCompletions().stream(model, context, options),
+    streamSimple: (model, context, options) => slrCompletions().streamSimple(model, context, options),
+  }
+  return slrProvider
+}
+
+/**
+ * The OpenAI-completions implementation, bound lazily so a deployment that
+ * never configures the route never loads the API module.
+ */
+function slrCompletions(): ProviderStreams {
+  slrApi ??= openAICompletionsApi()
+  return slrApi
+}
+let slrApi: ProviderStreams | undefined
+
 /**
  * Installed catalog providers this adapter serves, by id, constructed once.
  * Each entry owns the API implementations for its own models, which is why a
@@ -185,7 +249,12 @@ function servesChat(provider: Provider): boolean {
  * @returns the catalog provider index, in catalog order.
  */
 function catalogProviders(): Map<string, Provider> {
-  providerIndex ??= new Map(builtinProviders().filter(servesChat).map(provider => [provider.id, provider]))
+  // fork(slr-unload): the shipped SLR Runtime entry leads, ahead of the
+  // installed pi-ai catalog, so the directory and the picker list it first.
+  providerIndex ??= new Map([
+    [SLR_RUNTIME_PROVIDER_ID, slrRuntimeProvider()],
+    ...builtinProviders().filter(servesChat).map(provider => [provider.id, provider] as const),
+  ])
   return providerIndex
 }
 
@@ -903,6 +972,10 @@ export function resolveRouteModels(
       + ' must be listed in configuration')
   }
   const routeApi = sharedCatalogApi(defaults)
+  // fork(slr-unload): a shipped route carries its protocol even though its
+  // catalog lists no models to derive one from, so a profile needs only its
+  // model list; an explicit `api` still wins.
+  const fallbackApi = routeApi ?? (provider === SLR_RUNTIME_PROVIDER_ID ? SLR_RUNTIME_API : undefined)
   // Vocabulary before protocols: a withheld or undeclared switch is refused
   // wherever it is written, so it cannot look applied on a route whose models
   // never reach the protocol that would have taken it.
@@ -915,7 +988,7 @@ export function resolveRouteModels(
     if (seen.has(entry.id)) invalid(provider, `lists model "${entry.id}" more than once`)
     seen.add(entry.id)
     const base = defaults.get(entry.id)
-    const api = request.api ?? base?.api ?? routeApi
+    const api = request.api ?? base?.api ?? fallbackApi
     if (api === undefined) {
       invalid(provider, `model "${entry.id}" needs an api; the installed catalog does not describe it, so set the`
         + ' route\'s api to the wire protocol its endpoint speaks')

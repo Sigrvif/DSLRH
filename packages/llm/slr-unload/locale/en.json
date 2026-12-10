@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Model unload for heavy commands",
+    "description": "Frees the SLR Runtime model's memory around memory-heavy shell commands."
+  }
+}

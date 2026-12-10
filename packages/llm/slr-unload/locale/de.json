@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Modell bei schweren Befehlen entladen",
+    "description": "Gibt den Speicher des SLR-Runtime-Modells um speicherintensive Shell-Befehle herum frei."
+  }
+}

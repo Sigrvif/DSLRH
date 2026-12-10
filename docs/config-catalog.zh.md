@@ -3546,6 +3546,40 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-skill-office -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-slr-unload -->
+<a id="deepseek-aidsh-slr-unload"></a>
+
+## `@deepseek-ai/dsh-slr-unload`
+
+- `inject`: `tools` · `settings` · `llm`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/llm/slr-unload/src/config.ts:52`](../packages/llm/slr-unload/src/config.ts)
+
+```ts config-catalog
+/** The live plugin configuration, resolved by the schema. */
+export interface Config {
+  /** Master switch; `false` provides no service, offers no flag, and watches nothing. */
+  readonly enabled: Volatile<boolean>
+  /** Command substrings that mark a command as GPU-using. */
+  readonly gpuPatterns: Volatile<readonly string[]>
+  /** Command substrings that mark a long-lived command the GPU rule skips. */
+  readonly skipPatterns: Volatile<readonly string[]>
+  /** Free memory at or below which the watcher fires immediately (MB). */
+  readonly reserveMb: Volatile<number>
+  /** How far ahead the pace rule projects free memory (ms). */
+  readonly horizonMs: Volatile<number>
+  /** The take-up a command must show before the pace rule may fire (MB). */
+  readonly minGrowthMb: Volatile<number>
+  /** The system memory attributed to the OS and everything but the model (MB). */
+  readonly osBaselineMb: Volatile<number>
+  /** How long the unload waits for a busy model before continuing anyway (ms). */
+  readonly busyWaitMs: Volatile<number>
+  /** Model ids whose sessions see the `unload_model` tool flag. */
+  readonly flagModels: Volatile<readonly string[]>
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-slr-unload -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-spill-local -->
 <a id="deepseek-aidsh-spill-local"></a>
 
@@ -4137,7 +4171,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-bash`
 
 - `inject`: `tools` · `shell` · `systemPrompt` · `shellEnv` · `workingDirectory`
-- `source`: [`packages/shell/tool-bash/src/index.ts:37`](../packages/shell/tool-bash/src/index.ts)
+- `source`: [`packages/shell/tool-bash/src/index.ts:40`](../packages/shell/tool-bash/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the bash tool. */
@@ -4375,7 +4409,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-pwsh`
 
 - `inject`: `tools` · `shell` · `systemPrompt` · `shellEnv` · `workingDirectory`
-- `source`: [`packages/shell/tool-pwsh/src/index.ts:54`](../packages/shell/tool-pwsh/src/index.ts)
+- `source`: [`packages/shell/tool-pwsh/src/index.ts:57`](../packages/shell/tool-pwsh/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the pwsh tool. */
@@ -5077,6 +5111,7 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-fork-brand` | — | [`packages/client/ui-fork-brand/src/index.ts`](../packages/client/ui-fork-brand/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-fork-change-report` | — | [`packages/client/ui-fork-change-report/src/index.ts`](../packages/client/ui-fork-change-report/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-fork-info` | — | [`packages/client/ui-fork-info/src/index.ts`](../packages/client/ui-fork-info/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-fork-slr-unload` | — | [`packages/client/ui-fork-slr-unload/src/index.ts`](../packages/client/ui-fork-slr-unload/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-fork-unrestricted` | — | [`packages/client/ui-fork-unrestricted/src/index.ts`](../packages/client/ui-fork-unrestricted/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-goal` | — | [`packages/client/ui-goal/src/index.ts`](../packages/client/ui-goal/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-input-trigger` | — | [`packages/client/ui-input-trigger/src/index.ts`](../packages/client/ui-input-trigger/src/index.ts) |

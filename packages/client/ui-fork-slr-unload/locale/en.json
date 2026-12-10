@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Model unload for heavy commands",
+    "description": "Options for the model-unload plugin in the SLR Runtime provider card."
+  }
+}

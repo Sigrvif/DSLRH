@@ -442,6 +442,16 @@
     - id: change-report
       name: '@deepseek-ai/dsh-change-report'
 
+    # fork(slr-unload): frees the SLR Runtime model's memory around heavy
+    # shell commands — up front for GPU-using or flagged commands, and while a
+    # foreground command runs when free memory is about to run out. The model
+    # reloads on the session's next request. The unload_model tool flag rides
+    # the `modelUnload` service this plugin provides; its options live in the
+    # SLR Runtime card on the Models settings page (ui-fork-slr-unload). See
+    # packages/llm/slr-unload.
+    - id: slr-unload
+      name: '@deepseek-ai/dsh-slr-unload'
+
 
     - id: ui-workspace
       name: '@deepseek-ai/dsh-client-ui-workspace'
@@ -518,6 +528,11 @@
     # fork(deliverables): the change-report toggle on the General settings page.
     - id: ui-fork-change-report
       name: '@deepseek-ai/dsh-client-ui-fork-change-report'
+
+    # fork(slr-unload): the unload options inside the SLR Runtime provider card
+    # on the Models settings page.
+    - id: ui-fork-slr-unload
+      name: '@deepseek-ai/dsh-client-ui-fork-slr-unload'
 
     # fork(mcp-ui): the MCP Servers settings page over the mcpManager remote.
     - id: ui-settings-mcp

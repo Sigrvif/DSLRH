@@ -27,7 +27,7 @@ import {
   markAgentLoopRequest,
 } from '@deepseek-ai/dsh-llm'
 import { assertNever, deepFreeze } from '@deepseek-ai/dsh-util-values'
-import { lookupContextEditOverrides } from './context-edit-registry.ts'
+import { lookupContextEditOverrides, requestToolShapers } from './context-edit-registry.ts'
 import type { Scope } from '@deepseek-ai/dsh-scope'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import type { EpochHeader, RequestContext, Session, SessionId, SessionSeq, TurnEndReason, UserMessage } from '@deepseek-ai/dsh-session'
@@ -750,6 +750,12 @@ export class ReactLoopAgent implements Agent {
     // request, token meter, and capture all agree.
     const buildOverrides = lookupContextEditOverrides(session.id)
     if (buildOverrides?.tools !== undefined) tools = buildOverrides.tools(tools)
+    // fork(slr-unload): apply the standing per-request shapers after the
+    // session's own overrides, so header, request, token meter, and capture
+    // still agree on the list the request carries.
+    for (const shaper of requestToolShapers()) {
+      tools = shaper.tools(tools, { provider: config.provider, model: config.model })
+    }
     const surfaceGeneration = session.surface.contentGeneration
     const header = canonicalHeader({
       config,

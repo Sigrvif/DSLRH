@@ -20,7 +20,10 @@ import { catalogModels, catalogProvider, catalogProviderIds } from '../src/catal
 
 describe('catalog provider ids', () => {
   it('drops a provider that lists only non-chat models and keeps one that lists none', () => {
-    expect(catalogProviderIds()).toEqual(['chat-provider', 'uncataloged-provider'])
+    // fork(slr-unload): the shipped SLR Runtime entry leads the index ahead of
+    // the installed pi-ai catalog, even under this mock that replaces the
+    // installed providers.
+    expect(catalogProviderIds()).toEqual(['slr-runtime', 'chat-provider', 'uncataloged-provider'])
   })
 
   it('answers no catalog provider or models for the provider it drops', () => {

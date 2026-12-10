@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Descarregar o modelo para comandos pesados",
+    "description": "Libera a memória do modelo SLR Runtime em torno de comandos de shell que precisam de memória."
+  }
+}

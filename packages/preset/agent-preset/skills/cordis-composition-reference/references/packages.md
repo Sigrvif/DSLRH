@@ -84,6 +84,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-fork-brand` | no | Fork brand for the dsh web client: the sidebar logo and name plate render the DSLRH mark and fork version instead of the upstream local-build fallbacks |
 | `@deepseek-ai/dsh-client-ui-fork-change-report` | no | General settings row for the fork's per-turn change-report toggle (on by default) |
 | `@deepseek-ai/dsh-client-ui-fork-info` | no | Fork additions tab for the dsh web client Plugins settings: what the local fork carries beyond upstream dsh |
+| `@deepseek-ai/dsh-client-ui-fork-slr-unload` | no | Options for the model-unload plugin inside the SLR Runtime provider card on the Models settings page (fork addition) |
 | `@deepseek-ai/dsh-client-ui-fork-unrestricted` | no | General settings row for the fork's unrestricted execution-mode toggle (off by default) |
 | `@deepseek-ai/dsh-client-ui-goal` | no | Session goal surface: GoalBar docked above the composer, read from the goal session projection |
 | `@deepseek-ai/dsh-client-ui-input-trigger` | no | Input trigger pipeline: '/' and '@' detection, candidate menu, pick routing to registered sources |
@@ -329,6 +330,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-llm-pi-ai` | yes | pi-ai-backed DeepSeek adapter for the DeepSeek Harness LLM seam (design-verification twin of dsh-llm-deepseek) |
 | `@deepseek-ai/dsh-llm-retry` | yes | Provider-routed LLM request retry policy for the DeepSeek Harness |
 | `@deepseek-ai/dsh-plugin-package-inventory-deepseek` | yes | Active Loader-backed plugin package inventory for official DeepSeek LLM API requests |
+| `@deepseek-ai/dsh-slr-unload` | yes | Frees the SLR Runtime model's memory around memory-heavy shell commands: unload on demand or while free memory runs out; the model reloads on the next request (fork addition) |
 | `@deepseek-ai/dsh-token-meter` | yes | Replay-aware token measurement service (ctx.tokenMeter) for the DeepSeek Harness |
 
 ## lsp

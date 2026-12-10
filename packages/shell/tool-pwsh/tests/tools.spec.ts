@@ -1279,3 +1279,65 @@ describe('resolved launch directory metadata', () => {
     }
   })
 })
+
+// fork(slr-unload): the pwsh flag mirrors the bash one call for call —
+// advertised while the model-unload service is composed, refused beside
+// run_in_background, honored on the foreground paths.
+describe('fork: the unload_model flag', () => {
+  /** The presence marker the model-unload plugin provides. */
+  const ModelUnloadStub = {
+    apply: (c: Context) => { c.effect(() => c.reflect.provide('modelUnload', { slrUnload: true })) },
+  }
+  const unloadAdvertised = (ctx: Context): boolean =>
+    'unload_model' in (ctx.tools.get('pwsh')!.parameters as { properties: Record<string, unknown> }).properties
+  /** The plain foreground harness with the service composed before the tool. */
+  async function setupWithModelUnload() {
+    const ctx = new Context()
+    provideWorkingDirectoryFixture(ctx)
+    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(ToolRuntime)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(NativeToolExecutor)
+    await ctx.plugin(AgentRegistry)
+    await ctx.plugin(BashEnvPlugin)
+    await ctx.plugin(FakeBash)
+    await ctx.plugin(ModelUnloadStub)
+    await ctx.plugin(ToolPwsh)
+    const bash = ctx.shell as FakeBash
+    return { ctx, bash }
+  }
+
+  it('is advertised only while the modelUnload service is present', async () => {
+    const without = await setup()
+    expect(unloadAdvertised(without.ctx)).toBe(false)
+    await without.ctx.fiber.dispose()
+    const with_ = await setupWithModelUnload()
+    expect(unloadAdvertised(with_.ctx)).toBe(true)
+    await with_.ctx.fiber.dispose()
+  })
+
+  it('refuses the flag beside run_in_background', async () => {
+    const { ctx } = await setupWithJobs()
+    try {
+      const refused = await call(ctx, 'pwsh', {
+        command: 'echo hi', description: 'test command', run_in_background: true, unload_model: true,
+      })
+      expect(refused.isError).toBe(true)
+      expect(text(refused)).toContain('unload_model applies only to a foreground command')
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('accepts the flag on a foreground command and leaves the result unmarked without the plugin', async () => {
+    const { ctx, bash } = await setupWithModelUnload()
+    bash.handler = () => runResult('hi\n')
+    try {
+      const result = await call(ctx, 'pwsh', { command: 'Write-Output hi', description: 'test command', unload_model: true })
+      expect(result.isError).toBe(false)
+      expect(text(result)).toContain('hi')
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+})

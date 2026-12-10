@@ -497,6 +497,8 @@
     { "path": "./packages/deliverables/workspace-changes" },
     // fork(deliverables): per-turn change reports for the model (2.4.29).
     { "path": "./packages/deliverables/change-report" },
+    // fork(slr-unload): the model-unload plugin.
+    { "path": "./packages/llm/slr-unload" },
     { "path": "./packages/fs/fs" },
     { "path": "./packages/fs/fs-local" },
     { "path": "./packages/fs/fs-patch" },

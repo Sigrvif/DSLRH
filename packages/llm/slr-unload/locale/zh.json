@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "重命令时卸载模型",
+    "description": "在重内存的 shell 命令前后释放 SLR Runtime 模型的内存。"
+  }
+}

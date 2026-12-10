@@ -30,7 +30,7 @@ Main namespaces the UI writes:
 
 | Namespace | Controls |
 |---|---|
-| `llm-pi-ai` | Custom model providers (the SLR Runtime preset): base URL, key env, model catalog, compat flags, stream idle timeout (editable per provider in the Models page's customized section), retry policy (2.4.39: mode — transient or all errors —, retry count, error codes, backoff) |
+| `llm-pi-ai` | Custom model providers (the SLR Runtime preset): base URL, key env, model catalog, compat flags, stream idle timeout (editable per provider in the Models page's customized section), retry policy (2.4.39: mode — transient or all errors —, retry count, error codes, backoff)  The SLR Runtime is a shipped provider type (2.4.48): it stays in the third-party picker when unconfigured, and its endpoint default (`http://127.0.0.1:1234/v1`) stays editable |
 | `agent-default-model` | Provider/model for new sessions |
 | `llm-deepseek*` | DeepSeek route (base URL, thinking, models) |
 | `web`, `web-search-deepseek`, `web-deepseek-api` | Web search/fetch providers and their keys |
@@ -41,6 +41,7 @@ Main namespaces the UI writes:
 | `superpowers-bootstrap` | Auto Workflow toggle |
 | `unrestricted-mode` | Unrestricted mode toggle (default **off**) |
 | `change-report` | Change reports toggle — per-turn files-changed notices to the model (default **on**) |
+| `slr-unload` (2.4.48) | The model-unload plugin: master switch, the GPU-command list, the per-model "offer the unload flag" list, and the watcher thresholds (reserve 1536 MB, horizon 3000 ms; Advanced). Edited in the SLR Runtime card on the Models page; all volatile |
 | `ui-theme`, `locale`, `ui-chat`, … | Appearance and behavior preferences |
 | `agent-preset-registry` | Default agent preset |
 

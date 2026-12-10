@@ -2084,6 +2084,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'modelUnload',
+    summary: 'fork(slr-unload): the presence marker the shell tools probe.',
+    description: 'fork(slr-unload): the presence marker the shell tools probe. Its shape carries no behavior — everything this plugin does happens through the tool pipeline events — but its presence is what makes `unload_model` exist.',
+    methods: [],
+  },
+  {
     key: 'officeToPdf',
     summary: 'A provider lifetime owns all converters, queued calls, and temporary files.',
     description: 'A provider lifetime owns all converters, queued calls, and temporary files.',

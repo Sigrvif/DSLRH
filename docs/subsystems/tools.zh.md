@@ -634,6 +634,14 @@ type ObjectJsonSchema = JsonSchemaNode & { type: 'object' }
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxmodelunload--modelunloadservice"></a>
+
+### `ctx.modelUnload` — `ModelUnloadService`
+
+fork(slr-unload): the presence marker the shell tools probe. Its shape carries no behavior — everything this plugin does happens through the tool pipeline events — but its presence is what makes `unload_model` exist.
+
+Source: [`packages/llm/slr-unload/src/index.ts`](../../packages/llm/slr-unload/src/index.ts)
+
 <a id="ctxtools--toolsservice"></a>
 
 ### `ctx.tools` — `ToolsService`

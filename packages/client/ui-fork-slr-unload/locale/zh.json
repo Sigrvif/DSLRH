@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "重命令时卸载模型",
+    "description": "SLR Runtime 提供方卡片中的模型卸载插件选项。"
+  }
+}

@@ -149,6 +149,8 @@
     { "path": "./packages/client/ui-fork-unrestricted" },
     // fork(deliverables): the change-report toggle row (2.4.29).
     { "path": "./packages/client/ui-fork-change-report" },
+    // fork(slr-unload): the model-unload plugin.
+    { "path": "./packages/client/ui-fork-slr-unload" },
     { "path": "./packages/client/ui-model-selection" },
     { "path": "./packages/client/ui-agent-preset" },
     { "path": "./packages/client/ui-permission-presets" },

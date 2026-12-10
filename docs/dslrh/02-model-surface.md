@@ -6,7 +6,7 @@ Everything an LLM session can do, and everything that shapes its requests. The e
 
 | Tool | What the model can do | Limits / notes |
 |---|---|---|
-| `bash` (Linux) / `pwsh` (Windows) | Run **one arbitrary command**, unconfined, as your user | `description` required; default timeout 60 s (cap 600 s; a timeout promotes the command to a background job instead of killing it); output kept in memory to 64 KB per stream, then spilled to a temp file (64 MB cap); child env is scrubbed (below) |
+| `bash` (Linux) / `pwsh` (Windows) | Run **one arbitrary command**, unconfined, as your user | `description` required; default timeout 60 s (cap 600 s; a timeout promotes the command to a background job instead of killing it); output kept in memory to 64 KB per stream, then spilled to a temp file (64 MB cap); child env is scrubbed (below)  On an SLR Runtime session (2.4.48) an `unload_model: true` flag asks the harness to free the model's memory while this command runs; offered only to models configured for it, foreground only. |
 | `read` / `write` / `edit` / `apply_patch` / `read_image` | Read (line-numbered), create/replace, exact-string edit files; `apply_patch` applies one Codex-style patch — several files, add/update/delete/move hunks — in a single call (2.4.39); read images into the request | Plain filesystem, no fencing: defaults are workspace-relative but absolute paths work; read caps 2000 lines / 50 KB per call; edits are version-guarded — editing a file never observed this session fails loudly — and the same read-before-edit guard covers every patch operation. A patch is checked whole first (syntax, context match, missing files), and a rejected patch writes nothing; once it starts applying, operations run in order and **stop at the first failure without rollback** — the report lists what completed. Off switch: `applyPatch: false` on the `tool-fs` row (an unset value follows `edit`) |
 | `glob` / `grep` | File-name patterns and content search via bundled ripgrep | 100 glob results (excess spilled to a file, not sampled); 250 grep matches; 30 s search timeout |
 | `job_output` / `job_list` / `job_kill` | Manage background jobs (from `run_in_background` or timed-out commands) | 10 concurrent jobs per owner; `job_output` waits up to 30 s (cap 600 s). A job stays live until every process its command spawned has exited (2.4.30) — `job_kill` reaches those processes even after the command itself returned |
@@ -27,6 +27,10 @@ Everything an LLM session can do, and everything that shapes its requests. The e
 | `plugin_manager` | Install/enable/disable/remove plugin bundles (pnpm → npm registries) | **Live in this preset** — network capability; see [03](03-host-and-network.md). Builds scripts run only after explicit conversational approval |
 
 Shell child processes get a scrubbed environment: anything matching `KEY|PASSWORD|SECRET|TOKEN` (case-insensitive) and all `DSH_*` variables are removed; `NO_COLOR`, `TERM=dumb`, `PAGER=cat` are forced. Conversely the child receives `DSH_HOME`, `DSH_SESSION_ID`, `DSH_PROFILE`, `DSH_WEB_URL`.
+
+### The model unload (2.4.48)
+
+When the session runs on an SLR Runtime endpoint, the harness can free the served model's memory around a foreground shell command — up front when the command matches the GPU list or carries `unload_model`, and during any foreground command when free memory is about to run out (the watcher fires at a 1.5 GB reserve, or earlier by the command's take-up pace; it stays quiet while the model holds less than 512 MB). One marker line lands in the command's result; the model reloads on the session's next request (a full re-prefill — the KV cache is gone). Off switch: the `slr-unload` plugin's `enabled` toggle (the SLR Runtime card on the Models page); the flag is offered only to the models listed under it. See [04](04-data-and-settings.md) for the options and [03](03-host-and-network.md) for the endpoints.
 
 ### Preset differences
 
