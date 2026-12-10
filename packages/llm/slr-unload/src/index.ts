@@ -17,7 +17,7 @@ import type {} from '@deepseek-ai/dsh-settings'
 import type {} from '@deepseek-ai/dsh-llm'
 import type { ToolSchema } from '@deepseek-ai/dsh-llm'
 import { registerRequestToolShaper } from '@deepseek-ai/dsh-agent-loop'
-import type { Config } from './config.ts'
+import { Config } from './config.ts'
 import type { ConfigSnapshot } from './hook.ts'
 import { createUnloadHooks } from './hook.ts'
 import { resolveSlrTarget } from './endpoint.ts'
@@ -112,4 +112,4 @@ export function apply(ctx: Context, config: Config): void {
 }
 
 /** Cordis loader shape: the plugin name, required services, and the {@link apply} mount. */
-export default { name, inject, apply }
+export default { name, inject, Config, apply }
