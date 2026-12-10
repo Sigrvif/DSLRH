@@ -33,6 +33,12 @@
       "path": "../ui-settings/tsconfig.client.json"
     },
     {
+      "path": "../ui-settings-general/tsconfig.client.json"
+    },
+    {
+      "path": "../ui-sidebar"
+    },
+    {
       "path": "../locale/tsconfig.client.json"
     },
     {

@@ -15,6 +15,7 @@ import {
   WELCOME_NOTICE_ACK_FIELD, WELCOME_NOTICE_SETTINGS_NAMESPACE, WELCOME_NOTICE_VERSION,
 } from '../src/onboarding-copy.ts'
 import { ModelsSection } from '../src/client/ModelsSection.tsx'
+import { ModelsPanelIcon } from '../src/client/ModelsPanelIcon.tsx'
 import { DeepSeekOnboardingDialog } from '../src/client/DeepSeekOnboardingDialog.tsx'
 import { WelcomeNotice } from '../src/client/WelcomeNotice.tsx'
 import type { IndexInjection, WebServer } from '@deepseek-ai/dsh-host-webserver'
@@ -63,6 +64,7 @@ function declare(slots: SlotRegistry): () => void {
       children: {
         'settings.section': { kind: 'list', scope: 'root' },
         'settings.onboarding': { kind: 'list', scope: 'root' },
+        'sidebar.panellist': { kind: 'list', scope: 'root' },
       },
     } as never,
     () => null,
@@ -165,6 +167,35 @@ describe('ui-settings-models apply', () => {
     expect(after.slots.entries('settings.onboarding')).toHaveLength(2)
     // The self-inflicted ledger notifications hit the duplicate guard.
     expect(after.slots.entries('settings.section')).toHaveLength(1)
+  })
+
+  // fork(sidebar-models): the sidebar's Models launcher row opens this page
+  // directly through the settings shell's navigation service.
+  it('registers the sidebar Models launcher row that jumps the dialog to this section', async () => {
+    const b = await bench()
+    declare(b.slots)
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const entry = b.slots.entries('sidebar.panellist')[0]!
+    expect(entry.component).toBe(ModelsPanelIcon)
+    expect(entry.options).toMatchObject({ id: 'models', order: -5 })
+    // First row of the panel list, with the locale-following section label.
+    expect(resolveSlotLabel(entry.options.label)).toBe('模型')
+    b.locale.setLocale('en')
+    expect(resolveSlotLabel(entry.options.label)).toBe('Models')
+    b.locale.setLocale('zh')
+    // The click jumps through the service when present…
+    const openSection = vi.fn()
+    b.ctx.provide('settingsNavigation', { openSection })
+    const action = entry.options.action as () => void
+    expect(typeof action).toBe('function')
+    action()
+    expect(openSection).toHaveBeenCalledExactlyOnceWith('models')
+    // …and stays a no-op while the settings shell is not mounted.
+    const bare = await bench()
+    declare(bare.slots)
+    await bare.ctx.plugin({ inject: [...inject], apply }).await()
+    const bareAction = bare.slots.entries('sidebar.panellist')[0]!.options.action as () => void
+    expect(() => { bareAction() }).not.toThrow()
   })
 
   it('the label thunk follows the active locale without re-registration', async () => {

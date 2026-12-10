@@ -85,6 +85,12 @@ export interface SidebarPanelMetadata {
   order: number
   /** Row title and accessible name: resolved label, or the id when omitted. */
   label: string
+  /**
+   * fork(sidebar-models): launcher rows run this instead of selecting a main
+   * panel (they address no `main` entry — e.g. the Models row opens the
+   * settings dialog on its section). Absent on ordinary panel rows.
+   */
+  action?: () => void
 }
 
 /** One customizable panel launcher listed in the More menu. */

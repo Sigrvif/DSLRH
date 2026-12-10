@@ -52,6 +52,8 @@ function localBuildVersion(): string | undefined {
 
 type PanelRowProps =
   Pick<SidebarPanelMetadata, 'id' | 'label'>
+  // fork(sidebar-models): launcher rows carry the action their click runs.
+  & Pick<SidebarPanelMetadata, 'action'>
   & Pick<SidebarSectionOwnerProps, 'wide'>
   & Pick<PropsRuntime<'sidebar'>, 'usePanelInfo'>
   & Pick<InjectFace<SidebarRootInjected>, 'selectPanel' | 'trackEntryClick'>
@@ -64,7 +66,9 @@ function officialEntry(id: string): 'plugin' | 'cron' | undefined {
 }
 
 /** Each panel row subscribes only to its own selection state. */
-function PanelRow({ id, label, wide, usePanelInfo, selectPanel, trackEntryClick, renderSlot }: PanelRowProps) {
+function PanelRow({ id, label, action, wide, usePanelInfo, selectPanel, trackEntryClick, renderSlot }: PanelRowProps) {
+  // fork(sidebar-models): a launcher row addresses no main panel, so it never
+  // reads as selected — and never selects; the click runs its action instead.
   const active = usePanelInfo(info => info.activePanelId === id)
   return (
     <Tooltip label={label} delayMs={500} disabled={wide}>
@@ -76,6 +80,7 @@ function PanelRow({ id, label, wide, usePanelInfo, selectPanel, trackEntryClick,
         onClick={() => {
           const entry = officialEntry(id)
           if (entry !== undefined) trackEntryClick({ menu_name: entry, position: 'sidebar' })
+          if (action !== undefined) { action(); return }
           selectPanel(id)
         }}
       >
@@ -359,11 +364,13 @@ export function SidebarRoot({
 
       {panels.length > 0 && (
         <nav className={css.panelList} aria-label={t('panels.label')}>
-          {panels.filter(({ id }) => id === FIXED_PANEL_ID || !unpinned.includes(id)).map(({ id, label }) => (
+          {panels.filter(({ id }) => id === FIXED_PANEL_ID || !unpinned.includes(id)).map(({ id, label, action }) => (
             <PanelRow
               key={id}
               id={id}
               label={label}
+              // fork(sidebar-models): launcher rows carry their click action.
+              {...action !== undefined ? { action } : {}}
               wide={wide}
               usePanelInfo={usePanelInfo}
               selectPanel={selectPanel}

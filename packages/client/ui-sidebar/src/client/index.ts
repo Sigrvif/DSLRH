@@ -51,12 +51,18 @@ export function apply(ctx: ClientContext): void {
     const next = ctx.slots.entriesOfSlot('sidebar.panellist').map(({ options }) => {
       // The list registration requires an id; StoredEntry erases the slot kind.
       const id = options.id as MainPanelId
-      return { id, order: options.order ?? 0, label: resolveSlotLabel(options.label) ?? id }
+      // fork(sidebar-models): launcher rows declare an action in place of the
+      // main-panel selection the shell would run on click.
+      const action = typeof options.action === 'function' ? options.action : undefined
+      return { id, order: options.order ?? 0, label: resolveSlotLabel(options.label) ?? id, ...(action !== undefined ? { action } : {}) }
     }).sort((a, b) => a.order - b.order)
     const previous = panels.getSnapshot()
     if (previous.length === next.length && previous.every((panel, index) => {
       const candidate = next[index] as SidebarPanelMetadata
+      // fork(sidebar-models): the launcher action joins the identity so a
+      // re-registration that swaps it still updates the snapshot.
       return panel.id === candidate.id && panel.order === candidate.order && panel.label === candidate.label
+        && panel.action === candidate.action
     })) return
     panels.set(next)
   }

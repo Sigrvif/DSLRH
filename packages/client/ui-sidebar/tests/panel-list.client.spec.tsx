@@ -498,3 +498,43 @@ describe('sidebar entry click analytics', () => {
     expect(layout.selectPanel).not.toHaveBeenCalled()
   })
 })
+
+// fork(sidebar-models): launcher rows carry an action and address no main
+// panel — the click runs the action instead of selecting, and the row never
+// reads as selected.
+describe('sidebar launcher rows', () => {
+  it('runs a launcher row action instead of selecting a main panel, and never highlights it', async () => {
+    const { runtime, layout, view } = await bench()
+    const action = vi.fn()
+    await runtime.mount({
+      inject: ['slots'],
+      apply(ctx: Context) {
+        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register(
+          { name: 'sidebar.panellist', id: 'models', order: 0, label: 'Models', action },
+          ({ size }: PropsRuntime<'sidebar.panellist'>) => <IconGlobeOutlineRegular size={size} />,
+        ))
+      },
+    })
+    await mountPanel(runtime, { id: ALPHA, heading: 'Alpha content', label: 'Alpha panel', order: 10 })
+    const navigation = await view.findByRole('navigation', { name: 'Global panels' })
+    expect(within(navigation).getAllByRole('button').map(row => row.getAttribute('aria-label')))
+      .toEqual(['Models', 'Alpha panel'])
+
+    const models = within(navigation).getByRole('button', { name: 'Models' })
+    fireEvent.click(models)
+    expect(action).toHaveBeenCalledExactlyOnceWith()
+    expect(layout.selectPanel).not.toHaveBeenCalled()
+    expect(runtime.panelInfo.getSnapshot()).toEqual({ activePanelId: null })
+    expect(models.getAttribute('aria-current')).toBeNull()
+
+    // A selected main panel never lights the launcher row.
+    const alpha = within(navigation).getByRole('button', { name: 'Alpha panel' })
+    fireEvent.click(alpha)
+    expect(layout.selectPanel).toHaveBeenLastCalledWith(ALPHA)
+    expect(alpha.getAttribute('aria-current')).toBe('page')
+    expect(models.getAttribute('aria-current')).toBeNull()
+    fireEvent.click(models)
+    expect(action).toHaveBeenCalledTimes(2)
+    expect(layout.selectPanel).toHaveBeenCalledExactlyOnceWith(ALPHA)
+  })
+})

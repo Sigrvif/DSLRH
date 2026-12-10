@@ -6,8 +6,12 @@ import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@dee
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import css from './EntryMenu.module.css'
 
-/** Navigation region whose More menu hosts one registration. */
-export type EntryRegion = 'sidebar' | 'conversation' | 'rightbar'
+/**
+ * Navigation region whose More menu hosts one registration.
+ * fork(sidebar-models): the sidebar seat is gone — its More button held only
+ * these rows, and the Plugins panel row above it already covered discovery.
+ */
+export type EntryRegion = 'conversation' | 'rightbar'
 
 /** Region identity and footer actions injected into each registration. */
 export interface EntryMenuInjected {
@@ -23,7 +27,8 @@ export interface EntryMenuInjected {
   readonly createPlugin: () => void
 }
 
-// The three region owners declare the same fields; the sidebar's slot names them.
+// The two region owners declare the same fields; the (sidebar-declared,
+// region-agnostic) actions slot names the shared shape.
 type EntryMenuContentProps = PropsRuntime<'sidebar.panellist.actions'>
   & PropsLocale<'entryCustomization'> & InjectFace<EntryMenuInjected>
 

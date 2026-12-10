@@ -779,6 +779,12 @@ export type KindOptions<
       id: string
       order?: number
       label?: SlotLabel
+      /**
+       * fork(sidebar-models): launcher rows declare an action to run in place
+       * of the owner's default click semantics (a main-panel selection). The
+       * core only carries it; the consuming owner decides whether to honor it.
+       */
+      action?: () => void
       /** Cell shadowing rank (ascending, default 0, lowest renders; same id + same priority throws — see {@link SlotCore.register}). */
       priority?: number
     }
@@ -844,7 +850,8 @@ type BaseOptions<
  */
 export interface StoredEntry {
   component: unknown
-  options: { key?: string; id?: string; order?: number; label?: SlotLabel; priority?: number }
+  /* fork(sidebar-models): list entries may carry a launcher action (see KindOptions). */
+  options: { key?: string; id?: string; order?: number; label?: SlotLabel; priority?: number; action?: (() => void) | undefined }
   /** Chain routing selector (type-erased like `inject`; present exactly on chain-slot entries). */
   select?: ((owner: never) => unknown) | undefined
   /** Registrant business face; positional params derive from the declaration (sessionId?, actions?). */
@@ -882,6 +889,8 @@ interface ErasedOptions {
   id?: string | undefined
   order?: number | undefined
   label?: SlotLabel | undefined
+  /* fork(sidebar-models): launcher action, carried for list entries (see KindOptions). */
+  action?: (() => void) | undefined
   select?: ((owner: never) => unknown) | undefined
   priority?: number | undefined
   children?: Record<string, SlotSpec<SlotEntryDef>> | undefined
@@ -1269,6 +1278,8 @@ export class SlotCore {
         ...(options.id !== undefined ? { id: options.id } : {}),
         ...(options.order !== undefined ? { order: options.order } : {}),
         ...(options.label !== undefined ? { label: options.label } : {}),
+        // fork(sidebar-models): carry the launcher action through to readers.
+        ...(options.action !== undefined ? { action: options.action } : {}),
         ...(options.priority !== undefined ? { priority: options.priority } : {}),
       },
       ...(options.select !== undefined ? { select: options.select } : {}),

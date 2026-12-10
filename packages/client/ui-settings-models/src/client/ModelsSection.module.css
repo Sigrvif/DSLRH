@@ -42,7 +42,7 @@
 
 .rows {
   list-style: none;
-  /* Extra air between the title/intro block and the first provider card. */
+  /* Air between the add entry (which leads the page) and the first provider card. */
   margin: 12px 0 0;
   padding: 0;
   display: flex;
@@ -345,20 +345,23 @@
   gap: 8px;
 }
 
+/* fork(sidebar-models): the add entry leads the page, above the provider
+   cards, so gaining a provider never asks for a scroll. */
 .addBlock {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  margin: 12px 0 0;
 }
 
-/* The one entry to the add card, spanning the same width as the rows above. */
+/* The one entry to the add card, spanning the same width as the rows below. */
 .addActions {
   display: flex;
 }
 
 .addButton {
   /* Overrides the shared button base above: this is not a pill sitting in a
-     footer but the last slot of the provider list, so it fills the row and
+     footer but the leading slot of the provider list, so it fills the row and
      repeats the row cards' corner. Dashed, like every other "nothing here yet"
      affordance on this page, to read as a place rather than a command. */
   flex: 1 1 0;

@@ -624,6 +624,20 @@ describe('ModelsSection', () => {
     expect(screen.queryByRole('button', { name: en.add })).toBeNull()
   })
 
+  // fork(sidebar-models): the add entry leads the page, above the provider
+  // cards, so gaining a provider never asks for a scroll.
+  it('renders the add entry before every provider row', async () => {
+    await mountSection()
+    const add = screen.getByRole('button', { name: en.add })
+    const rows = screen.getAllByRole('listitem')
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) {
+      expect(row.contains(add)).toBe(false)
+      // DOCUMENT_POSITION_FOLLOWING: the row comes after the button in DOM order.
+      expect(add.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    }
+  })
+
   it('offers only providers whose settings namespace can open an editor', async () => {
     const scripted = scriptedFace()
     scripted.face.settings.describe.mockResolvedValue(remoteOk({
@@ -2204,8 +2218,12 @@ describe('ModelsSection', () => {
     expect(within(screen.getByRole('tabpanel', { name: en.addCatalog })).getAllByLabelText(en.keyInput)).toHaveLength(1)
     expect(screen.getAllByLabelText(en.keyInput)).toHaveLength(3)
 
-    // The setup card is the first one on the page, above the add block.
-    fireEvent.click(screen.getAllByText(en.cancel)[0] as HTMLElement)
+    // fork(sidebar-models): the add entry leads the page now, so the setup
+    // card's Cancel is no longer the first in DOM order — address it by its row.
+    const setupCancel = screen.getAllByText(en.cancel)
+      .find(button => (button.closest('li')?.textContent ?? '').includes(DEEPSEEK_TARGET.displayName))
+    expect(setupCancel).toBeDefined()
+    fireEvent.click(setupCancel!)
     // The add card kept its draft…
     expect(screen.getByLabelText(en.provider)).toBeTruthy()
     // …and DeepSeek collapsed to an ordinary row carrying the missing-key dot.

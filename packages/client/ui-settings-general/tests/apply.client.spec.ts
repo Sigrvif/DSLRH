@@ -126,6 +126,20 @@ describe('ui-settings-general apply', () => {
     }
   }, COLD_BOOT_TIMEOUT_MS)
 
+  // fork(sidebar-models): the shell's section jump reaches launcher rows
+  // outside the slot tree through the settingsNavigation service. The jump's
+  // rendered effect (dialog opens on the requested section) is pinned by the
+  // settings-root spec driving openSection directly; here the service must be
+  // present exactly while the shell seat is mounted, and callable.
+  it('exposes settingsNavigation while the shell seat is mounted', async ({ mock, start }) => {
+    const { c } = await client(mock, start)
+    const entry = c.ctx.slots.entries('sidebar.settings')[0]!
+    expect(entry.store).toBeDefined()
+    const navigation = c.ctx.get('settingsNavigation')
+    expect(navigation).toBeDefined()
+    expect(() => { navigation!.openSection('models') }).not.toThrow()
+  }, COLD_BOOT_TIMEOUT_MS)
+
   it('reports a Coding Tools toggle only when a known value changes to the requested one', async ({ mock, start }) => {
     const { c } = await client(mock, start)
     const track = vi.fn()

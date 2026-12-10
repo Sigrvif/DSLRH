@@ -64,6 +64,22 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
+// fork(sidebar-models): cross-plugin jump into the settings dialog. The shape
+// follows the Plugins page's pluginNavigation: a Context merge so other client
+// packages can probe it with ctx.get(name)?., and the service exists only
+// while the shell that backs it is mounted.
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    settingsNavigation: {
+      /**
+       * Open the settings dialog directly on one registered section.
+       * @param id - Section id, e.g. 'models'.
+       */
+      openSection(id: string): void
+    }
+  }
+}
+
 /** Dictionary namespace owned by this plugin (shell chrome + General copy). */
 const NS = 'settings'
 
@@ -193,6 +209,11 @@ export function apply(ctx: ClientContext): void {
       const shellHandle = createSettingsShellStore()
       const shellInstance = shellHandle.create()
       const shellStore: typeof shellHandle = { ...shellHandle, create: () => shellInstance }
+      // fork(sidebar-models): launcher rows outside the slot tree (the
+      // sidebar's Models row) jump the dialog straight to a section.
+      const disposeNavigation = ctx.reflect.provide('settingsNavigation', {
+        openSection: (id: string) => { shellInstance.actions.openSection(id) },
+      })
       const disposeCommand = ctx.shortcuts.register({
         id: 'settings.open' as ShortcutCommandId, label: () => t('shortcut.open'), aliases: ['settings', 'preferences'],
         defaults: {
@@ -227,7 +248,7 @@ export function apply(ctx: ClientContext): void {
         },
         inject: shellInjected,
       }, SettingsRoot)
-      return () => { disposeCommand(); disposeSlot() }
+      return () => { disposeCommand(); disposeSlot(); void disposeNavigation() }
     }))
 
   ctx.slots.inject('settings.trigger', () =>
