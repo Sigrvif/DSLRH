@@ -1,3 +1,33 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.47 (2026-12-10)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+      + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Models one click away (2.4.47)
+                      The Models page - provider keys, base URLs, model
+                      lists - is the first thing a user needs and was the
+                      best-buried: Settings, Models, scroll past every
+                      configured card, "Add model provider", "Third-party
+                      model provider", and only then the pick. The sidebar
+                      now opens it directly: a "Models" row, first in the
+                      panel list above Plugins, opens the Settings dialog
+                      straight onto the Models page. The page itself leads
+                      with "Add model provider" now - the add entry sits
+                      above the provider cards instead of below them - so
+                      gaining a provider never asks for a scroll, and the
+                      card opens at the top of the page (still on the
+                      custom-model mode, this deployment's primary flow).
+                      The sidebar's "More" button is gone: it held only
+                      "Browse other plugins" (which re-opened the Plugins
+                      panel the row above already reaches) and "Create
+                      your plugin", both still available in the
+                      conversation header's Views menu and the right-
+                      sidebar guide menu. Plugins and Automation tasks
+                      keep their rows; Settings stays at the foot.
+                      Upgrading from 2.4.46: nothing in settings,
+                      sessions or data changes.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.46 (2026-12-09)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
       + Node.js v24.22.1 + LibreWolf 158.0.1-2 (portable/AppImage)
@@ -1139,5 +1169,5 @@ Fork changes on top of upstream 0.2.2-alpha.2:
 
 Upstream's command sandbox is the one subsystem this fork removes
 deliberately (see "No command sandbox" above). The fork's full change
-inventory lives in FORK.md in the fork repository (dsh-fork, branch
-context-editor); upstream updates can be merged following its runbook.
+inventory lives in FORK.md in the fork repository (DSLRH, branch
+main); upstream updates can be merged following its runbook.
