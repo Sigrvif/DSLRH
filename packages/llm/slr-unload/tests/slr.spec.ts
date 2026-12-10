@@ -108,7 +108,12 @@ describe('fetchModelMemory', () => {
       .resolves.toEqual({ loaded: true, vramMb: 4505, ramMb: 230 })
   })
 
-  it('answers undefined for an unloaded model, a 404, and an unreachable runtime', async () => {
+  it('measures a known-but-unloaded model as loaded:false with zero footprint', async () => {
+    await expect(fetchModelMemory(origin, 'down.gguf', new AbortController().signal))
+      .resolves.toEqual({ loaded: false, vramMb: 0, ramMb: 0 })
+  })
+
+  it('answers undefined for a model absent from the answer and an unreachable runtime', async () => {
     await expect(fetchModelMemory(origin, 'absent.gguf', new AbortController().signal)).resolves.toBeUndefined()
     await expect(fetchModelMemory(origin, 'loaded.gguf', new AbortController().signal)).resolves.toBeDefined()
     const outcome = await fetchModelMemory('http://127.0.0.1:1', 'x', new AbortController().signal)

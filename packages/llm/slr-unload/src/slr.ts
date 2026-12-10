@@ -133,21 +133,28 @@ function isMemoryEntry(value: unknown): value is MemoryEntryWire {
   return typeof value === 'object' && value !== null
 }
 
-/** The measured memory footprint of one loaded model, in megabytes. */
+/**
+ * The measured memory state of one model, in megabytes. A `loaded: false`
+ * answer is a measurement (the runtime knows the model is down; an unload
+ * has nothing to free) — `undefined` is the unknown case (the runtime
+ * predates the route, the read failed, or the body is malformed).
+ */
 export interface ModelMemory {
-  /** The model is loaded; `false` means an unload has nothing to free. */
+  /** The runtime reports the model's child as up. */
   readonly loaded: boolean
-  /** VRAM the child holds (the devices' `self` sum). */
+  /** VRAM the child holds (the devices' `self` sum); 0 while unloaded. */
   readonly vramMb: number
-  /** System RAM the child holds (the Host row's `self`). */
+  /** System RAM the child holds (the Host row's `self`); 0 while unloaded. */
   readonly ramMb: number
 }
 
 /**
- * Read one model's measured footprint: `GET /memory?model=…`, served since
- * SLR Translator v3.094. Anything else — an older runtime's 404/501, a
- * malformed body, an unreachable endpoint — reads as unknown: the callers
- * fall back to their class-based judgments, never to estimates.
+ * Read one model's measured memory state: `GET /memory?model=…`, served
+ * since SLR Translator v3.094. A known-but-unloaded model is measured too
+ * (`loaded: false`, zero footprint) — the runtime explicitly distinguishes
+ * it from loaded. Everything else — an older runtime's 404/501, a malformed
+ * body, an unreachable endpoint — reads as unknown (`undefined`): the
+ * callers fall back to their class-based judgments, never to estimates.
  * @param origin - the runtime's origin.
  * @param modelId - the model id to measure.
  * @param signal - cancellation shared with the command's own.
@@ -168,7 +175,8 @@ export async function fetchModelMemory(
   }
   const models = Array.isArray(answer.models) ? answer.models : []
   const entry = models.find(isMemoryEntry)
-  if (entry === undefined || entry.id !== modelId || entry.loaded !== true) return undefined
+  if (entry === undefined || entry.id !== modelId) return undefined
+  if (entry.loaded === false) return { loaded: false, vramMb: 0, ramMb: 0 }
   const vramMb = entry.vramMiB
   const ramMb = entry.ramMiB
   if (typeof vramMb !== 'number' || !Number.isFinite(vramMb)
