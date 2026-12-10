@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write README.md
 /dslrh-deepseek-harness-fork:
-  en: 7bb877b54bd03cc6
-  zh: 7d9d73257da30bdb
+  en: bd9f156fad9657bb
+  zh: 146121d18b9cc866
 /dslrh-deepseek-harness-fork/developer-preview:
   en: 4ef4d8a71ac143f0
   zh: 1bfc3149ba8e5543
@@ -18,8 +18,8 @@
   en: 819e3f7c144d0d64
   zh: de815f040975dba7
 /dslrh-deepseek-harness-fork/community-and-support:
-  en: d5b9618923448b5e
-  zh: 23f4bfa7e8aac903
+  en: 2353705622dce68d
+  zh: de69db28913909dd
 /dslrh-deepseek-harness-fork/contributing:
   en: cabc2d3e9f8898bd
   zh: 83b6d238bae29ce3
