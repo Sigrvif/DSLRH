@@ -57,6 +57,22 @@ describe('shipped slr-runtime catalog provider', () => {
     expect(model.api).toBe(SLR_RUNTIME_API)
   })
 
+  it('names the Fetch walk in the diagnostic when the shipped route lists no models', () => {
+    try {
+      resolveProfiles({ [SLR_RUNTIME_PROVIDER_ID]: {} })
+      expect.unreachable('an empty model list must not resolve')
+    } catch (error) {
+      expect((error as Error).message).toContain('Fetch available models')
+    }
+    // A route no catalog describes keeps the generic refusal.
+    try {
+      resolveProfiles({ 'other-local': {} })
+      expect.unreachable('an empty model list must not resolve')
+    } catch (error) {
+      expect((error as Error).message).toContain('resolves no models')
+    }
+  })
+
   it('keeps the protocol fallback scoped to the shipped route', () => {
     // A route no catalog describes still has to name its protocol itself.
     expect(() => resolveProfiles({ 'other-local': { models: [{ id: 'x.gguf' }] } }))

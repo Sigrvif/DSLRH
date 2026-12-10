@@ -968,6 +968,13 @@ export function resolveRouteModels(
     ? configured
     : [...defaults.values()].map(model => ({ id: model.id, ...overrides[model.id] }))
   if (entries.length === 0) {
+    // fork(slr-unload): the shipped slr-runtime seed carries no model list —
+    // the runtime is the model source of truth and Fetch fills it — so the
+    // diagnostic names the action instead of the generic refusal.
+    if (provider === SLR_RUNTIME_PROVIDER_ID) {
+      invalid(provider, 'has no models configured; press "Fetch available models" on this'
+        + ' provider\'s card to list the GGUFs the runtime serves')
+    }
     invalid(provider, 'resolves no models; the installed catalog does not describe this route, so its models'
       + ' must be listed in configuration')
   }

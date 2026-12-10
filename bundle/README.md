@@ -443,10 +443,13 @@ line.
 The bundle ships with an **SLR Runtime** provider preset as the default: the
 Models settings page lists it at the top, pointing at
 `http://127.0.0.1:1234/v1`, with a placeholder API key (`slr-local`, set by
-the launchers — SLR Runtime ignores keys, but dsh always sends one) and an
-example model entry (a Qwen3.6-35B-A3B GGUF declared with text+image input
-and off/low/medium/high reasoning — SLR Runtime maps anything above off to
-"on").
+the launchers — SLR Runtime ignores keys, but dsh always sends one). The
+profile carries **no model list**: the served GGUFs are the runtime's to
+declare. The provider card's editor opens by itself on first start — press
+**Fetch available models** (asks the runtime via `GET /v1/models`, and since
+SLR Translator 3.094 the runtime's effective context comes back with the
+list), pick your model, **Apply**, and the composer's model picker becomes
+the default for new sessions.
 
 Because the model must match what your SLR Runtime actually serves, **the
 preset's editor opens by itself on start**. Adjust the **Model catalog**

@@ -182,14 +182,11 @@ export async function removeProviderProfile(
 export const internals = { setupCardEnabled: false }
 
 /**
- * fork(local-test): the shipped slr-runtime preset's example model id —
- * the bare GGUF file name, kept in sync with the seed in the bundle's
- * `dsh-home/profiles/web/cordis.patch.yml`. While the preset still serves
- * exactly this example, its editor opens on start so the user adjusts the
- * model to the GGUF their SLR Runtime actually serves.
+ * fork(local-test): the shipped slr-runtime seed carries no model list (the
+ * runtime is the source of truth; "Fetch available models" fills real GGUFs
+ * with real numbers). While the preset has no models yet, its editor opens
+ * on start to walk the user through exactly that.
  */
-export const SLR_RUNTIME_EXAMPLE_MODEL_ID =
-  'Qwen3.6-35B-A3B.APEX-I-MiniPlus-V2.1-Abliterated.gguf'
 
 /**
  * Whether a whole-section provider still needs its first key: an unconfigured
@@ -214,7 +211,7 @@ export function needsSetup(row: ProviderRow, anyUsable: boolean): boolean {
  * derived half is what keeps the seat consistent with the editor on the
  * add-provider draft, whose dormant row names no reference yet.
  */
-/** fork(local-test): the model ids a namespace's slr-runtime provider lists. */
+/** fork(local-test): the model ids the namespace's slr-runtime profile lists. */
 function modelIdsOf(namespace: SettingsNamespaceView): unknown[] {
   const providers = (namespace.value as { providers?: { 'slr-runtime'?: { models?: { id?: unknown }[] } } }).providers
   if (providers === undefined) return []
@@ -413,7 +410,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
     !internals.setupCardEnabled
     && row.entry.provider === 'slr-runtime'
     && namespace !== undefined
-    && JSON.stringify(modelIdsOf(namespace)) === JSON.stringify([SLR_RUNTIME_EXAMPLE_MODEL_ID])
+    && modelIdsOf(namespace).length === 0
   const configured = state.rows.filter(row => row.configured && !dormantDeepseek(row))
   const configurable = state.rows.filter(row => state.namespaces.has(row.entry.settingsNs))
   const addable: AddableRow[] = state.rows.flatMap((row) => {

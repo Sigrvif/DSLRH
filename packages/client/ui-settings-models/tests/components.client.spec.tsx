@@ -880,10 +880,9 @@ describe('ModelsSection', () => {
     expect(within(row as HTMLElement).getByRole('button', { name: deepSeekCopy(en.editProvider) })).toBeTruthy()
   })
 
-  // fork(local-test): the shipped slr-runtime preset opens its editor on
-  // start (the user must adjust the model before doing anything) and stops
-  // opening once the model list differs from the shipped example.
-  const SLR_EXAMPLE_ID = 'Qwen3.6-35B-A3B.APEX-I-MiniPlus-V2.1-Abliterated.gguf'
+  // fork(local-test): the shipped slr-runtime seed carries no model list —
+  // its editor opens on start (the user walks Fetch → pick) and stops
+  // opening once the profile lists models.
 
   function slrFace(models: unknown) {
     const scripted = scriptedFace()
@@ -921,9 +920,9 @@ describe('ModelsSection', () => {
     return scripted
   }
 
-  it('opens the shipped slr-runtime preset editor on start', async () => {
-    await mountFace(slrFace([{ id: SLR_EXAMPLE_ID, name: 'Qwen3.6-35B-A3B', contextWindow: 262144, maxTokens: 32768, input: ['text', 'image'] }]))
-    // The setup card is open without any click: the model needs adjusting.
+  it('opens the shipped slr-runtime preset editor on start while it lists no models', async () => {
+    await mountFace(slrFace([]))
+    // The setup card is open without any click: Fetch → pick is the walk.
     expect(screen.getByLabelText(en.keyInput)).toBeTruthy()
     expect(screen.getByText('slr-runtime')).toBeTruthy()
   })
