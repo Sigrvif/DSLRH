@@ -26,7 +26,7 @@ function configWith(values: Partial<{
     reserveMb: { get: () => 1536 },
     horizonMs: { get: () => 3000 },
     minGrowthMb: { get: () => 256 },
-    osBaselineMb: { get: () => 6144 },
+    minGainMb: { get: () => 512 },
     busyWaitMs: { get: () => 10 },
     flagModels: { get: () => flagModels },
   }

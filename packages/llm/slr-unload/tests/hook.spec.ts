@@ -21,6 +21,9 @@ const fail = (text: string): ToolExecutionResult => ({
 })
 
 const TARGET: SlrTarget = { origin: 'http://127.0.0.1:1234', modelId: 'model.gguf' }
+const MEASURED: SlrTarget = { ...TARGET, ramMb: 12_000, vramMb: 4505, loaded: true }
+const TRIVIAL: SlrTarget = { ...TARGET, ramMb: 300, vramMb: 0, loaded: true }
+const UNLOADED: SlrTarget = { ...TARGET, ramMb: 0, vramMb: 0, loaded: false }
 const agent: SelectionFace = { model: { current: () => ({ provider: 'slr-runtime', model: 'model.gguf' }) } }
 
 const CONFIG: ConfigSnapshot = {
@@ -30,7 +33,7 @@ const CONFIG: ConfigSnapshot = {
   reserveMb: 1536,
   horizonMs: 3000,
   minGrowthMb: 256,
-  osBaselineMb: 6144,
+  minGainMb: 512,
   busyWaitMs: 10,
   flagModels: [],
 }
@@ -117,6 +120,7 @@ describe('the watcher', () => {
   it('fires at the reserve while a command runs', async () => {
     let released = false
     const { deps, calls } = depsWith({
+      target: MEASURED,
       memory: readings([
         { freeMb: 8000, totalMb: 32_000 },
         { freeMb: 1000, totalMb: 32_000 },
@@ -141,6 +145,7 @@ describe('the watcher', () => {
 
   it('fires on the pace projection while free memory is still above the reserve', async () => {
     const { deps, calls } = depsWith({
+      target: MEASURED,
       memory: readings([
         { freeMb: 8000, totalMb: 32_000 },
         { freeMb: 7600, totalMb: 32_000 },
@@ -157,6 +162,7 @@ describe('the watcher', () => {
 
   it('stays quiet for a command whose take-up is below the growth gate', async () => {
     const { deps, calls } = depsWith({
+      target: MEASURED,
       memory: readings([
         { freeMb: 8000, totalMb: 32_000 },
         { freeMb: 7900, totalMb: 32_000 },
@@ -171,9 +177,9 @@ describe('the watcher', () => {
     expect(calls.unloaded).toHaveLength(0)
   })
 
-  it('stays quiet when the model holds no RAM to speak of (the gain guard)', async () => {
+  it('stays quiet when the measured footprint is trivial (nothing worth the reload)', async () => {
     const { deps, calls } = depsWith({
-      config: { osBaselineMb: 31_500 },
+      target: TRIVIAL,
       memory: readings([
         { freeMb: 8000, totalMb: 32_000 },
         { freeMb: 200, totalMb: 32_000 },
@@ -184,6 +190,43 @@ describe('the watcher', () => {
       await settle(80)
       return success('')
     })
+    expect(calls.unloaded).toHaveLength(0)
+  })
+
+  it('stays quiet when the footprint is unknown — the watcher never fires blind', async () => {
+    const { deps, calls } = depsWith({
+      memory: readings([
+        { freeMb: 8000, totalMb: 32_000 },
+        { freeMb: 200, totalMb: 32_000 },
+      ]),
+    })
+    const hooks = createUnloadHooks(deps)
+    await hooks.execute(exec({ callId: 'w4b' }), async () => {
+      await settle(80)
+      return success('')
+    })
+    expect(calls.unloaded).toHaveLength(0)
+  })
+
+  it('skips everything when the model is measured unloaded', async () => {
+    const { deps, calls } = depsWith({ target: UNLOADED })
+    const hooks = createUnloadHooks(deps)
+    const result = await hooks.execute(
+      exec({ callId: 'w5b', arguments: { command: 'x', unload_model: true } }),
+      async () => success('out\n[exit code: 0]'),
+    )
+    expect(calls.unloaded).toHaveLength(0)
+    const decided = await hooks.postExecute(exec({ callId: 'w5b' }), result, async () => ({ kind: 'accept' }))
+    expect(decided).toEqual({ kind: 'accept' })
+  })
+
+  it('skips even a flagged command when the measured footprint is trivial', async () => {
+    const { deps, calls } = depsWith({ target: TRIVIAL })
+    const hooks = createUnloadHooks(deps)
+    await hooks.execute(
+      exec({ callId: 'w6', arguments: { command: 'make', unload_model: true } }),
+      async () => success(''),
+    )
     expect(calls.unloaded).toHaveLength(0)
   })
 

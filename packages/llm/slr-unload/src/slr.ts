@@ -115,6 +115,67 @@ export async function probeSlrEndpoint(
   return ok
 }
 
+/** One entry of the runtime's memory answer, narrowed to what this reads. */
+interface MemoryEntryWire {
+  readonly id?: unknown
+  readonly loaded?: unknown
+  readonly vramMiB?: unknown
+  readonly ramMiB?: unknown
+}
+
+/** The wire shape of the runtime's memory answer. */
+interface MemoryAnswerWire {
+  readonly models?: unknown
+}
+
+/** Whether an unknown answer row is a memory entry this module reads. */
+function isMemoryEntry(value: unknown): value is MemoryEntryWire {
+  return typeof value === 'object' && value !== null
+}
+
+/** The measured memory footprint of one loaded model, in megabytes. */
+export interface ModelMemory {
+  /** The model is loaded; `false` means an unload has nothing to free. */
+  readonly loaded: boolean
+  /** VRAM the child holds (the devices' `self` sum). */
+  readonly vramMb: number
+  /** System RAM the child holds (the Host row's `self`). */
+  readonly ramMb: number
+}
+
+/**
+ * Read one model's measured footprint: `GET /memory?model=…`, served since
+ * SLR Translator v3.094. Anything else — an older runtime's 404/501, a
+ * malformed body, an unreachable endpoint — reads as unknown: the callers
+ * fall back to their class-based judgments, never to estimates.
+ * @param origin - the runtime's origin.
+ * @param modelId - the model id to measure.
+ * @param signal - cancellation shared with the command's own.
+ * @returns the measurement, or undefined when the runtime does not answer usefully.
+ */
+export async function fetchModelMemory(
+  origin: string,
+  modelId: string,
+  signal: AbortSignal,
+): Promise<ModelMemory | undefined> {
+  let answer: MemoryAnswerWire
+  try {
+    const response = await fetch(`${origin}/memory?model=${encodeURIComponent(modelId)}`, { signal })
+    if (!response.ok) return undefined
+    answer = await response.json() as MemoryAnswerWire
+  } catch {
+    return undefined
+  }
+  const models = Array.isArray(answer.models) ? answer.models : []
+  const entry = models.find(isMemoryEntry)
+  if (entry === undefined || entry.id !== modelId || entry.loaded !== true) return undefined
+  const vramMb = entry.vramMiB
+  const ramMb = entry.ramMiB
+  if (typeof vramMb !== 'number' || !Number.isFinite(vramMb)
+    || typeof ramMb !== 'number' || !Number.isFinite(ramMb)) return undefined
+  return { loaded: true, vramMb, ramMb }
+}
+
 /** The outcome of one unload attempt. */
 export interface UnloadOutcome {
   /** Whether the model's process is gone and its memory is free. */

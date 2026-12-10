@@ -33,7 +33,7 @@ export interface ConfigSnapshot {
   readonly reserveMb: number
   readonly horizonMs: number
   readonly minGrowthMb: number
-  readonly osBaselineMb: number
+  readonly minGainMb: number
   readonly busyWaitMs: number
   readonly flagModels: readonly string[]
 }
@@ -102,8 +102,18 @@ const COMMAND_TOOLS: ReadonlySet<string> = new Set(['bash', 'pwsh'])
 /** The watcher's default poll cadence: fast enough to win the race, cheap enough to leave on. */
 const DEFAULT_POLL_MS = 50
 
-/** The minimum model-memory gain an unload must promise before the RAM rules may fire. */
-const MIN_GAIN_MB = 512
+
+
+/**
+ * The measured total footprint of the target's model, when the runtime
+ * reported one (`GET /memory`).
+ * @param target - the SLR endpoint and model.
+ * @returns the footprint in MB, or undefined when unmeasured.
+ */
+function measuredGainMb(target: SlrTarget): number | undefined {
+  if (target.ramMb === undefined && target.vramMb === undefined) return undefined
+  return (target.ramMb ?? 0) + (target.vramMb ?? 0)
+}
 
 /** One running watcher: its interval handle and how to stop it. */
 interface Watcher {
@@ -133,9 +143,10 @@ function isForegroundCommand(exec: HookExecution, args: CommandArgs): args is Fo
 /**
  * The memory-pressure watcher: samples free memory every poll, fires once
  * when free memory reaches the reserve or, at the command's current take-up
- * pace, is about to within the horizon — and only while the unload promises a
- * real gain (the model holds RAM to speak of). Firing awaits the unload
- * before stopping, so the command's race is against the actual free.
+ * pace, is about to within the horizon. The caller has already gated the
+ * watcher on the measured model footprint, so every tick's fire is a fire
+ * worth the reload. Firing awaits the unload before stopping, so the
+ * command's race is against the actual free.
  * @param deps - the live dependencies.
  * @param config - the snapshot this watcher runs under.
  * @param target - the SLR endpoint and model.
@@ -156,10 +167,6 @@ function startWatcher(
   const timer = setInterval(() => {
     if (fired) return
     const reading = deps.readMemory()
-    // The gain guard: when the model holds no RAM to speak of, an unload
-    // frees nothing worth the reload, whatever the pressure.
-    const gainMb = baseline.totalMb - config.osBaselineMb - Math.min(baseline.freeMb, reading.freeMb)
-    if (gainMb < MIN_GAIN_MB) return
     const elapsedMs = Math.max(1, deps.now() - startedAt)
     let reason: Extract<UnloadReason, 'reserve' | 'pace'> | undefined
     if (reading.freeMb <= config.reserveMb) {
@@ -218,15 +225,32 @@ export function createUnloadHooks(deps: HookDeps): {
       gpuPatterns: config.gpuPatterns,
       skipPatterns: config.skipPatterns,
     })
+    // The measured gate. The model's footprint comes from `GET /memory`;
+    // when the runtime reports it, an unload that frees less than
+    // `minGainMb` is skipped outright (nothing worth the reload), and a
+    // model that is not loaded at all has nothing to free. When the runtime
+    // predates the route or the read fails, the class-based up-front rules
+    // keep firing (VRAM may be full — the tested judgment) and the blind
+    // watcher stays quiet.
+    const gainMb = measuredGainMb(target)
+    const measured = gainMb !== undefined
     let watcher: Watcher | undefined
     try {
+      if (target.loaded === false) {
+        // Measured unloaded: nothing to free, and the command runs against a
+        // runtime whose model is already down.
+        return await next()
+      }
+      if (reason !== undefined && gainMb !== undefined && gainMb < config.minGainMb) return await next()
       if (reason !== undefined) {
         const outcome = await deps.unload(target.origin, target.modelId, { busyWaitMs: config.busyWaitMs }, exec.signal)
         if (outcome.ok) state.unloaded = { reason }
         else state.failed = { detail: outcome.detail }
-      } else {
-        // Only an unflagged, non-GPU command is watched: a flagged or GPU
-        // command already got its up-front unload, and re-firing cannot help.
+      } else if (measured && gainMb >= config.minGainMb) {
+        // Watched only under measurement (never blind), only when the
+        // measured footprint clears the gain floor, and only for commands
+        // the up-front rules did not already cover: `reason` is undefined
+        // here exactly when neither class rule matched.
         watcher = startWatcher(deps, config, target, exec.signal, (watchReason) => {
           const live = states.get(exec.callId)
           if (live !== undefined && live.unloaded === undefined) live.unloaded = { reason: watchReason }

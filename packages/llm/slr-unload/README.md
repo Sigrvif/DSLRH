@@ -38,7 +38,7 @@ Choose it when the model server runs on the same machine as the harness and the 
 | `reserveMb` | `1536` | Free memory at or below which the watcher fires immediately. |
 | `horizonMs` | `3000` | How far ahead the pace rule projects free memory. |
 | `minGrowthMb` | `256` | Take-up a command must show before the pace rule may fire. |
-| `osBaselineMb` | `6144` | System memory attributed to the OS and everything but the model. |
+| `minGainMb` | `512` | The model's measured footprint below which an unload frees nothing worth the reload. |
 | `busyWaitMs` | `10000` | How long an unload waits for a busy model before continuing anyway. |
 | `flagModels` | `[]` | Model ids whose sessions see the `unload_model` tool flag. |
 
@@ -65,7 +65,7 @@ Three surfaces share one plugin:
 | `src/hook.ts` | The `tools/execute` around-dispatch listener (up-front unload + watcher) and the `tools/post-execute` listener (marker insertion). |
 | `src/index.ts` | The `modelUnload` service marker the shell tools probe, the per-request tool shaper, and the wiring. |
 
-The watcher samples free memory every 50 ms. It fires at the reserve, or — when the command's take-up pace projects free memory below the reserve within `horizonMs` — early, because the unload takes about a second (measured: 0.15–0.95 s GPU/RAM) and a parallel consumer can take several GB in that time. Both RAM rules stay quiet while the model holds less than 512 MB (total − `osBaselineMb` − free), because an unload that frees nothing is pure reload cost.
+The watcher samples free memory every 50 ms. It fires at the reserve, or — when the command's take-up pace projects free memory below the reserve within `horizonMs` — early, because the unload takes about a second (measured: 0.15–0.95 s GPU/RAM) and a parallel consumer can take several GB in that time. Every rule is gated on the model's **measured** footprint (`GET /memory`, SLR Translator ≥ 3.094): the unload fires only when `vramMiB + ramMiB` clears `minGainMb`, so an unload that frees nothing is never taken. On an older runtime the route answers 404/501; the class-based up-front rules then keep their tested judgment and the watcher stays quiet — it never fires blind.
 
 The per-request shaper rides the agent-loop's standing shaper list (`registerRequestToolShaper`, fork(slr-unload) seam in `agent-loop`): the flag survives onto a request only when its model is in `flagModels`. The shell tools advertise the parameter only while the `modelUnload` service exists.
 

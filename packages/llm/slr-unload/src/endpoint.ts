@@ -13,7 +13,7 @@
 
 import type {} from '@deepseek-ai/dsh-settings'
 import type {} from '@deepseek-ai/dsh-llm'
-import { probeSlrEndpoint } from './slr.ts'
+import { fetchModelMemory, probeSlrEndpoint } from './slr.ts'
 
 /** The runtime endpoint one session's model is served through. */
 export interface SlrTarget {
@@ -21,6 +21,15 @@ export interface SlrTarget {
   readonly origin: string
   /** The model id to unload (the session's own model id). */
   readonly modelId: string
+  /**
+   * The model's measured footprint (`GET /memory`, SLR Translator ≥ 3.094):
+   * system RAM and VRAM the loaded child holds, and whether it is loaded at
+   * all. Undefined when the runtime predates the route or the read failed —
+   * the callers then fall back to their class-based judgments.
+   */
+  readonly ramMb?: number
+  readonly vramMb?: number
+  readonly loaded?: boolean
 }
 
 /**
@@ -111,10 +120,20 @@ export async function resolveSlrTarget(
     ? (profile as Record<string, unknown>).baseURL as string
     : undefined
   if (baseURL === undefined || !isLoopbackBaseURL(baseURL)) return undefined
+  const origin = new URL(baseURL).origin
   const modelsUrl = `${baseURL.replace(/\/+$/, '')}/models`
   if (!await probeSlrEndpoint(modelsUrl, selection.model, signal)) return undefined
+  // The measured footprint rides the target whenever the runtime serves it
+  // (≥ 3.094); undefined fields mean unknown, and the callers keep their
+  // class-based judgments.
+  const memory = await fetchModelMemory(origin, selection.model, signal)
   return {
-    origin: new URL(baseURL).origin,
+    origin,
     modelId: selection.model,
+    ...memory === undefined ? {} : {
+      ramMb: memory.ramMb,
+      vramMb: memory.vramMb,
+      loaded: memory.loaded,
+    },
   }
 }

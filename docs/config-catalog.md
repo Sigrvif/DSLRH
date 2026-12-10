@@ -3568,8 +3568,8 @@ export interface Config {
   readonly horizonMs: Volatile<number>
   /** The take-up a command must show before the pace rule may fire (MB). */
   readonly minGrowthMb: Volatile<number>
-  /** The system memory attributed to the OS and everything but the model (MB). */
-  readonly osBaselineMb: Volatile<number>
+  /** The measured model footprint below which an unload frees nothing worth the reload (MB). */
+  readonly minGainMb: Volatile<number>
   /** How long the unload waits for a busy model before continuing anyway (ms). */
   readonly busyWaitMs: Volatile<number>
   /** Model ids whose sessions see the `unload_model` tool flag. */

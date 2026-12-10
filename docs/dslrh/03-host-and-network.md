@@ -38,7 +38,7 @@ Everything else — sessions, settings, credentials, attachments, spill fallback
 |---|---|---|
 | `127.0.0.1:3080` | The web UI itself (loopback bind; token + cookie auth) | — |
 | `127.0.0.1:1234` (SLR Runtime) | Every model request, session titles | Your provider config |
-| `127.0.0.1:<port>` — the same endpoint, `GET /v1/models` + `POST /unload` (2.4.48) | The model-unload plugin: a fingerprint probe (once a minute per endpoint, cached) and an unload before/while a memory-heavy foreground command; only when the session's provider is a loopback SLR Runtime serving the session's model | The `slr-unload` plugin's `enabled` toggle (Models page, SLR Runtime card) |
+| `127.0.0.1:<port>` — the same endpoint, `GET /v1/models` + `GET /memory` + `POST /unload` (2.4.48; `GET /memory` needs SLR Translator ≥ 3.094) | The model-unload plugin: a fingerprint probe (once a minute per endpoint, cached), the model's measured memory footprint, and an unload before/while a memory-heavy foreground command; only when the session's provider is a loopback SLR Runtime serving the session's model | The `slr-unload` plugin's `enabled` toggle (Models page, SLR Runtime card) |
 | `https://dsh-otel-collector.deepseeksvc.com/v1/logs` | **Feedback telemetry only** (below) | `DSH_TELEMETRY_DISABLED` (launchers set it) |
 | `https://api.deepseek.com` (+ `/v1`, `/anthropic` variants) | Only if you add a DeepSeek key/account or use DeepSeek web search | Don't configure it |
 | `https://platform.deepseek.com` | DeepSeek account sign-in (optional) | Don't sign in |

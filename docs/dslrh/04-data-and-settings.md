@@ -41,7 +41,7 @@ Main namespaces the UI writes:
 | `superpowers-bootstrap` | Auto Workflow toggle |
 | `unrestricted-mode` | Unrestricted mode toggle (default **off**) |
 | `change-report` | Change reports toggle — per-turn files-changed notices to the model (default **on**) |
-| `slr-unload` (2.4.48) | The model-unload plugin: master switch, the GPU-command list, the per-model "offer the unload flag" list, and the watcher thresholds (reserve 1536 MB, horizon 3000 ms; Advanced). Edited in the SLR Runtime card on the Models page; all volatile |
+| `slr-unload` (2.4.48) | The model-unload plugin: master switch, the GPU-command list, the per-model "offer the unload flag" list, and the watcher thresholds (reserve 1536 MB, horizon 3000 ms; Advanced), plus the measured-gain floor (`minGainMb` 512 — patch-only, like `minGrowthMb`). Edited in the SLR Runtime card on the Models page; all volatile |
 | `ui-theme`, `locale`, `ui-chat`, … | Appearance and behavior preferences |
 | `agent-preset-registry` | Default agent preset |
 

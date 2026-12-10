@@ -74,7 +74,7 @@ export function apply(ctx: Context, config: Config): void {
     reserveMb: config.reserveMb.get(),
     horizonMs: config.horizonMs.get(),
     minGrowthMb: config.minGrowthMb.get(),
-    osBaselineMb: config.osBaselineMb.get(),
+    minGainMb: config.minGainMb.get(),
     busyWaitMs: config.busyWaitMs.get(),
     flagModels: config.flagModels.get(),
   })

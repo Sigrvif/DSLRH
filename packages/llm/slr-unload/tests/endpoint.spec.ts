@@ -1,6 +1,6 @@
 /** fork(slr-unload): the session → SLR endpoint evidence chain, against a
  * real local server for the fingerprint half. */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { AddressInfo } from 'node:net'
 import { resolveSlrTarget, type EndpointServices, type SelectionFace } from '../src/endpoint.ts'
@@ -27,7 +27,15 @@ let server: Server
 let origin = ''
 
 beforeAll(async () => {
-  server = createServer((_req, res) => {
+  server = createServer((req, res) => {
+    if ((req.url ?? '').split('?')[0] === '/memory') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({
+        models: [{ id: 'model.gguf', loaded: true, vramMiB: 4505, ramMiB: 230 }],
+        totalVramMiB: 4505, totalRamMiB: 230, basis: 'engine memory breakdown at load',
+      }))
+      return
+    }
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(JSON.stringify({
       object: 'list',
@@ -43,10 +51,40 @@ afterAll(async () => {
 })
 
 describe('resolveSlrTarget', () => {
-  it('resolves a loopback SLR endpoint serving the session model', async () => {
+  it('resolves a loopback SLR endpoint serving the session model, with its measured footprint', async () => {
     resetFingerprintCache()
     const target = await resolveSlrTarget(servicesWith(`${origin}/v1`), session('slr-runtime', 'model.gguf'), new AbortController().signal)
-    expect(target).toEqual({ origin, modelId: 'model.gguf' })
+    expect(target).toEqual({ origin, modelId: 'model.gguf', ramMb: 230, vramMb: 4505, loaded: true })
+  })
+
+  it('carries no measured fields against a runtime that predates the memory route', async () => {
+    resetFingerprintCache()
+    const stale = await new Promise<{ server: Server; origin: string }>((resolve) => {
+      const s2 = createServer((req, res) => {
+        if ((req.url ?? '').split('?')[0] === '/v1/models') {
+          // The fingerprint answers: this endpoint IS an SLR Runtime.
+          res.writeHead(200, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({
+            object: 'list',
+            data: [{ id: 'model.gguf', object: 'model', owned_by: 'slrcpp', created: 0, status: { value: 'loaded' } }],
+          }))
+          return
+        }
+        // The memory route does not exist on a pre-3.094 runtime.
+        res.writeHead(404, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ error: { message: 'no such route' } }))
+      })
+      s2.listen(0, '127.0.0.1', () => {
+        resolve({ server: s2, origin: `http://127.0.0.1:${(s2.address() as AddressInfo).port}` })
+      })
+    })
+    onTestFinished(() => { void stale.server.close() })
+    const target = await resolveSlrTarget(
+      servicesWith(`${stale.origin}/v1`),
+      session('slr-runtime', 'model.gguf'),
+      new AbortController().signal,
+    )
+    expect(target).toEqual({ origin: stale.origin, modelId: 'model.gguf' })
   })
 
   it('refuses a non-loopback endpoint before any HTTP', async () => {

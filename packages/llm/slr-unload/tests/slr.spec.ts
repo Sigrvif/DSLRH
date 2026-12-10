@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { AddressInfo } from 'node:net'
-import { probeSlrEndpoint, resetFingerprintCache, unloadSlrModel } from '../src/slr.ts'
+import { fetchModelMemory, probeSlrEndpoint, resetFingerprintCache, unloadSlrModel } from '../src/slr.ts'
 
 let server: Server
 let origin = ''
@@ -35,6 +35,19 @@ beforeAll(async () => {
       if (req.url === '/openai/models') {
         res.writeHead(200, { 'content-type': 'application/json' })
         res.end(JSON.stringify({ object: 'list', data: [{ id: 'gpt-x' }] }))
+        return
+      }
+      if (req.url === '/memory' || (req.url ?? '').startsWith('/memory?')) {
+        const id = new URL(`http://x${String(req.url)}`).searchParams.get('model') ?? ''
+        const entry = id === 'loaded.gguf'
+          ? { id, loaded: true, vramMiB: 4505, ramMiB: 230 }
+          : id === 'down.gguf' ? { id, loaded: false } : undefined
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({
+          models: entry === undefined ? [] : [entry],
+          totalVramMiB: entry?.vramMiB ?? 0, totalRamMiB: entry?.ramMiB ?? 0,
+          basis: 'engine memory breakdown at load',
+        }))
         return
       }
       if (req.url === '/unload') {
@@ -86,6 +99,25 @@ describe('the SLR fingerprint', () => {
     now += 61_000
     await probeSlrEndpoint(`${origin}/v1/models`, 'model.gguf', new AbortController().signal, () => now)
     expect(listHits).toBe(hitsAfterFirst + 1)
+  })
+})
+
+describe('fetchModelMemory', () => {
+  it('reads a loaded model\'s measured footprint', async () => {
+    await expect(fetchModelMemory(origin, 'loaded.gguf', new AbortController().signal))
+      .resolves.toEqual({ loaded: true, vramMb: 4505, ramMb: 230 })
+  })
+
+  it('answers undefined for an unloaded model, a 404, and an unreachable runtime', async () => {
+    await expect(fetchModelMemory(origin, 'absent.gguf', new AbortController().signal)).resolves.toBeUndefined()
+    await expect(fetchModelMemory(origin, 'loaded.gguf', new AbortController().signal)).resolves.toBeDefined()
+    const outcome = await fetchModelMemory('http://127.0.0.1:1', 'x', new AbortController().signal)
+    expect(outcome).toBeUndefined()
+  })
+
+  it('answers undefined for a runtime that predates the route', async () => {
+    // The plain models listing endpoint answers JSON without the memory shape.
+    await expect(fetchModelMemory(`${origin}/v1/models`, 'x', new AbortController().signal)).resolves.toBeUndefined()
   })
 })
 

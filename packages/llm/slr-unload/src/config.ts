@@ -62,13 +62,16 @@ export interface Config {
   readonly horizonMs: Volatile<number>
   /** The take-up a command must show before the pace rule may fire (MB). */
   readonly minGrowthMb: Volatile<number>
-  /** The system memory attributed to the OS and everything but the model (MB). */
-  readonly osBaselineMb: Volatile<number>
+  /** The measured model footprint below which an unload frees nothing worth the reload (MB). */
+  readonly minGainMb: Volatile<number>
   /** How long the unload waits for a busy model before continuing anyway (ms). */
   readonly busyWaitMs: Volatile<number>
   /** Model ids whose sessions see the `unload_model` tool flag. */
   readonly flagModels: Volatile<readonly string[]>
 }
+
+/** The shipped default of {@link Config.minGainMb}, mirrored by the hook's gate. */
+export const DEFAULT_MIN_GAIN_MB = 512
 
 /** Runtime schema for {@link Config}. */
 export const Config = z.object({
@@ -78,7 +81,7 @@ export const Config = z.object({
   reserveMb: z.number().step(1).min(64).default(1536).volatile(),
   horizonMs: z.number().step(1).min(100).max(60_000).default(3000).volatile(),
   minGrowthMb: z.number().step(1).min(1).default(256).volatile(),
-  osBaselineMb: z.number().step(1).min(0).default(6144).volatile(),
+  minGainMb: z.number().step(1).min(1).default(DEFAULT_MIN_GAIN_MB).volatile(),
   busyWaitMs: z.number().step(1).min(0).max(120_000).default(10_000).volatile(),
   flagModels: z.array(z.string()).default([]).volatile(),
 })
