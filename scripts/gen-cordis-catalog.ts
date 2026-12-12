@@ -137,6 +137,8 @@ export const SERVICE_PAGE: Record<string, string> = {
   systemPrompt: 'system-prompt.md',
   jobs: 'jobs.md',
   modelUnload: 'tools.md',
+  // fork(apps): the app tools' panel remote.
+  appRunner: 'computer-use.md',
   jobController: 'jobs.md',
   sessionTelemetry: 'session-telemetry.md',
   liveshareShares: 'liveshare.md',
@@ -261,6 +263,8 @@ export const EVENT_SCOPE_PAGE: Record<string, string> = {
   'session-telemetry': 'session-telemetry.md',
   'feedback': 'feedback.md',
   'tools': 'tools.md',
+  // fork(apps): the app tools' `apps/changed`.
+  'apps': 'computer-use.md',
   'user-questions': 'user-questions.md',
   'webserver': 'web-server.md',
   'workflow': 'workflow.md',
@@ -993,6 +997,12 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   Profile: 'resolved profile layers are owned by packages/boot/app-boot/README.md',
   PatchOptions: 'Include patch entries are owned by vendor/include (vendored upstream)',
   McpResourceProvider: 'scoped resource provider is owned by packages/mcp/mcp-resources/README.md',
+  // fork(apps): the Apps panel's request and result contracts.
+  AppsStatusRequest: 'panel request and result contracts are owned by packages/computer-use/app-runner/README.md',
+  AppsTargetRequest: 'panel request and result contracts are owned by packages/computer-use/app-runner/README.md',
+  AppsInputRequest: 'panel request and result contracts are owned by packages/computer-use/app-runner/README.md',
+  AppsStatus: 'panel request and result contracts are owned by packages/computer-use/app-runner/README.md',
+  AppsFrame: 'panel request and result contracts are owned by packages/computer-use/app-runner/README.md',
   'z.ZodType': 'Zod response validation API is owned by https://zod.dev/packages/zod',
   Socket: 'Node.js byte stream API is owned by https://nodejs.org/api/net.html#class-netsocket',
   z: 'schemastery schema constructor is owned by vendor/schemastery (vendored upstream)',

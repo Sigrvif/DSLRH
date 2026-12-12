@@ -1,0 +1,177 @@
+---
+description: "The app tools: the model starts, reads, and drives programs and web pages off the user's screen and without taking focus, and the user follows and steps in from the Apps panel."
+kind: "package-reference"
+---
+
+# @deepseek-ai/dsh-app-runner
+
+## Summary
+
+Start, read, and drive any program or web page without taking the user's focus: `app_start`, `app_look`, `app_click`, `app_type`, `app_key`, `app_go`, and `app_stop` let nothing the model does raise a window, switch a tab, or move the keyboard. Each action returns the target's new state as a numbered list of elements, so an action costs one call; the seven schemas cost 713 tokens per request. Bringing a target in front of the user starts with the user, never with the model. A driver for the kind of target is required, and this package ships none.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+-----
+
+<a id="use-this-package"></a>
+## Use this package
+
+Mount it at the host plane beside the tool plugins. It needs `ctx.tools` and `ctx.llm`, and stores screenshots when an attachment store is mounted.
+
+This package is the core every platform shares: the tools, the runner that owns each session's targets and keeps operations in order, the observation text, and the panel remote. How programs actually run is a driver, and a build adds its drivers in `src/drivers.ts`. A kind of target works once a driver for it exists; without one its tools are still offered, and `app_start` answers that running programs — or opening web pages — is not available on this system.
+
+### When to choose it
+
+Choose it wherever a model should use a program rather than a shell — a GUI tool, an installer, a game, a web app — and the user's own screen must stay theirs: no window coming forward, no tab switching, no focus leaving what the user is doing. Programs and web pages share one surface, so the model does not learn two APIs.
+
+### Minimal configuration
+
+| Field | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | Master switch; `false` offers the tools to no model. |
+| `models` | `[]` | Models that get the tools; empty means every model. |
+| `maxElements` | `400` | The most elements one observation lists (10 to 2000). |
+
+Every field is volatile: an edit lands on the next request without remounting.
+
+### The tools
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `app_start` | `command` with `args` and `cwd`, or `url`; `name` optional | The first observation |
+| `app_look` | `app`; `element` to list only what is inside it; `screenshot` for models that view images | The UI as a numbered list |
+| `app_click` | `app`; `element`, or `x` and `y`, or `scroll` (`up`, `down`, `left`, `right`) | The new observation |
+| `app_type` | `app`, `text`; `element` to replace an editable element's content | The new observation |
+| `app_key` | `app`, `key` — `Return`, `ctrl+s` | The new observation |
+| `app_go` | `app`, `url` (web pages only) | The new observation |
+| `app_stop` | `app` | `Closed <name>.` |
+
+A target is named by the model, or after its program (the file name, without `.exe`), or after the host of its web address. A second target of the same name gets ` 2`, ` 3`, … appended, and names match without regard to case.
+
+### What a refusal says
+
+A tool call that cannot do what was asked does not fail: its result is the reason, written for the model. An unknown name lists the names that are running. An element number outside the last observation says to look again. An element that changed under its number is refused with the app's current state included, so the model need not call `app_look` first. An app that closed while it was driven is reported as closed. A driver's own failure arrives as `Could not <action> <name>: <reason>`.
+
+### The panel remote
+
+The `appRunner` service (`AppRunnerService`) is what the Apps panel calls. It is the user's side of the feature: no tool of the model's calls it.
+
+| Method | Request | Result |
+|---|---|---|
+| `status` | `AppsStatusRequest`: `sessionId` | `AppsStatus` — the session's targets (`AppsTarget`: name, title, kind, size, pid when there is one, `canShow`), its action log (`AppsLogEntry`: time, target, action, failed), and `unavailable`, the reason programs or pages cannot run here when they cannot |
+| `frame` | `AppsTargetRequest`: `sessionId`, `app` | `AppsFrame` — the target's window as `png` bytes, with its `width` and `height` |
+| `show` | `AppsTargetRequest` | Brings the target to the user |
+| `hide` | `AppsTargetRequest` | Sends the target back to the background |
+| `stop` | `AppsTargetRequest` | Closes the target and the program behind it |
+| `input` | `AppsInputRequest`: the target and one `event` | Forwards a pointer, wheel, or key event from the panel's live view |
+
+A refusal reaches the panel as a `RemoteError` with the code `appRunner/<reason>` — `unknown-app`, `range`, `stale`, `gone`, `unavailable`, `unsupported`, `failed` — and the same message the model would read.
+
+### Events
+
+| Event | Payload | When |
+|---|---|---|
+| `apps/changed` | `sessionId` | A session's targets or its action log changed |
+
+Targets are closed by `app_stop`, by the panel's Stop, when their session is disposed, and when the plugin shuts down — which also closes whatever ran them.
+
+-----
+
+<a id="understand-the-implementation"></a>
+## Understand the implementation
+
+<details>
+<summary>Implementation internals — click to expand</summary>
+
+| Source | Owns |
+|---|---|
+| `src/driver.ts` | The seam: `Driver` (start, observe, click, type, key, go, frame, input, show, hide, alive, stop, dispose) and `DriverTable`, the factories a build provides by kind of target. |
+| `src/drivers.ts` | Which drivers this build can create. |
+| `src/runner.ts` | Targets per session, one operation at a time, the action log, the check behind an element number, and shutdown. |
+| `src/observe.ts` | The observation text and the element identity behind the stale check. |
+| `src/tools.ts` | The seven tool definitions and how a result carries text and an image. |
+| `src/index.ts` | The plugin: which models get the tools, the per-model `screenshot` parameter, screenshot storage, the session cleanup. |
+| `src/service.ts` | The `appRunner` remote and how a refusal reaches the panel. |
+| `src/error.ts` | `AppError`, the one failure type: a code, and a message written for the model. |
+| `src/types.ts` | What a driver reports, a tool returns, and the panel asks for; the `appRunner/*` error codes. |
+
+The runner keeps one order and one owner. A session gets its own app driver with its first program and loses it with its last target; the page driver is one for the whole host, created by the first page. Starts and stops of a session keep their order, and nothing the model or the panel asks of one target interleaves: the runner hands a driver one operation at a time. An element number is resolved against a fresh observation and refused when the element at that number no longer has the same reference, role, and name. A program whose first look fails is closed again at once, so nothing runs unowned. A start that was queued behind its session's release is refused rather than run on a closed session.
+
+</details>
+
+-----
+
+<a id="model-experience"></a>
+## Model Experience
+
+### The seven app tools
+
+#### What the model sees
+
+Seven tools on every request of a model they are offered to — `app_start`, `app_look`, `app_click`, `app_type`, `app_key`, `app_go`, `app_stop` — each with its description and parameters, and nothing else: no system-prompt section, no standing instruction. `app_look` carries the `screenshot` parameter only for a model whose catalog entry lists image input; for every other model the parameter is absent from what the model receives.
+
+#### Token effect
+
+Fixed: 713 tokens for all seven as a model receives them (o200k_base tokenizer; 707 with cl100k_base, 739 by the harness's characters-per-four estimate), on every request of an offered model — `app_start` 134, `app_click` 129, `app_look` 108, `app_type` 93, `app_key` 86, `app_go` 72, `app_stop` 47. Zero for a model outside `models` and for every model while `enabled` is `false`, because the tools are then not offered at all.
+
+#### KV Cache effect
+
+Prefix-stable. The declarations are identical from one request to the next, so whatever a provider folds into its cached prefix from them does not change. The block changes only when the model changes — another model in `models`, or a switch to one that cannot view images and so receives `app_look` without `screenshot` — and that request is not a prefix match with the earlier ones.
+
+### An observation
+
+#### What the model sees
+
+Text, always. A header line such as `app "notepad" — window "Untitled - Notepad"` — a web page is headed by its address, and a narrowed look adds ` — inside [4] …` — then one line per element: its number, indentation by nesting, the role, the accessible name, the value when it differs from the name, the states that matter (`checked`, `disabled`, `editable`, `expanded`, `focused`, `modal`, `pressed`, `read-only`, `selected`), and its box in window pixels where the program reports positions: `[4] entry "Search" = "cats" (editable focused) @ 1,2 30x20`. A refusal that carries the current state uses the same text.
+
+#### Token effect
+
+Capped and data-dependent. A name or a value is cut at 160 characters, the list stops at `maxElements` elements or at 24,000 characters with a line saying so, and `app_look { element }` narrows it to one element. A small dialog is about 120 tokens; no observation exceeds roughly 6,000.
+
+#### KV Cache effect
+
+Append-only. An observation is a tool result — a new message at the end of the conversation — and replaces nothing before it. A later observation of the same app is another new message; the earlier ones stay as they were, and compaction treats them like any other tool result.
+
+### A screenshot
+
+#### What the model sees
+
+With `app_look { screenshot: true }`, the observation's text and an image of the window, delivered as the tool result's image block with a line naming its size — `Screenshot: 1280x800 pixels`, plus `scaled down from the … window; positions above count in window pixels` when the attachment store reduced it. A model that cannot view images does not receive the parameter; one that asks for a screenshot it cannot get is told `No screenshot is included: this model cannot view images.`
+
+#### Token effect
+
+Conditional: the image's cost by the provider's own image accounting, only when the model asked and only for a model that views images. The text beside it gains one line.
+
+#### KV Cache effect
+
+Append-only, like the text in the same result: the image is part of a new message and changes no earlier one.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- **Consumer-visible gap** — this package ships no driver. A build adds the way programs run (a hidden desktop, background windows, a browser tab) in `src/drivers.ts`; until a kind of target has one, its tools are offered and `app_start` is refused as unavailable. A driver must keep to the seam: it is never called twice at once on one target, it closes everything it started in `dispose`, and it brings a target to the user's screen in `show` and nowhere else.
+- **Consumer-visible gap** — the panel is a separate client package; this package emits `apps/changed` on the host and serves the remote, and forwards nothing to a client by itself.
+- The stale check compares an element's reference, role, and name. Content that changed under the same name — a counter still titled "Count", a list reordered with identical entries — is acted on; a driver that wants more gives each element a reference that follows the element itself.
+- A program that reports no accessible elements yields an empty observation, usable only by a model that views images and works from coordinates on the screenshot.
+- Two programs with the same file name are told apart only by the number appended to the second.
+- What a raw key reaches is the driver's to keep true (a key posted to one window is not a key typed into the system); the core reports the outcome and documents nothing about the route.
+- A host that is killed cannot close its apps. Making its programs exit with it is a driver's duty, not the runner's.
+
+<a id="dev-note"></a>
+### Dev Note
+
+<details>
+<summary>Working context for maintainers — click to expand</summary>
+
+Fork addition (FORK.md §1). The tools stand on upstream's `defineTool` with a `when` activation condition (`packages/core/tools`) and on the standing per-request shaper list (`registerRequestToolShaper`, the `fork(slr-unload)` seam in agent-loop), which is what removes `screenshot` per model. The activation condition also warms the per-model image lookup, so the shaper — which is synchronous — never has to guess.
+
+The tests drive a scriptable fake driver (`tests/fake-driver.ts`): the runner, the observation text, the tools over a real Agent, and the plugin mount over the real tool registry and agent loop. `src/driver.ts` is types-only and excluded from coverage like `src/types.ts`.
+
+</details>

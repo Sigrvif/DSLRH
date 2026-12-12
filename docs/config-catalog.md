@@ -382,6 +382,28 @@ export interface SearchLimits {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-api-workspace-files -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-app-runner -->
+<a id="deepseek-aidsh-app-runner"></a>
+
+## `@deepseek-ai/dsh-app-runner`
+
+- `inject`: `tools` · `llm`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/computer-use/app-runner/src/config.ts:11`](../packages/computer-use/app-runner/src/config.ts)
+
+```ts config-catalog
+/** The live settings, resolved by the schema. */
+export interface Config {
+  /** Master switch; `false` offers the tools to no model. */
+  readonly enabled: Volatile<boolean>
+  /** Models that get the tools; empty means every model. */
+  readonly models: Volatile<readonly string[]>
+  /** The most elements one observation lists. */
+  readonly maxElements: Volatile<number>
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-app-runner -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-attachment-local -->
 <a id="deepseek-aidsh-attachment-local"></a>
 

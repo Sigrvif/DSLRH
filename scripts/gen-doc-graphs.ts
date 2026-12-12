@@ -123,6 +123,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     consumers: ['tool-bash', 'tool-pwsh'],
     note: 'Frees the SLR Runtime model around heavy foreground commands; the shell tools probe its presence to advertise unload_model.',
   },
+  // fork(apps): the app tools' panel remote.
+  {
+    key: 'appRunner',
+    pkg: 'app-runner',
+    title: 'App tools: targets off the user\'s screen',
+    mode: 'service',
+    note: 'Serves the Apps panel with a session\'s targets and action log, window frames, and the user\'s show, hide, stop, and input requests; the model\'s app_* tools never bring a target to the screen.',
+  },
   {
     key: 'pluginRecommendations',
     pkg: 'plugin-recommendations',

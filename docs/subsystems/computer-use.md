@@ -48,6 +48,58 @@ The [decision record](../../.agents/notes/implemented/architecture/2026-09-12-co
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxapprunner--apprunnerservice"></a>
+
+### `ctx.appRunner` — `AppRunnerService`
+
+The panel's window on the app tools: one session's targets and action log, a target's window as an image, and the user's own requests for a target — bring it forward, send it back, close it, and type or click in it. Bringing a target forward starts here, at the user's request; no tool of the model's reaches it.
+
+```ts cordis-catalog
+/**
+ * The session's targets and action log.
+ * @param request - the session to report on.
+ * @returns the targets, the log, and what cannot run on this system when something cannot.
+ */
+@Remote status(request: AppsStatusRequest): Promise<AppsStatus>
+
+/**
+ * A target's window as PNG bytes, for the panel's live view.
+ * @param request - the session and the target to capture.
+ * @returns the encoded image and its size in pixels.
+ */
+@Remote async frame(request: AppsTargetRequest): Promise<AppsFrame>
+
+/**
+ * Brings a target to the user, from the panel's button.
+ * @param request - the session and the target to bring forward.
+ * @returns when the target is in front of the user.
+ */
+@Remote('show') async show(request: AppsTargetRequest): Promise<void>
+
+/**
+ * Gives a target back to the background, from the panel's button.
+ * @param request - the session and the target to send back.
+ * @returns when the target is off the user's screen again.
+ */
+@Remote('hide') async hide(request: AppsTargetRequest): Promise<void>
+
+/**
+ * Closes a target and the program behind it, from the panel's Stop button.
+ * @param request - the session and the target to close.
+ * @returns when the target is closed.
+ */
+@Remote('stop') async stop(request: AppsTargetRequest): Promise<void>
+
+/**
+ * Forwards one input device event from the panel's live view.
+ * @param request - the session, the target, and the event to forward.
+ * @returns when the event reached the target.
+ */
+@Remote('input') async input(request: AppsInputRequest): Promise<void>
+```
+
+Source: [`packages/computer-use/app-runner/src/service.ts`](../../packages/computer-use/app-runner/src/service.ts)
+
 <a id="ctxcomputeruse--computeruseregistry"></a>
 
 ### `ctx.computerUse` — `ComputerUseRegistry`
@@ -132,4 +184,28 @@ Browser controls for provider-owned native permission and application decisions.
 ```
 
 Source: [`packages/experimental/cua/src/access.ts`](../../packages/experimental/cua/src/access.ts)
+
+<a id="apps-events"></a>
+
+### `apps/*` events
+
+<a id="appschanged--emit"></a>
+
+#### `apps/changed` — emit
+
+A session's targets or its action log changed: one started or closed, or an action was logged.
+
+```ts cordis-catalog
+/**
+ * A session's targets or its action log changed: one started or closed,
+ * or an action was logged.
+ * @mode emit
+ * @param sessionId - the session whose targets or log changed.
+ */
+'apps/changed'(sessionId: SessionId): void
+```
+
+Types: [SessionId](core.md)
+
+Source: [`packages/computer-use/app-runner/src/events.ts`](../../packages/computer-use/app-runner/src/events.ts)
 <!-- END GENERATED cordis-surface -->

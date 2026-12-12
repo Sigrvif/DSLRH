@@ -499,6 +499,8 @@
     { "path": "./packages/deliverables/change-report" },
     // fork(slr-unload): the model-unload plugin.
     { "path": "./packages/llm/slr-unload" },
+    // fork(apps): the app tools — the model runs programs and web pages off the user's screen.
+    { "path": "./packages/computer-use/app-runner" },
     { "path": "./packages/fs/fs" },
     { "path": "./packages/fs/fs-local" },
     { "path": "./packages/fs/fs-patch" },

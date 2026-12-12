@@ -460,6 +460,49 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'appRunner',
+    summary: 'The panel\'s window on the app tools: one session\'s targets and action log, a target\'s window as an image, and the user\'s own requests for a target — bring it forward, send it back, close it, and type or click in it.',
+    description: 'The panel\'s window on the app tools: one session\'s targets and action log, a target\'s window as an image, and the user\'s own requests for a target — bring it forward, send it back, close it, and type or click in it. Bringing a target forward starts here, at the user\'s request; no tool of the model\'s reaches it.',
+    methods: [
+      {
+        signature: '@Remote status(request: AppsStatusRequest): Promise<AppsStatus>',
+        description: 'The session\'s targets and action log.',
+        parameters: [{ name: 'request', description: 'the session to report on.' }],
+        returns: 'the targets, the log, and what cannot run on this system when something cannot.',
+      },
+      {
+        signature: '@Remote async frame(request: AppsTargetRequest): Promise<AppsFrame>',
+        description: 'A target\'s window as PNG bytes, for the panel\'s live view.',
+        parameters: [{ name: 'request', description: 'the session and the target to capture.' }],
+        returns: 'the encoded image and its size in pixels.',
+      },
+      {
+        signature: '@Remote(\'show\') async show(request: AppsTargetRequest): Promise<void>',
+        description: 'Brings a target to the user, from the panel\'s button.',
+        parameters: [{ name: 'request', description: 'the session and the target to bring forward.' }],
+        returns: 'when the target is in front of the user.',
+      },
+      {
+        signature: '@Remote(\'hide\') async hide(request: AppsTargetRequest): Promise<void>',
+        description: 'Gives a target back to the background, from the panel\'s button.',
+        parameters: [{ name: 'request', description: 'the session and the target to send back.' }],
+        returns: 'when the target is off the user\'s screen again.',
+      },
+      {
+        signature: '@Remote(\'stop\') async stop(request: AppsTargetRequest): Promise<void>',
+        description: 'Closes a target and the program behind it, from the panel\'s Stop button.',
+        parameters: [{ name: 'request', description: 'the session and the target to close.' }],
+        returns: 'when the target is closed.',
+      },
+      {
+        signature: '@Remote(\'input\') async input(request: AppsInputRequest): Promise<void>',
+        description: 'Forwards one input device event from the panel\'s live view.',
+        parameters: [{ name: 'request', description: 'the session, the target, and the event to forward.' }],
+        returns: 'when the event reached the target.',
+      },
+    ],
+  },
+  {
     key: 'attachments',
     summary: 'Immutable binary attachment service.',
     description: 'Immutable binary attachment service. Implementations validate bytes before publishing a reference.',
@@ -4803,6 +4846,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'req', description: 'pending approval request.' }],
   },
   {
+    name: 'apps/changed',
+    mode: 'emit',
+    signature: '\'apps/changed\'(sessionId: SessionId): void',
+    summary: 'A session\'s targets or its action log changed: one started or closed, or an action was logged.',
+    description: 'A session\'s targets or its action log changed: one started or closed, or an action was logged.',
+    parameters: [{ name: 'sessionId', description: 'the session whose targets or log changed.' }],
+  },
+  {
     name: 'authorization/settled',
     mode: 'emit',
     signature: '\'authorization/settled\'(key: CredentialKey, settlement: AuthorizationSettlement): void',
@@ -5531,6 +5582,34 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ApprovalRequestEvent {\n    readonly agent: Agent;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly signal?: AbortSignal;\n}',
   },
   {
+    name: 'AppsFrame',
+    declaration: 'export interface AppsFrame {\n    readonly png: Uint8Array;\n    readonly width: number;\n    readonly height: number;\n}',
+  },
+  {
+    name: 'AppsInputRequest',
+    declaration: 'export interface AppsInputRequest extends AppsTargetRequest {\n    readonly event: InputEvent;\n}',
+  },
+  {
+    name: 'AppsLogEntry',
+    declaration: 'export interface AppsLogEntry {\n    readonly at: number;\n    readonly app: string;\n    readonly action: string;\n    readonly failed: boolean;\n}',
+  },
+  {
+    name: 'AppsStatus',
+    declaration: 'export interface AppsStatus {\n    readonly targets: readonly AppsTarget[];\n    readonly log: readonly AppsLogEntry[];\n    readonly unavailable?: string;\n}',
+  },
+  {
+    name: 'AppsStatusRequest',
+    declaration: 'export interface AppsStatusRequest {\n    readonly sessionId: string;\n}',
+  },
+  {
+    name: 'AppsTarget',
+    declaration: 'export interface AppsTarget {\n    readonly name: string;\n    readonly title: string;\n    readonly kind: \'app\' | \'page\';\n    readonly width: number;\n    readonly height: number;\n    readonly pid?: number;\n    readonly canShow: boolean;\n}',
+  },
+  {
+    name: 'AppsTargetRequest',
+    declaration: 'export interface AppsTargetRequest {\n    readonly sessionId: string;\n    readonly app: string;\n}',
+  },
+  {
     name: 'ArchiveSessionOptions',
     declaration: 'export interface ArchiveSessionOptions {\n    readonly stopActivity?: boolean;\n}',
   },
@@ -5685,6 +5764,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BindingOrigin',
     declaration: 'export type BindingOrigin = \'created\' | \'referenced\' | \'discovered\' | \'tracked\';',
+  },
+  {
+    name: 'Box',
+    declaration: 'export interface Box {\n    readonly x: number;\n    readonly y: number;\n    readonly width: number;\n    readonly height: number;\n}',
   },
   {
     name: 'BoxProps',
@@ -6633,6 +6716,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'IndexInjectionPlacement',
     declaration: 'export type IndexInjectionPlacement = \'head\' | \'body\';',
+  },
+  {
+    name: 'InputEvent',
+    declaration: 'export type InputEvent = {\n    readonly type: \'pointerMove\';\n    readonly x: number;\n    readonly y: number;\n} | {\n    readonly type: \'pointerDown\' | \'pointerUp\';\n    readonly x: number;\n    readonly y: number;\n    readonly button: \'left\' | \'middle\' | \'right\';\n} | {\n    readonly type: \'wheel\';\n    readonly x: number;\n    readonly y: number;\n    readonly deltaX: number;\n    readonly deltaY: number;\n} | {\n    readonly type: \'keyDown\' | \'keyUp\';\n    readonly key: string;\n};',
   },
   {
     name: 'InspectOptions',

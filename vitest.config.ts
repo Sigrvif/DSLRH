@@ -260,6 +260,8 @@ export default defineConfig({
       // them inside the unit process, so real subprocess/Worker tests cover their thin entry glue.
       exclude: [
         'packages/*/*/src/types.ts',
+        // fork(apps): the driver seam of the app tools is types-only under its own name.
+        'packages/computer-use/app-runner/src/driver.ts',
         'packages/*/*/src/bin.ts',
         'packages/*/*/src/worker.ts',
         // The built Node entry invokes the independently covered process bootstrap through fd 7.

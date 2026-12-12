@@ -143,6 +143,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
+| `@deepseek-ai/dsh-app-runner` | yes | The app tools: the model starts, reads and drives programs and web pages off the user's screen and without taking focus, watched in the Apps panel (fork addition) |
 | `@deepseek-ai/dsh-computer-use` | no | Exclusive named computer-use provider registration |
 
 ## context
