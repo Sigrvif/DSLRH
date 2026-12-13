@@ -90,6 +90,14 @@ assemble() {
       cp "$REPO/bundle/launchers/$f" "$stage/$f"
       chmod +x "$stage/$f"
     done
+    # fork(apps): the private desktop's runtime — fetched fresh from Debian,
+    # hash-checked, closure-verified, and verified again right here; nothing
+    # of the machine's graphics stack is bundled (see compositor-runtime.py).
+    local index="$OUT/.staging/compositor-index/Packages.xz"
+    mkdir -p "$(dirname "$index")"
+    curl -sS -L -m 300 -o "$index" "${DEB_INDEX:-https://deb.debian.org/debian/dists/bookworm/main/binary-amd64/Packages.xz}"
+    python3 "$HERE/compositor-runtime.py" fetch "$index" "${COMPOSITOR_WORK:-$OUT/.compositor-work}" \
+      "$stage/compositor-runtime" 'sway=sway' 'grim=grim' 'xkb-data:usr/share/X11/xkb'
   else
     # cmd.exe needs CRLF whatever the checkout's line endings are.
     for f in dsh.cmd dsh-gui.cmd; do

@@ -12,6 +12,7 @@ It exists because the package's settings alone do not tell the whole story — t
 | [04-data-and-settings.md](04-data-and-settings.md) | Where is everything stored, what does each settings toggle do, which environment variables are read? |
 | [05-fork-changes.md](05-fork-changes.md) | Every deliberate difference from upstream, why it exists, and the known limitations. |
 | [06-testing-the-apps.md](06-testing-the-apps.md) | How to test the apps on your machines: the Windows helper self-test, background-window behavior, take over, a game, the browser tab; the Linux Wayland-PC checklist — and what the pod already proved |
+| [07-testing-windows.md](07-testing-windows.md) | The Windows box's step-by-step round: the one-time compile, the helper self-test, background behavior, Take over, a real program, a game, the browser tab, and the focus guarantee — with pass/fail per check |
 
 The top-level [README](../../README.md) stays operational: starting, connecting to SLR Runtime, troubleshooting, upgrading. This folder is the reference behind it.
 

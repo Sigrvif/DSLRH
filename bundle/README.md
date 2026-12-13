@@ -198,6 +198,21 @@ attention (`job_kill` stops one; `job_output`/`job_list` inspect). Closing
 the harness kills the whole process tree of everything it started; MCP
 servers and the included browser terminate through their own lifecycle.
 
+## The apps: the model runs anything, nothing it does moves your focus (2.4.49, testing build)
+
+Seven tools — `app_start`, `app_look`, `app_click`, `app_type`, `app_key`,
+`app_go`, `app_stop` — with which the model starts and drives programs and
+web pages off your screen. Linux runs them on a private per-session desktop
+(the archive now ships `compositor-runtime/`: sway and grim with their
+library closure, verified against the machine-library floor); Windows runs
+them as real windows flagged never-activate at the bottom of the stack,
+driven by a helper compiled on the machine from source the archive ships;
+web pages are background tabs of the bundled browser over WebDriver BiDi.
+The right-Sidebar **Apps** panel is the user's window on all of it — live
+view, action log, Take over, Show tab, Stop — and the model has no
+operation that raises a window or moves focus. See `docs/dslrh/05` and
+`docs/dslrh/06`/`07` for the behavior, the limits, and the testing round.
+
 ## Free the model's memory for heavy commands (2.4.48)
 
 A small model served by SLR Runtime on the same machine competes with its own tool calls for RAM, and GPU-using commands compete for VRAM the runtime keeps nearly full. The harness can now unload the served model around a heavy foreground shell command — SLR Runtime reloads it on the next request, at the cost of a full context re-prefill, so nothing fires until memory is genuinely short:

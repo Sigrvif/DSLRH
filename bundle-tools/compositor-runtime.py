@@ -22,7 +22,7 @@ package's license text is present; the recorded glibc floor is at or below
 the allowed floor; the manifest names the programs the drivers expect.
 
 Layout of <output root>:
-    bin/ (programs)   lib/ (libraries, symlinks kept)   share/ (data, licenses)
+    bin/ (programs)   lib/ (libraries, soname aliases flattened)   share/ (data, licenses)
     manifest.json
 """
 
@@ -247,7 +247,7 @@ def assemble(a, out, roots):
         for alias, (owner, target) in provider.items():
             if target == real and alias != os.path.basename(real):
                 link = os.path.join(out, 'lib', alias)
-                if not os.path.exists(link): os.symlink(os.path.basename(real), link)
+                if not os.path.exists(link): shutil.copy2(real, link)
 
     data = []
     for name, paths in a.data.items():
@@ -261,6 +261,17 @@ def assemble(a, out, roots):
             os.makedirs(os.path.join(out, 'share', 'licenses'), exist_ok=True)
             shutil.copy2(doc, os.path.join(out, 'share', 'licenses', name))
 
+    # The archive format cannot restore symlinks, so the runtime ships
+    # flattened: every link becomes a real copy of what it points at. A link
+    # whose target has already been materialized under another name is left
+    # as the file it now is.
+    for directory, _, names in os.walk(out):
+        for name in names:
+            path = os.path.join(directory, name)
+            if not os.path.islink(path): continue
+            target = os.path.realpath(path)
+            os.unlink(path)
+            if os.path.exists(target): shutil.copy2(target, path)
     real_libs = [os.path.join(out, 'lib', p) for p in os.listdir(os.path.join(out, 'lib')) if not os.path.islink(os.path.join(out, 'lib', p))]
     floor = max((v for p in [os.path.join(out, 'bin', b) for b in os.listdir(os.path.join(out, 'bin'))] + real_libs for v in versions(p)), key=vkey, default='GLIBC_0')
     if vkey(floor) > vkey(FLOOR):
