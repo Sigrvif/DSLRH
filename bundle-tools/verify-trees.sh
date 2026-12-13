@@ -168,6 +168,33 @@ while IFS= read -r name; do
 done < <(ls -A "$TREE/app" 2>/dev/null)
 if [ -z "$stray" ]; then pass "app/ holds only the deployed package"; else fail "stray entries in app/:$stray"; fi
 
+# fork(apps): the compositor runtime is a Linux-tree deliverable and must not
+# leak into the Windows tree. The manifest check itself lives in
+# compositor-runtime.py verify; here only the presence/absence and the
+# manifest's programs are asserted.
+case "$PLATFORM" in
+  linux)
+    if [ -f "$TREE/compositor-runtime/manifest.json" ] && [ -x "$TREE/compositor-runtime/bin/sway" ] \
+       && [ -x "$TREE/compositor-runtime/bin/grim" ]; then
+      pass "compositor-runtime/ carries the manifest, sway and grim"
+    else
+      fail "compositor-runtime/ incomplete (manifest.json, bin/sway, bin/grim)"
+    fi
+    if python3 "$(dirname "$0")/compositor-runtime.py" verify "$TREE/compositor-runtime" >/dev/null 2>&1; then
+      pass "compositor-runtime verify passes"
+    else
+      fail "compositor-runtime verify failed (run it directly for the list)"
+    fi
+    ;;
+  windows)
+    if [ -e "$TREE/compositor-runtime" ]; then
+      fail "compositor-runtime/ must not ship in the Windows tree"
+    else
+      pass "no compositor-runtime/ in the Windows tree"
+    fi
+    ;;
+esac
+
 if [ "$failures" -eq 0 ]; then
   echo "verify-trees: $TREE ($PLATFORM) passed every check"
 else

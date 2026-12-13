@@ -2981,6 +2981,9 @@ importers:
       '@deepseek-ai/dsh-app-boot':
         specifier: workspace:*
         version: link:../../boot/app-boot
+      '@deepseek-ai/dsh-app-runner':
+        specifier: workspace:*
+        version: link:../../computer-use/app-runner
       '@deepseek-ai/dsh-change-report':
         specifier: workspace:*
         version: link:../../deliverables/change-report
@@ -3155,6 +3158,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-sidebar':
         specifier: workspace:*
         version: link:../../client/ui-sidebar
+      '@deepseek-ai/dsh-client-ui-sidebar-apps':
+        specifier: workspace:*
+        version: link:../../client/ui-sidebar-apps
       '@deepseek-ai/dsh-client-ui-sidebar-browser':
         specifier: workspace:*
         version: link:../../client/ui-sidebar-browser

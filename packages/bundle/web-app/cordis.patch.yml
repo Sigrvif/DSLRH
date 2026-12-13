@@ -452,6 +452,14 @@
     - id: slr-unload
       name: '@deepseek-ai/dsh-slr-unload'
 
+    # fork(apps): the seven app_* tools — the model starts, reads, and drives
+    # programs and web pages off the user's screen and without taking focus.
+    # Its drivers (Linux private desktop, Windows background windows, web
+    # background tabs) ship in the same package; the panel that watches them
+    # is ui-sidebar-apps. See packages/computer-use/app-runner.
+    - id: app-runner
+      name: '@deepseek-ai/dsh-app-runner'
+
 
     - id: ui-workspace
       name: '@deepseek-ai/dsh-client-ui-workspace'
@@ -537,6 +545,11 @@
     # fork(mcp-ui): the MCP Servers settings page over the mcpManager remote.
     - id: ui-settings-mcp
       name: '@deepseek-ai/dsh-client-ui-settings-mcp'
+
+    # fork(apps): the right-Sidebar Apps tab — the user's window on what the
+    # model runs, with Take over, Show tab, and Stop.
+    - id: ui-sidebar-apps
+      name: '@deepseek-ai/dsh-client-ui-sidebar-apps'
 
     # Model selection: the /model popupSelect + composer seat over session.models.
     - id: ui-model-selection

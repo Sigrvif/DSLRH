@@ -152,6 +152,8 @@
     { "path": "./packages/client/ui-fork-change-report" },
     // fork(slr-unload): the model-unload plugin.
     { "path": "./packages/client/ui-fork-slr-unload" },
+    // fork(apps): the right-Sidebar Apps tab.
+    { "path": "./packages/client/ui-sidebar-apps" },
     { "path": "./packages/client/ui-model-selection" },
     { "path": "./packages/client/ui-agent-preset" },
     { "path": "./packages/client/ui-permission-presets" },
