@@ -483,7 +483,8 @@ describe('a D-Bus connection', () => {
     connection.serve('/org/a', {
       'org.a.I': {
         Boom: () => { throw new Error('no') },
-        Wordless: () => Promise.reject('bad'),
+        // A rejection that is not an Error is the case under test: the failure reply stringifies it.
+        Wordless: () => Promise.reject('bad'), // oxlint-disable-line typescript/prefer-promise-reject-errors
         Nope: () => { throw new DBusError('org.a.Custom', 'custom') },
       },
     })

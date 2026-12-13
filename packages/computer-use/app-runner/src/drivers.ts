@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { linuxDrivers, runtimeRoot } from './linux/index.ts'
+import { windowsDrivers } from './win/index.ts'
 import type { Config, Compositor } from './config.ts'
 import type { DriverTable } from './driver.ts'
 
@@ -41,6 +42,8 @@ export function screenSize(screen: string): { width: number; height: number } {
  * @returns the table of driver factories.
  */
 export function driversFor(ctx: Context, config: Config): DriverTable {
+  /* v8 ignore next 1 -- this machine is Linux; the Windows wiring runs on Windows. */
+  if (process.platform === 'win32') return windowsDrivers({ home: join(resolveDshHome(), 'app-runner'), spawn: ctx.subprocess.spawn.bind(ctx.subprocess), log: (line) => { ctx.logger.warn(`app-runner: ${line}`) } })
   /* v8 ignore next 1 -- this machine is Linux; the empty table is the other platforms' wiring. */
   if (process.platform !== 'linux') return {}
   const compositor: Compositor = config.compositor.get()
