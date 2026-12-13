@@ -27,6 +27,7 @@ function fakeServices() {
     bodyInject: undefined as { inject: (sessionId: string) => unknown } | undefined,
     titleInject: undefined as { inject: () => unknown } | undefined,
     mounted: false,
+    unmounted: false,
     disposers: [] as Array<() => void>,
     changeHandlers: [] as ((sessionId: unknown) => void)[],
     opened: 0,
@@ -64,7 +65,7 @@ function fakeServices() {
     },
     remote: {
       appRunner: {},
-      $mount: async () => { recordings.mounted = true; return () => {} },
+      $mount: async () => { recordings.mounted = true; return () => { recordings.unmounted = true } },
       $on: (_event: string, handler: (sessionId: unknown) => void) => {
         recordings.changeHandlers.push(handler)
         return () => {}
@@ -229,9 +230,9 @@ describe('the mount', () => {
     expect(bodyProps?.t('type.label')).toBe('Apps')
     const titleProps = recordings.titleInject?.inject() as { label: () => string } | undefined
     expect(titleProps?.label()).toBe('Apps')
-    // The mount disposer releases the remote mount.
-    for (const disposer of recordings.disposers) disposer()
-    await Promise.resolve()
-    expect(recordings.mounted).toBe(true)
+    // Disposing the context runs the mount effect's cleanup, which releases
+    // the mounted namespace through its own disposer.
+    await ctx.fiber.dispose()
+    await vi.waitFor(() => { expect(recordings.unmounted).toBe(true) })
   })
 })
