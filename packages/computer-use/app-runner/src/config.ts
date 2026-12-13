@@ -11,6 +11,9 @@ import z from '@deepseek-ai/schemastery'
 /** The compositor a Linux desktop runs: the archive's own, or one installed on the machine. */
 export type Compositor = 'bundled' | 'installed'
 
+/** Whether pages run in the bundled browser. */
+export type Browser = 'bundled' | 'off'
+
 /** The live settings, resolved by the schema. */
 export interface Config {
   /** Master switch; `false` offers the tools to no model. */
@@ -27,6 +30,8 @@ export interface Config {
   readonly compositorPath: Volatile<string>
   /** The graphics card's render node; empty means the machine's default. */
   readonly gpuDevice: Volatile<string>
+  /** Whether pages run in the bundled browser. */
+  readonly browser: Volatile<Browser>
 }
 
 /** Runtime schema for {@link Config}. */
@@ -38,4 +43,5 @@ export const Config = z.object({
   compositor: z.union([z.const('bundled'), z.const('installed')]).default('bundled').volatile(),
   compositorPath: z.string().default('').volatile(),
   gpuDevice: z.string().default('').volatile(),
+  browser: z.union([z.const('bundled'), z.const('off')]).default('bundled').volatile(),
 })

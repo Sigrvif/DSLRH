@@ -11,7 +11,10 @@ import { SessionId } from '@deepseek-ai/dsh-session'
 import type { ToolExecutionToken, ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { existsSync, mkdtempSync, rmSync, unlinkSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Config } from '../src/config.ts'
 import type { Driver, DriverTable } from '../src/driver.ts'
 import { AppError } from '../src/error.ts'
@@ -21,12 +24,25 @@ import { forPanel } from '../src/service.ts'
 import { fakeDriver, image, type FakeDriver, type FakeDriverOptions } from './fake-driver.ts'
 
 const contexts: Context[] = []
+const homes: string[] = []
+let savedHome: string | undefined
+beforeEach(() => {
+  // The mount writes the browser-port request beside the harness home; the
+  // tests keep that inside their own temporary home.
+  savedHome = process.env.DSH_HOME
+  const home = mkdtempSync(join(tmpdir(), 'dsh-apply-'))
+  homes.push(home)
+  process.env.DSH_HOME = home
+})
 afterEach(async () => {
   for (const ctx of contexts.splice(0)) await ctx.fiber.dispose()
+  if (savedHome === undefined) delete process.env.DSH_HOME
+  else process.env.DSH_HOME = savedHome
+  for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
 })
 
 /** Volatile getters over fixed values, in the shape the loader produces. */
-function configWith(values: Partial<{ enabled: boolean; models: string[] }> = {}): Config {
+function configWith(values: Partial<{ enabled: boolean; models: string[]; browser: 'bundled' | 'off' }> = {}): Config {
   return {
     enabled: { get: () => values.enabled ?? true },
     models: { get: () => values.models ?? [] },
@@ -35,6 +51,7 @@ function configWith(values: Partial<{ enabled: boolean; models: string[] }> = {}
     compositor: { get: () => 'bundled' as const },
     compositorPath: { get: () => '' },
     gpuDevice: { get: () => '' },
+    browser: { get: () => values.browser ?? 'bundled' },
   }
 }
 
@@ -177,6 +194,17 @@ function withScreenshot(w: World, driver = 0): void {
 }
 
 describe('which models get the tools', () => {
+  it('asks the launcher for a browser port when pages are on, and not when off', async () => {
+    const marker = () => join(process.env.DSH_HOME ?? '', 'app-runner', 'browser-port.requested')
+    const mounted = await world()
+    expect(existsSync(marker())).toBe(true)
+    await mounted.ctx.fiber.dispose()
+    unlinkSync(marker())
+    const off = await world(configWith({ browser: 'off' }))
+    expect(existsSync(marker())).toBe(false)
+    await off.ctx.fiber.dispose()
+  })
+
   it('offers all seven to every model, and none while disabled', async () => {
     const on = await world()
     expect(await offered(on, await on.agent('any-model'))).toEqual(TOOLS)

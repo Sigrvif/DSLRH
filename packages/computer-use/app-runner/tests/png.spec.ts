@@ -6,7 +6,7 @@
  */
 import { inflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { crc32, encodePng, rgbaFromBgra } from '../src/png.ts'
+import { crc32, encodePng, pngSize, rgbaFromBgra } from '../src/png.ts'
 
 /** The PNG checksum recomputed without the table, for the cross-check. */
 function slowCrc(data: Uint8Array, from: number, to: number): number {
@@ -75,5 +75,17 @@ describe('the PNG encoder', () => {
 
   it('swaps the screen byte order into the encoder\'s', () => {
     expect([...rgbaFromBgra(Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]))]).toEqual([3, 2, 1, 4, 7, 6, 5, 8])
+  })
+})
+
+describe('the size reader', () => {
+  it('reads the header of its own output, and refuses anything else', () => {
+    const png = encodePng(7, 3, new Uint8Array(7 * 3 * 4))
+    expect(pngSize(png)).toEqual({ width: 7, height: 3 })
+    expect(() => pngSize(png.subarray(0, 10))).toThrow('not a PNG with a header')
+    const wrong = Uint8Array.from(png)
+    wrong[0] = 0
+    expect(() => pngSize(wrong)).toThrow('not a PNG with a header')
+    expect(() => pngSize(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]))).toThrow('not a PNG with a header')
   })
 })

@@ -95,3 +95,18 @@ export function rgbaFromBgra(bgra: Uint8Array): Uint8Array {
   }
   return rgba
 }
+
+/**
+ * Reads an image's size out of a PNG's own header, so a driver that receives
+ * finished pictures can report what it got.
+ * @param png - the PNG bytes.
+ * @returns the width and height the header carries.
+ */
+export function pngSize(png: Uint8Array): { width: number; height: number } {
+  const view = Buffer.from(png)
+  const header = 8 + 8
+  if (view.length < header + 13 || !view.subarray(0, 8).equals(SIGNATURE) || view.subarray(12, 16).toString('ascii') !== 'IHDR') {
+    throw new Error('the picture is not a PNG with a header')
+  }
+  return { width: view.readUInt32BE(header), height: view.readUInt32BE(header + 4) }
+}

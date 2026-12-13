@@ -389,7 +389,7 @@ export interface SearchLimits {
 
 - `inject`: `tools` · `llm` · `subprocess`
 - `refs`: `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/computer-use/app-runner/src/config.ts:15`](../packages/computer-use/app-runner/src/config.ts)
+- `source`: [`packages/computer-use/app-runner/src/config.ts:18`](../packages/computer-use/app-runner/src/config.ts)
 
 ```ts config-catalog
 /** The live settings, resolved by the schema. */
@@ -408,10 +408,15 @@ export interface Config {
   readonly compositorPath: Volatile<string>
   /** The graphics card's render node; empty means the machine's default. */
   readonly gpuDevice: Volatile<string>
+  /** Whether pages run in the bundled browser. */
+  readonly browser: Volatile<Browser>
 }
 
 /** The compositor a Linux desktop runs: the archive's own, or one installed on the machine. */
 export type Compositor = 'bundled' | 'installed'
+
+/** Whether pages run in the bundled browser. */
+export type Browser = 'bundled' | 'off'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-app-runner -->
 

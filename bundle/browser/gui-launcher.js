@@ -157,6 +157,8 @@ function shutdown(code) {
   quitting = true
   killTree(browser)
   killTree(server)
+  // A debugging port only this run's browser held is not worth trusting again.
+  try { fs.unlinkSync(path.join(homeDir, 'app-runner', 'browser-port')) } catch (err) { /* none was written */ }
   // Give graceful shutdowns a moment, then exit regardless.
   const exitNow = () => process.exit(code)
   const guard = setTimeout(exitNow, 5000)
@@ -230,25 +232,59 @@ function openBrowser(target, profileDir, env) {
       'writable, or point DSH_HOME somewhere writable and restart.')
     return
   }
-  log('browser: ' + browserBin + ' -no-remote -profile ' + profileDir + ' --new-window <url>')
+  // When the app tools have asked for browser control (the marker the plugin
+  // writes under DSH_HOME/app-runner), the browser starts with a debugging
+  // port and the chosen port is written back for the page driver to attach
+  // to. The port is a loopback listener only, and Firefox refuses WebSocket
+  // handshakes that carry an Origin header, so a page in this browser cannot
+  // drive it.
   const args = ['-no-remote', '-profile', profileDir, '--new-window', target]
-  browser = spawn(browserBin, args, { env, stdio: 'ignore', windowsHide: true })
-  browser.on('error', (err) => fail('Could not start the bundled browser', String(err)))
-  browser.on('exit', () => {
-    browser = null
-    if (quitting) return
-    // The spawned process may have been a launcher stub that handed off to a
-    // second browser process (observed on Windows) — its exit is not the
-    // window closing. Wait until no LibreWolf process is using this bundle's
-    // profile, then stop the server and leave cleanly.
-    const recheck = () => {
+  let withDebug = Promise.resolve(args)
+  const portRequest = path.join(homeDir, 'app-runner', 'browser-port.requested')
+  if (fs.existsSync(portRequest)) {
+    withDebug = freePort().then((port) => {
+      fs.mkdirSync(path.join(homeDir, 'app-runner'), { recursive: true })
+      fs.writeFileSync(path.join(homeDir, 'app-runner', 'browser-port'), String(port))
+      log('browser: debugging port ' + port + ' (the Apps tools attach to this browser)')
+      return ['-no-remote', '-profile', profileDir, '--remote-debugging-port', String(port), '--new-window', target]
+    }, (err) => {
+      log('dsh-gui: could not choose a debugging port: ' + err)
+      return args
+    })
+  }
+  withDebug.then((finalArgs) => {
+    log('browser: ' + browserBin + ' ' + finalArgs.join(' '))
+    browser = spawn(browserBin, finalArgs, { env, stdio: 'ignore', windowsHide: true })
+    browser.on('error', (err) => fail('Could not start the bundled browser', String(err)))
+    browser.on('exit', () => {
+      browser = null
       if (quitting) return
-      browserStillRunning(profileDir, (running) => {
-        if (running) { setTimeout(recheck, 2000); return }
-        shutdown(0)
-      })
-    }
-    recheck()
+      // The spawned process may have been a launcher stub that handed off to a
+      // second browser process (observed on Windows) — its exit is not the
+      // window closing. Wait until no LibreWolf process is using this bundle's
+      // profile, then stop the server and leave cleanly.
+      const recheck = () => {
+        if (quitting) return
+        browserStillRunning(profileDir, (running) => {
+          if (running) { setTimeout(recheck, 2000); return }
+          shutdown(0)
+        })
+      }
+      recheck()
+    })
+  })
+}
+
+// A port that is free right now, for the browser to be asked to listen on.
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer()
+    probe.once('listening', () => {
+      const port = probe.address().port
+      probe.close(() => resolve(port))
+    })
+    probe.once('error', reject)
+    probe.listen(0, '127.0.0.1')
   })
 }
 
