@@ -6,8 +6,8 @@
  * @module
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { basename, delimiter, join } from 'node:path'
 import type { SubprocessHandle, SubprocessOutputReader, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { reasons } from '../error.ts'
 import { DBus } from './dbus.ts'
@@ -147,6 +147,29 @@ const COLLECT = { maxBytes: 16_000 } as const
 const GRACE_MS = 5_000
 
 /**
+ * An installed compositor's executable as a plain copy inside the desktop's
+ * directory. Distributions ship the compositor with file capabilities — Arch's
+ * sway carries `cap_sys_nice` — and a kernel or container that refuses
+ * capability exec cannot run the installed binary in place; a content copy
+ * carries none of them and runs everywhere. An unresolved name comes back as
+ * it is, and the spawn behaves like before.
+ * @param program - the compositor's name as it is on PATH.
+ * @param dir - the desktop's runtime directory, which receives the copy.
+ * @returns the copy's path, or the unchanged name when nothing on PATH resolves.
+ */
+export function compositorExecutable(program: string, dir: string): string {
+  const found = (process.env.PATH ?? '').split(delimiter)
+    .map(directory => join(directory, program))
+    .find((candidate) => {
+      try { return statSync(candidate).isFile() } catch { return false }
+    })
+  if (found === undefined) return program
+  const copy = join(dir, basename(program))
+  copyFileSync(found, copy)
+  return copy
+}
+
+/**
  * One private desktop. A session that runs programs owns one; two sessions
  * never share a desktop, so what one session's programs hold — keyboard
  * focus above all — is never another session's.
@@ -235,6 +258,7 @@ export class Desktop {
     // One renderer choice for both the bundled compositor and its installed fallback.
     const renderers = options.gpu === undefined ? {} : { WLR_RENDER_DRM_DEVICE: options.gpu }
     const swayArgv = (program: string): readonly string[] => [program, '-c', join(dir, 'sway-config'), '-d']
+    const installed = bundled === undefined ? compositorExecutable('sway', dir) : undefined
     const swayEnv = childEnv(dir, {
       SWAYSOCK: join(dir, 'sway.sock'),
       WLR_BACKENDS: 'headless',
@@ -243,7 +267,7 @@ export class Desktop {
       ...renderers,
       ...(options.runtime === undefined ? {} : { XKB_CONFIG_ROOT: join(options.runtime, 'share', 'xkb-data', 'xkb') }),
     })
-    spawn({ argv: swayArgv(bundled ?? 'sway'), cwd: dir, stdio: { stdin: 'ignore', stdout: { maxBytes: 256_000 }, stderr: { maxBytes: 256_000 } }, graceMs: GRACE_MS, env: swayEnv })
+    spawn({ argv: swayArgv(bundled ?? installed ?? 'sway'), cwd: dir, stdio: { stdin: 'ignore', stdout: { maxBytes: 256_000 }, stderr: { maxBytes: 256_000 } }, graceMs: GRACE_MS, env: swayEnv })
     let swayHandle = children.at(-1) as SubprocessHandle
     // A runtime that cannot run here falls back to an installed compositor before the failure is reported.
     const exited = await Promise.race([
@@ -253,7 +277,7 @@ export class Desktop {
     if (exited && bundled !== undefined) {
       options.log?.('the bundled compositor did not start; an installed one is tried')
       spawn({
-        argv: swayArgv('sway'),
+        argv: swayArgv(compositorExecutable('sway', dir)),
         cwd: dir,
         stdio: { stdin: 'ignore', stdout: { maxBytes: 256_000 }, stderr: { maxBytes: 256_000 } },
         graceMs: GRACE_MS,

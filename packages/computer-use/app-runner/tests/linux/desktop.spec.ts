@@ -157,8 +157,9 @@ function fakeSpawn(terminations: string[], children: FakeChild[], compositors: F
       return child
     }
     if (program.endsWith('sway')) {
-      if (options.swayExits === true && program !== 'sway') {
-        // Only the bundled compositor fails; the fallback to an installed one runs.
+      // The bundled compositor is the runtime's bin/sway; only that one fails —
+      // the fallback (an installed compositor or its copy in the desktop dir) runs.
+      if (options.swayExits === true && program.endsWith('/bin/sway')) {
         const child = new FakeChild(spec, terminations, ++counter.children, [], true)
         children.push(child)
         return child
@@ -271,12 +272,15 @@ describe.skipIf(!hasDaemon)('the private desktop', () => {
       log: (line) => { logs.push(line) },
       spawn: fakeSpawn(terminations, children, compositors, { swayExits: true }),
     })
-    void desktop
     const sways = children.filter(child => String(child.spec.argv[0]).endsWith('sway'))
     expect(sways.length).toBe(2)
+    // The bundled compositor is the runtime's bin/sway; the fallback runs a
+    // capability-free copy of the installed one, inside the desktop's directory.
     expect(sways[0]?.spec.argv[0]).toContain('bin')
-    expect(sways[1]?.spec.argv[0]).toBe('sway')
+    expect(sways[1]?.spec.argv[0]).toBe(join(desktop.dir, 'sway'))
     expect(logs).toContain('the bundled compositor did not start; an installed one is tried')
+    for (const compositor of compositors.splice(0)) compositor.stop()
+    await desktop.dispose()
   })
 
   it('reports a bus daemon that exits at once', async () => {

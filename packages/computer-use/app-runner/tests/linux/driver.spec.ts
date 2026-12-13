@@ -12,6 +12,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 import { spawn as nodeSpawn } from 'node:child_process'
 import { LinuxDesktopDriver } from '../../src/linux/index.ts'
+import { compositorExecutable } from '../../src/linux/desktop.ts'
 import { Accessibility } from '../../src/linux/atspi.ts'
 import { DBusError } from '../../src/linux/dbus.ts'
 
@@ -24,6 +25,30 @@ const hasSway = process.platform === 'linux' && systemSway !== undefined && spaw
 
 const fixtures = join(import.meta.dirname, 'fixtures')
 const windowC = join(fixtures, 'window.c')
+
+describe('the installed compositor capability-free executable', () => {
+  it('copies a binary that is on PATH and hands the copy path back', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dsh-comp-'))
+    try {
+      const copy = compositorExecutable('node', dir)
+      expect(copy).toBe(join(dir, 'node'))
+      expect(existsSync(copy)).toBe(true)
+      expect(copy).not.toBe(process.execPath)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('hands an unresolvable name back unchanged', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dsh-comp-'))
+    try {
+      expect(compositorExecutable('no-such-compositor-anywhere', dir)).toBe('no-such-compositor-anywhere')
+      expect(existsSync(join(dir, 'no-such-compositor-anywhere'))).toBe(false)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
 
 /** Compiles the GTK fixture once for the whole suite. */
 function buildFixture(dir: string): string | undefined {
