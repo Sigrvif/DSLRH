@@ -233,7 +233,7 @@ describe.skipIf(!hasDaemon || !hasGtk || !hasSway || !hasGlib)('the Linux driver
     class TreelessDriver extends LinuxDesktopDriver {
       protected override async a11y(): Promise<Accessibility> {
         // The registry's root answers an empty child list: the program registered nothing.
-        return new Accessibility((destination, path, iface, member) => {
+        return new Accessibility((_destination, path, _iface, member) => {
           const registryRoot = path === '/org/a11y/atspi/accessible/root'
           if (member === 'GetChildren' && registryRoot) return Promise.resolve([[]])
           return Promise.reject(new DBusError('org.a11y.atspi.Error.NoSuchAccessible', 'gone'))

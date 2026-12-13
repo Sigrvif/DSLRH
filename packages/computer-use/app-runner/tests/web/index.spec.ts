@@ -5,6 +5,7 @@
  * and every way the browser can be missing, silent, or refuse.
  */
 import { spawn as nodeSpawn } from 'node:child_process'
+import { Buffer } from 'node:buffer'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -15,7 +16,7 @@ import { encodePng } from '../../src/png.ts'
 import type { DriverTarget } from '../../src/driver.ts'
 import { readOutline } from '../../src/web/outline.ts'
 import { WebPageDriver, bundledBrowserPath, portFromLauncher, requestLauncherPort, webDrivers } from '../../src/web/index.ts'
-import { FakeBidi } from './fake-bidi.ts'
+import { FakeBidi, type Answer } from './fake-bidi.ts'
 
 const FIXTURE = join(import.meta.dirname, 'fixtures', 'fake-browser.mjs')
 
@@ -58,7 +59,7 @@ const OUTLINE = JSON.stringify({
 })
 
 /** A tiny picture, as the browser would return one. */
-const PICTURE = encodePng(4, 2, new Uint8Array(4 * 2 * 4).fill(9)).toString('base64')
+const PICTURE = Buffer.from(encodePng(4, 2, new Uint8Array(4 * 2 * 4).fill(9))).toString('base64')
 
 /** What the fake page answers, wherever the expression's own words decide. */
 function fakePage(_method: string, params: Record<string, unknown>): { result: Record<string, unknown> } {
@@ -108,8 +109,7 @@ function keyActions(fake: FakeBidi): { type: string; value: string }[][] {
 }
 
 /** What answers the driver's requests in an attached test. */
-type PageResult = { result: Record<string, unknown> }
-type PageAnswer = (method: string, params: Record<string, unknown>) => PageResult | Promise<PageResult>
+type PageAnswer = Answer
 
 /** Runs one test against an attached fake browser. */
 async function withPage<T>(
@@ -798,7 +798,7 @@ describe('against the real bundled browser', () => {
     if (port === undefined) {
       console.log('the origin browser said:', `${spawned.collected.stdout?.readFrom(0).text ?? ''}${spawned.collected.stderr?.readFrom(0).text ?? ''}`.slice(-800))
     }
-    expect(port, 'the browser never named a port').toBeGreaterThan(0)
+    if (port === undefined) throw new Error('the browser never named a port')
     // The clean handshake goes first: after a refusal the agent answers
     // nothing more, so the gate is read second, against a working endpoint.
     const clean = await handshake(port, {

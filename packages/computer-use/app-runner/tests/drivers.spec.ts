@@ -32,7 +32,7 @@ function ctxWith(): { ctx: Context; used: boolean } {
   const ctx = {
     subprocess: { spawn: (): never => { used = true; throw new Error('not in this test') } },
     logger: { warn: () => {} },
-  } as Context
+  } as unknown as Context
   return { ctx, used }
 }
 

@@ -177,7 +177,7 @@ export class FakeBidi {
     const method = request['method']
     const params = request['params']
     if (typeof id !== 'number' || typeof method !== 'string') return
-    this.asked.push({ method, params: params !== null && typeof params === 'object' && !Array.isArray(params) ? params : {} })
+    this.asked.push({ method, params: params !== null && typeof params === 'object' && !Array.isArray(params) ? params as Record<string, unknown> : {} })
     const answer = await this.answer(method, this.asked[this.asked.length - 1]!.params)
     if (answer.delayMs !== undefined) await new Promise((resolve) => { setTimeout(resolve, answer.delayMs) })
     if (answer.error !== undefined) {

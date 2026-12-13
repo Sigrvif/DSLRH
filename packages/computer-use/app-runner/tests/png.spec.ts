@@ -25,7 +25,7 @@ function chunks(png: Uint8Array): { type: string; data: Uint8Array }[] {
   while (at < png.length) {
     const view = Buffer.from(png)
     const length = view.readUInt32BE(at)
-    const type = png.subarray(at + 4, at + 8).toString('ascii')
+    const type = Buffer.from(png.subarray(at + 4, at + 8)).toString('ascii')
     const data = png.subarray(at + 8, at + 8 + length)
     // The chunk's checksum covers its type and its payload together.
     expect(view.readUInt32BE(at + 8 + length)).toBe(slowCrc(png, at + 4, at + 8 + length))
