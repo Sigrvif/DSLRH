@@ -54,6 +54,7 @@ it carries `fork(upstream-port):` and a §2 row.
 | `bundle-tools/compositor-runtime.py` (+ `verify-trees.sh` block) | `fork(apps):` fetch/assemble/verify for the Linux tree's `compositor-runtime/` — Debian packages fetched hash-checked, closure resolved from DT_NEEDED, machine libraries (libc + the graphics stack) left out, DT_RUNPATH per ELF, license texts per package, glibc-floor gate, `verify` re-checks the closure/licenses/floor and refuses graphics-driver packages; verify-trees asserts the runtime complete in the Linux tree and absent from the Windows tree | The private desktop ships self-contained; nothing is downloaded at run time |
 
 | `scripts/product-package-policy.ts` | `fork(apps):` the app-runner and ui-sidebar-apps rows were added `optional` while no composition mounted them, and removed again when the web bundle's rows landed | Product-package policy gate |
+| `apps/web/tsconfig.json` | `fork(apps):` `tests/apps-panel-mounts.e2e.ts` added to the e2e-lane exclude (the file boots the host spine, checked in the host face) | The Apps panel's composition-mount regression test compiles only in the web e2e lane, not the client project |
 
 Fork user documentation lives in `docs/dslrh/` (six files, indexed by its
 `README.md`) and ships inside both offline bundles as `docs/`. AGENTS.md's

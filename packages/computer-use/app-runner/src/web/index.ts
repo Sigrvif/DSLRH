@@ -616,7 +616,7 @@ function replaceText(ref: string, text: string): string {
       const proto = element.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
       const setter = Object.getOwnPropertyDescriptor(proto, 'value')
       if (setter === undefined || setter.set === undefined) return 'no text'
-      setter.set.send(element, ${value})
+      setter.set.call(element, ${value})
     }
     element.dispatchEvent(new Event('input', { bubbles: true }))
     element.dispatchEvent(new Event('change', { bubbles: true }))

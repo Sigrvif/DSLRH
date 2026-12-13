@@ -5,7 +5,7 @@
  */
 import { Context } from '@deepseek-ai/cordis'
 import { cleanup } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { APPS_ID, APPS_KIND, apply, inject } from '../src/client/index.ts'
 import { en, zh } from '../src/client/locales.ts'
@@ -78,26 +78,48 @@ function fakeServices() {
   context.provide('sidebarRight', ctx.sidebarRight as never)
   context.provide('slots', ctx.slots as never)
   context.provide('remote', ctx.remote as never)
+  // The gateway client installs each mounted namespace as its own cordis
+  // service (`remote.appRunner`); the body's declaring child scope parks on
+  // that name.
+  context.provide('remote.appRunner', {} as never)
   return { ctx: context, recordings }
 }
 
 describe('the mount', () => {
-  it('registers the type, the locale, the slots, and mounts the remote', () => {
+  it('registers the type, the locale, the slots, and mounts the remote', async () => {
     expect(inject).toContain('remote')
     const { ctx, recordings } = fakeServices()
     const mount = apply(ctx)
+    // The body slot docks through the declaring child scope, which cordis
+    // activates off the microtask queue even when the namespace is present.
+    await vi.waitFor(() => { expect(recordings.bodyInject).toBeTruthy() })
     expect(recordings.registered).toBe(true)
     expect(recordings.localeRegistered).toBe(true)
     expect(recordings.mounted).toBe(true)
     const definition = recordings.definition
     expect(definition?.id).toBe(APPS_ID)
     expect(definition?.kind).toBe(APPS_KIND)
-    expect(recordings.bodyInject).toBeTruthy()
     expect(recordings.titleInject).toBeTruthy()
     // The body's services answer through the mounted namespace's envelopes.
     const services = mount.body('s1').services
     expect(services).toBeTruthy()
     expect(zh['type.label']).toBeTruthy()
+  })
+
+  it('refuses a body call that arrives before the mounted remote does', () => {
+    const { ctx } = fakeServices()
+    const mount = apply(ctx)
+    // The declaring child scope activates off the microtask queue, so the
+    // very first call lands while the body factory is still unset.
+    expect(() => mount.body('s1')).toThrow('the Apps body arrives with the mounted remote')
+  })
+
+  it('names the namespace when the mounted face lost it', async () => {
+    const { ctx, recordings } = fakeServices()
+    const mount = apply(ctx)
+    await vi.waitFor(() => { expect(recordings.bodyInject).toBeTruthy() })
+    delete (ctx.remote as { appRunner?: unknown }).appRunner
+    expect(() => mount.body('s1')).toThrow('the appRunner remote is not mounted')
   })
 
   it('opens the tab on a change of the on-screen session, once, and not when closed', () => {
@@ -129,9 +151,10 @@ describe('the mount', () => {
     void mount
   })
 
-  it('forwards a session\'s own changes into the body\'s poke, and drops the rest', () => {
-    const { ctx } = fakeServices()
+  it('forwards a session\'s own changes into the body\'s poke, and drops the rest', async () => {
+    const { ctx, recordings } = fakeServices()
     const mount = apply(ctx)
+    await vi.waitFor(() => { expect(recordings.bodyInject).toBeTruthy() })
     let poked: string | undefined
     const props = mount.body('s1')
     const off = props.changed?.((sessionId) => { poked = sessionId })
@@ -156,6 +179,7 @@ describe('the mount', () => {
     }
     ctx.remote.appRunner = namespace as never
     const mount = apply(ctx)
+    await vi.waitFor(() => { expect(recordings.bodyInject).toBeTruthy() })
     const services = mount.body('s1').services
     await services.status({ sessionId: 's1' })
     await services.frame({ sessionId: 's1', app: 'n' })
@@ -190,6 +214,7 @@ describe('the mount', () => {
   it('runs the registered faces: titles, the close handler, the disposer, and the slot injects', async () => {
     const { ctx, recordings } = fakeServices()
     const mount = apply(ctx)
+    await vi.waitFor(() => { expect(recordings.bodyInject).toBeTruthy() })
     // The definition's own copy arrows.
     const definition = recordings.definition
     expect(definition?.title()).toBe('Apps')

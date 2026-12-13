@@ -16,7 +16,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import appRunnerRemote from '@deepseek-ai/dsh-app-runner/remote'
 import { AppsBody, type AppsBodyProps } from './AppsBody.tsx'
 import { AppsTitle } from './AppsTitle.tsx'
-import type { AppsModelServices } from './model.ts'
+import type { AppRunnerNamespace, AppsModelServices } from './model.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
 /** The tab kind, and what the guide entry opens. */
@@ -70,35 +70,46 @@ export function apply(ctx: Context): AppsMount {
     }
   }, 'ui-sidebar-apps.remote')
 
-  const services = (): AppsModelServices => {
-    const appRunner = ctx.remote.appRunner
-    const unwrap = async <T>(call: Promise<{ ok: true; value: T } | { ok: false; error: { message?: string } }>): Promise<T> => {
-      const result = await call
-      if (!result.ok) throw new Error(result.error.message ?? 'appRunner call failed')
-      return result.value
+  // The body reads the mounted namespace through a child scope that declares
+  // it: `remote.appRunner` exists only after the mount settles, and the
+  // context proxy refuses a read from any scope that does not declare it
+  // ("cannot get property without inject"). The settings MCP section docks
+  // through the same child scope over its namespace.
+  let body: ((sessionId: string) => Omit<AppsBodyProps, 'sessionId'>) | undefined
+  ctx.inject(['remote.appRunner', 'slots'], (scoped: Context) => {
+    const services = (): AppsModelServices => {
+      const appRunner = (scoped.remote as { appRunner?: AppRunnerNamespace }).appRunner
+      if (appRunner === undefined) throw new Error('the appRunner remote is not mounted')
+      const unwrap = async <T>(call: Promise<{ ok: true; value: T } | { ok: false; error: { message?: string } }>): Promise<T> => {
+        const result = await call
+        if (!result.ok) throw new Error(result.error.message ?? 'appRunner call failed')
+        return result.value
+      }
+      return {
+        status: async request => await unwrap(appRunner.status(request)),
+        frame: async request => await unwrap(appRunner.frame(request)),
+        show: async (request) => { await unwrap(appRunner.show(request)) },
+        hide: async (request) => { await unwrap(appRunner.hide(request)) },
+        stop: async (request) => { await unwrap(appRunner.stop(request)) },
+        input: async (request) => { await unwrap(appRunner.input(request)) },
+      }
     }
-    return {
-      status: async request => await unwrap(appRunner.status(request)),
-      frame: async request => await unwrap(appRunner.frame(request)),
-      show: async (request) => { await unwrap(appRunner.show(request)) },
-      hide: async (request) => { await unwrap(appRunner.hide(request)) },
-      stop: async (request) => { await unwrap(appRunner.stop(request)) },
-      input: async (request) => { await unwrap(appRunner.input(request)) },
-    }
-  }
 
-  const body = (sessionId: string): Omit<AppsBodyProps, 'sessionId'> => ({
-    services: services(),
-    t,
-    changed: handler => ctx.remote.$on('apps/changed', (changedSession: string) => {
-      if (changedSession === sessionId) handler(changedSession)
-    }),
+    const makeBody = (sessionId: string): Omit<AppsBodyProps, 'sessionId'> => ({
+      services: services(),
+      t,
+      changed: handler => scoped.remote.$on('apps/changed', (changedSession: string) => {
+        if (changedSession === sessionId) handler(changedSession)
+      }),
+    })
+    body = makeBody
+
+    scoped.effect(() => scoped.slots.inject('sidebar.right.pane.tab', () => scoped.slots.register({
+      name: 'sidebar.right.pane.tab', key: APPS_ID, locale: namespace,
+      inject: (sessionId: string): Omit<AppsBodyProps, 'sessionId'> => makeBody(sessionId),
+    }, AppsBody)), 'ui-sidebar-apps.body')
   })
 
-  ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
-    name: 'sidebar.right.pane.tab', key: APPS_ID, locale: namespace,
-    inject: (sessionId: string): Omit<AppsBodyProps, 'sessionId'> => body(sessionId),
-  }, AppsBody)), 'ui-sidebar-apps.body')
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab.title', key: APPS_ID, locale: namespace, inject: () => ({ label: () => t('type.label') }),
   }, AppsTitle)), 'ui-sidebar-apps.title')
@@ -116,5 +127,12 @@ export function apply(ctx: Context): AppsMount {
     ctx.sidebarRight.openTab(APPS_KIND)
   }), 'ui-sidebar-apps.changed')
 
-  return { body, closed }
+  return {
+    body: (sessionId: string) => {
+      const known = body
+      if (known === undefined) throw new Error('the Apps body arrives with the mounted remote')
+      return known(sessionId)
+    },
+    closed,
+  }
 }

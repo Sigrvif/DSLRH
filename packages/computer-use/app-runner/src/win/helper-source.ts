@@ -41,6 +41,9 @@ namespace Dsh.AppRunner
         static readonly object Gate = new object();
         static readonly object OutGate = new object();
         static readonly HashSet<int> Tracked = new HashSet<int>();
+        // The hook's callback is kept in a field: a delegate the collector can
+        // always reach is the only thing keeping the native callback alive.
+        static readonly WinEventProc EventCallback = OnWindowEvent;
         static Stream OutStream;
         static uint PumpThread;
         static int CurrentPid = Process.GetCurrentProcess().Id;
@@ -310,6 +313,9 @@ namespace Dsh.AppRunner
         struct POINT { public int X, Y; }
 
         [StructLayout(LayoutKind.Sequential)]
+        struct GUITHREADINFO { public int cbSize, flags; public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret; public RECT caret; }
+
+        [StructLayout(LayoutKind.Sequential)]
         struct MSG { public IntPtr Hwnd; public uint Message; public IntPtr WParam; public IntPtr LParam; public uint Time; public int PtX; public int PtY; }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -325,6 +331,8 @@ namespace Dsh.AppRunner
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
         [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hwnd, ref POINT point);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+        [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO info);
+        [DllImport("user32.dll")] static extern IntPtr ChildWindowFromPointEx(IntPtr parent, POINT point, uint flags);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int count);
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
@@ -364,7 +372,7 @@ namespace Dsh.AppRunner
         const long WS_EX_NOACTIVATE = 0x08000000;
         const int SW_SHOWNOACTIVATE = 4;
         const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOACTIVATE = 0x0010, SWP_FRAMECHANGED = 0x0020;
-        const uint WM_QUIT = 0x0012, WM_CLOSE = 0x0010, WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_CHAR = 0x0102;
+        const uint WM_QUIT = 0x0012, WM_CLOSE = 0x0010, WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_CHAR = 0x0102, WM_UNDO = 0x0304, EM_SETMODIFY = 0x00B9;
         const uint WM_MOUSEMOVE = 0x0200, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202;
         const uint WM_RBUTTONDOWN = 0x0204, WM_RBUTTONUP = 0x0205, WM_MBUTTONDOWN = 0x0207, WM_MBUTTONUP = 0x0208;
         const uint WM_MOUSEWHEEL = 0x020A, WM_MOUSEHWHEEL = 0x020E;
@@ -400,17 +408,29 @@ namespace Dsh.AppRunner
         // hidden, so the first window shows here, after the flag is on.
         static void OnWindowEvent(IntPtr hook, uint evt, IntPtr hwnd, long idObject, long idChild, uint thread, uint time)
         {
-            if (hwnd == IntPtr.Zero || idObject != 0) return;
-            if (evt != EVENT_OBJECT_CREATE && evt != EVENT_OBJECT_SHOW) return;
-            if (GetAncestor(hwnd, GA_ROOT) != hwnd) return;
-            uint pid;
-            GetWindowThreadProcessId(hwnd, out pid);
-            bool known;
-            lock (Gate) { known = Tracked.Contains((int)pid); }
-            if (!known) return;
-            if (evt == EVENT_OBJECT_CREATE) ApplyPolicy(hwnd, true);
-            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-            ApplyPolicy(hwnd, true);
+            // A callback the helper cannot survive is a callback that must not
+            // throw: the window it names can be gone before this runs.
+            try
+            {
+                if (hwnd == IntPtr.Zero || idObject != 0) return;
+                if (evt != EVENT_OBJECT_CREATE && evt != EVENT_OBJECT_SHOW) return;
+                if (GetAncestor(hwnd, GA_ROOT) != hwnd) return;
+                uint pid;
+                GetWindowThreadProcessId(hwnd, out pid);
+                bool known;
+                lock (Gate) { known = Tracked.Contains((int)pid); }
+                if (!known) return;
+                if (evt == EVENT_OBJECT_CREATE) ApplyPolicy(hwnd, true);
+                ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                // A program that laid itself out while hidden can stay
+                // degenerate (mspaint shows at 1x1): give such a window a
+                // usable size, still at the bottom and never activated.
+                RECT shown;
+                if (GetWindowRect(hwnd, out shown) && shown.Right - shown.Left < 40 && shown.Bottom - shown.Top < 40)
+                    SetWindowPos(hwnd, (IntPtr)1, 120, 120, 960, 640, SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                ApplyPolicy(hwnd, true);
+            }
+            catch (Exception) { }
         }
 
         static List<IntPtr> WindowsOf(uint pid)
@@ -531,20 +551,17 @@ namespace Dsh.AppRunner
             }
             if (value != null && value.Length > 0) record["value"] = Truncate(value, 2000);
             if (element.TryGetCurrentPattern(InvokePattern.Pattern, out boxed)) clickable = true;
-            else if (element.TryGetCurrentPattern(LegacyIAccessiblePattern.Pattern, out boxed))
-            {
-                var legacy = boxed as LegacyIAccessiblePattern;
-                if (legacy != null && !string.IsNullOrEmpty(legacy.Current.DefaultAction)) clickable = true;
-            }
-            Rect box = element.Current.BoundingRectangle;
+            else if (element.TryGetCurrentPattern(TogglePattern.Pattern, out boxed)) clickable = true;
+            else if (element.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out boxed)) clickable = true;
+            // The flags go in only once decided: the driver requires the two
+            // keys, and a constant false would misdescribe every element.
+            record["clickable"] = clickable;
+            record["editable"] = editable;
+            System.Windows.Rect box = element.Current.BoundingRectangle;
             if (!box.IsEmpty && box.Width > 0 && box.Height > 0)
             {
-                var where = Map();
-                where["x"] = box.X;
-                where["y"] = box.Y;
-                where["w"] = box.Width;
-                where["h"] = box.Height;
-                record["box"] = where;
+                // The driver reads the box as [x, y, w, h], in that order.
+                record["box"] = new List<object> { box.X, box.Y, box.Width, box.Height };
             }
             return record;
         }
@@ -615,11 +632,6 @@ namespace Dsh.AppRunner
             {
                 var spread = boxed as ExpandCollapsePattern;
                 if (spread != null) { spread.Expand(); return; }
-            }
-            if (element.TryGetCurrentPattern(LegacyIAccessiblePattern.Pattern, out boxed))
-            {
-                var legacy = boxed as LegacyIAccessiblePattern;
-                if (legacy != null) { legacy.DoDefaultAction(); return; }
             }
             throw new Aid("The element takes no action.");
         }
@@ -741,16 +753,53 @@ namespace Dsh.AppRunner
             return Map();
         }
 
+        // Posted keys act on the child that owns the target thread's keyboard
+        // focus, not on the frame window, so resolve it first. A background
+        // window's thread still knows its focus; without one the frame itself
+        // is the best answer.
+        static IntPtr FocusOf(IntPtr hwnd)
+        {
+            uint pid;
+            uint thread = GetWindowThreadProcessId(hwnd, out pid);
+            GUITHREADINFO info = new GUITHREADINFO();
+            info.cbSize = Marshal.SizeOf(typeof(GUITHREADINFO));
+            if (GetGUIThreadInfo(thread, ref info) && info.hwndFocus != IntPtr.Zero) return info.hwndFocus;
+            return hwnd;
+        }
+
+        // Posted mouse messages act on the child under the point, so walk down
+        // from the frame window, keeping the point in each target's own client
+        // coordinates on the way.
+        static IntPtr WindowAt(IntPtr hwnd, int x, int y, out int inX, out int inY)
+        {
+            POINT at = new POINT(); at.X = x; at.Y = y;
+            IntPtr target = hwnd;
+            for (int hops = 0; hops < 8; hops++)
+            {
+                IntPtr child = ChildWindowFromPointEx(target, at, 3);
+                if (child == IntPtr.Zero || child == target) break;
+                POINT basePoint = new POINT(); ClientToScreen(target, ref basePoint);
+                POINT childPoint = new POINT(); ClientToScreen(child, ref childPoint);
+                at.X += basePoint.X - childPoint.X;
+                at.Y += basePoint.Y - childPoint.Y;
+                target = child;
+            }
+            inX = at.X;
+            inY = at.Y;
+            return target;
+        }
+
         static void PostTyped(IntPtr hwnd, char c)
         {
-            PostMessage(hwnd, WM_KEYDOWN, new IntPtr(c), new IntPtr(1));
+            // Text goes in as the character alone: a posted key down of a
+            // letter types on classic edits as well, so the key wrapper here
+            // would double every character.
             PostMessage(hwnd, WM_CHAR, new IntPtr(c), new IntPtr(1));
-            PostMessage(hwnd, WM_KEYUP, new IntPtr(c), new IntPtr((long)0xC0000001));
         }
 
         static Dictionary<string, object> Keys(Dictionary<string, object> args)
         {
-            IntPtr hwnd = HwndOf(args);
+            IntPtr hwnd = FocusOf(HwndOf(args));
             string text = Text(args["text"], "text");
             foreach (char c in text) PostTyped(hwnd, c);
             return Map();
@@ -800,7 +849,7 @@ namespace Dsh.AppRunner
 
         static Dictionary<string, object> Key(Dictionary<string, object> args)
         {
-            IntPtr hwnd = HwndOf(args);
+            IntPtr hwnd = FocusOf(HwndOf(args));
             uint code = NamedKey(Text(args["key"], "key"));
             bool ctrl = Flag(args, "ctrl"), shift = Flag(args, "shift"), alt = Flag(args, "alt"), logo = Flag(args, "logo");
             string phase = args.ContainsKey("phase") && args["phase"] is string ? (string)args["phase"] : "";
@@ -837,14 +886,16 @@ namespace Dsh.AppRunner
             if (!GetWindowRect(hwnd, out rect)) throw new Aid("The window is gone.");
             POINT origin = new POINT();
             ClientToScreen(hwnd, ref origin);
-            IntPtr where = new IntPtr(((y + rect.Top - origin.Y) << 16) | ((x + rect.Left - origin.X) & 0xffff));
-            if (kind == "move") { PostMessage(hwnd, WM_MOUSEMOVE, IntPtr.Zero, where); return Map(); }
+            int clientX, clientY;
+            IntPtr target = WindowAt(hwnd, x + rect.Left - origin.X, y + rect.Top - origin.Y, out clientX, out clientY);
+            IntPtr where = new IntPtr((clientY << 16) | (clientX & 0xffff));
+            if (kind == "move") { PostMessage(target, WM_MOUSEMOVE, IntPtr.Zero, where); return Map(); }
             if (kind == "wheel")
             {
                 int delta = Int(args["delta"], "delta");
                 bool horizontal = Flag(args, "horizontal");
                 IntPtr screen = new IntPtr(((y + rect.Top) << 16) | ((x + rect.Left) & 0xffff));
-                PostMessage(hwnd, horizontal ? WM_MOUSEHWHEEL : WM_MOUSEWHEEL, new IntPtr(delta << 16), screen);
+                PostMessage(target, horizontal ? WM_MOUSEHWHEEL : WM_MOUSEWHEEL, new IntPtr(delta << 16), screen);
                 return Map();
             }
             if (kind == "down" || kind == "up")
@@ -853,7 +904,7 @@ namespace Dsh.AppRunner
                 uint message = kind == "down"
                     ? (button == "middle" ? WM_MBUTTONDOWN : button == "right" ? WM_RBUTTONDOWN : WM_LBUTTONDOWN)
                     : (button == "middle" ? WM_MBUTTONUP : button == "right" ? WM_RBUTTONUP : WM_LBUTTONUP);
-                PostMessage(hwnd, message, kind == "down" ? new IntPtr(button == "middle" ? 4 : button == "right" ? 2 : 1) : IntPtr.Zero, where);
+                PostMessage(target, message, kind == "down" ? new IntPtr(button == "middle" ? 4 : button == "right" ? 2 : 1) : IntPtr.Zero, where);
                 return Map();
             }
             throw new Aid("The input is not one this route can post.");
@@ -1021,23 +1072,37 @@ namespace Dsh.AppRunner
                 string typedNote = "";
                 try
                 {
+                    ValuePattern valued = null;
                     object boxed;
-                    if (!root.TryGetCurrentPattern(ValuePattern.Pattern, out boxed))
+                    if (root.TryGetCurrentPattern(ValuePattern.Pattern, out boxed))
+                        valued = boxed as ValuePattern;
+                    if (valued == null)
                     {
                         AutomationElement edit = root.FindFirst(TreeScope.Children,
                             new PropertyCondition(AutomationElement.IsValuePatternAvailableProperty, true));
-                        if (edit == null) throw new Aid("no editable element");
-                        boxed = null;
-                        if (!edit.TryGetCurrentPattern(ValuePattern.Pattern, out boxed) || !(boxed is ValuePattern))
-                            throw new Aid("no value pattern");
-                        root = edit;
+                        if (edit != null && edit.TryGetCurrentPattern(ValuePattern.Pattern, out boxed))
+                            valued = boxed as ValuePattern;
                     }
-                    var valued = boxed as ValuePattern;
-                    valued.SetValue("dsh");
-                    PostTyped(hwnd, 'x');
+                    object texted = null;
+                    if (valued != null)
+                    {
+                        valued.SetValue("dsh");
+                        PostTyped(FocusOf(hwnd), 'x');
+                    }
+                    else
+                    {
+                        // This build exposes no editable Value element: read the
+                        // posted characters back through the document's Text.
+                        AutomationElement document = root.FindFirst(TreeScope.Descendants,
+                            new PropertyCondition(AutomationElement.IsTextPatternAvailableProperty, true));
+                        if (document == null || !document.TryGetCurrentPattern(TextPattern.Pattern, out texted) || texted == null)
+                            throw new Aid("no editable element");
+                        foreach (char c in new char[] { 'd', 's', 'h', 'x' }) PostTyped(FocusOf(hwnd), c);
+                    }
                     Thread.Sleep(300);
-                    typed = valued.Current.Value == "dshx";
-                    typedNote = typed ? "the posted characters reached the edit" : "the text read back as " + valued.Current.Value;
+                    string readBack = valued != null ? valued.Current.Value : ((TextPattern)texted).DocumentRange.GetText(2000);
+                    typed = valued != null ? readBack == "dshx" : (readBack != null && readBack.EndsWith("dshx"));
+                    typedNote = typed ? "the posted characters reached the edit" : "the text read back as " + (readBack == null ? "(nothing)" : readBack);
                 }
                 catch (Exception failure) { typedNote = failure.Message; }
                 verdicts.Add(Verdict("keys", typed, typedNote));
@@ -1045,12 +1110,19 @@ namespace Dsh.AppRunner
                 verdicts.Add(Verdict("mouse", PostMessage(hwnd, WM_LBUTTONDOWN, new IntPtr(1), new IntPtr((150 << 16) | 150)) && PostMessage(hwnd, WM_LBUTTONUP, IntPtr.Zero, new IntPtr((150 << 16) | 150)), "posted; what the program makes of it is its own"));
                 try
                 {
-                    var taken = Capture(Map());
+                    var asked = Map();
+                    asked["hwnd"] = hwnd.ToInt64();
+                    var taken = Capture(asked);
                     long w = Long(taken["width"], "width");
                     bool pictured = w > 0 && Long(taken["height"], "height") > 0 && ((string)taken["bgra"]).Length > 100;
                     verdicts.Add(Verdict("capture", pictured, pictured ? w + "x" + Long(taken["height"], "height") : "the picture came back empty"));
                 }
                 catch (Exception failure) { verdicts.Add(Verdict("capture", false, failure.Message)); }
+                // The typed test modified the text; clear the edit's modified
+                // flag (and undo what undoes), so the close test is a clean
+                // close and not a save prompt.
+                for (int undos = 0; undos < 16; undos++) PostMessage(FocusOf(hwnd), WM_UNDO, IntPtr.Zero, IntPtr.Zero);
+                PostMessage(FocusOf(hwnd), EM_SETMODIFY, IntPtr.Zero, IntPtr.Zero);
                 ApplyPolicy(hwnd, true);
                 bool pinned = (WindowStyle(hwnd).ToInt64() & WS_EX_NOACTIVATE) != 0;
                 ApplyPolicy(hwnd, false);
@@ -1133,7 +1205,7 @@ namespace Dsh.AppRunner
             PumpThread = GetCurrentThreadId();
             OutStream = Console.OpenStandardOutput();
             IntPtr hook = SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW, IntPtr.Zero,
-                OnWindowEvent, 0, 0, WINEVENT_OUTOFCONTEXT);
+                EventCallback, 0, 0, WINEVENT_OUTOFCONTEXT);
             var reader = new Thread(delegate()
             {
                 Stream input = Console.OpenStandardInput();
@@ -1149,11 +1221,18 @@ namespace Dsh.AppRunner
                     if (one == -1 && bytes.Count == 0) break;
                     if (bytes.Count == 0) continue;
                     try { Serve(new UTF8Encoding(false).GetString(bytes.ToArray())); }
-                    catch (Aid failure)
+                    catch (Exception failure)
                     {
-                        var reply = Map();
-                        reply["error"] = failure.Message;
-                        Send(reply);
+                        // The request dies, the helper does not: answer with the
+                        // failure and keep reading, unless the stream itself is
+                        // gone.
+                        try
+                        {
+                            var reply = Map();
+                            reply["error"] = failure.Message;
+                            Send(reply);
+                        }
+                        catch (Exception) { break; }
                     }
                 }
                 Environment.Exit(0);

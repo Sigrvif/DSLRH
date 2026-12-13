@@ -4,7 +4,7 @@ The operational checklist for the Windows testing round of the apps feature (the
 
 ## Before you start
 
-- **Install**: extract `dslrh-windows-x64-v2.4.49.7z` to a short path without spaces if possible (e.g. `C:\DSLRH\`). Run `dsh-gui.cmd` — a console window opens (it doubles as the live log) and the bundled LibreWolf comes up with the web UI.
+- **Install**: extract the Windows archive (`dslrh-windows-x64-<version>.7z`) to a short path without spaces if possible (e.g. `C:\DSLRH\`), and keep the loose `run-app-selftest.mjs` copy beside it. Run `dsh-gui.cmd` — a console window opens (it doubles as the live log) and the bundled LibreWolf comes up with the web UI.
 - **Sign in**: configure any provider so a session can run (SLR Runtime or a keyed provider, as usual).
 - **One-time compile heads-up**: the first `app_start` compiles the helper with the machine's own `csc.exe` (`.NET Framework 4`, present on every Windows 10/11) into `<home>\app-runner\helper\<hash>\`. Expect a pause of seconds, and Windows Defender may inspect the fresh `Helper.exe`. If Defender quarantines it, that is a finding — capture the Defender notification and the hash from `<home>\app-runner\helper\<hash>\Helper.exe`.
 - **Where logs live**: the `dsh-gui` console (mirrors everything), `<home>\gui.log`, and `<home>\app-runner\helper\<hash>\` (the readable `Helper.cs` + `Helper.exe`).
@@ -21,13 +21,13 @@ Everything in one session against Notepad, the gentlest target:
 2. Ask the model to *"type hello into notepad and press Enter"*.
    - **Good**: the text lands via posted characters; the model's `app_type` result quotes the new state.
 3. Panel check: the **Apps** tab opens by itself in the right Sidebar the first time a target starts. Good: a chip for Notepad, a live view of its window (a few frames a second), an action log line per tool call.
-4. **Selftest** — run each primitive against Notepad and get one verdict per primitive. From the folder holding the archives and the trees, with the tree's own Node (no install, nothing else runs):
+4. **Selftest** — run each primitive against Notepad and get one verdict per primitive. The runner is the loose copy **beside the archive**; from the folder holding the extracted tree and that copy, with the tree's own Node (no install, nothing else runs):
 
    ```cmd
-   DSLRH-Windows\node\node.exe dsh-fork\bundle-tools\run-app-selftest.mjs DSLRH-Windows
+   DSLRH-Windows\node\node.exe run-app-selftest.mjs DSLRH-Windows
    ```
 
-   Good: every verdict `ok` — `launch`, `read`, `keys`, `key`, `mouse`, `capture`, `policy`, `close` — and a Notepad the test opened is closed again by it. A failed `keys` verdict means posted characters don't reach that build's edit control: capture the note text. (The script ships in the checkout at `bundle-tools/run-app-selftest.mjs`; a copy sits beside the archives.)
+   Good: every verdict `ok` — `launch`, `read`, `keys`, `key`, `mouse`, `capture`, `policy`, `close` — and a Notepad the test opened is closed again by it; the second run takes about two seconds on the compile cache. A failed `keys` verdict means posted characters reached neither a Value-pattern edit nor the document's text (the verdict reads them back through whichever route this Notepad build exposes, so `capture` the note text either way). (The script ships in the checkout at `bundle-tools/run-app-selftest.mjs`; the beside-the-archive copy is what runs on the box.)
 
 ## Session 2 — background behavior and Take over
 
@@ -39,10 +39,10 @@ With a program running (Notepad again or something bigger like Calculator):
 
 ## Session 3 — a real program with a tree (and the coordinate route)
 
-Pick a program with a rich UI (Calculator, or anything installed with real menus):
+Pick a classic Win32 program with a rich UI — **mspaint** is the verified one; notepad also works. Do not use `calc.exe`: Windows 10's Store Calculator is a UWP stub the launcher exits, with the real window owned by `ApplicationFrameHost`, so `app_start` cannot track it (a known limit).
 
 1. `app_start` it; `app_look`. **Good**: the model sees the program's real controls (buttons named as the program names them) and can click them **through the elements** — watch the action log say which route each click used.
-2. Ask for a coordinate click and a scroll. **Good**: reported best-effort; whatever the program does with posted mouse messages is its own answer. Note which interactions worked and which didn't — that is the posted-input boundary this round is mapping.
+2. Ask for a coordinate click and a scroll. **Good**: reported best-effort; whatever the program does with posted mouse messages is its own answer. Note which interactions worked and which didn't — that is the posted-input boundary this round is mapping. One thing that can still happen: the program raises its **own dialog** onto your desktop (mspaint's coordinate click once surfaced the system "Open with" chooser). That is the program's window, not the driver's doing — note it, but it is not a focus-promise breach.
 
 ## Session 4 — a game
 
@@ -72,4 +72,4 @@ For each session: pass/fail per numbered check, the model+provider used, anythin
 
 ## Known limits to keep in mind (not findings)
 
-Posted keys and coordinate clicks do not reach every program (element actions do most of the work); a program that demands exclusive fullscreen takes the screen; programs can play sound; elevation shows the UAC prompt as usual. The full list lives in [05](05-fork-changes.md) and the package README.
+Posted keys and coordinate clicks do not reach every program (element actions do most of the work; posted text reaches the window's focused child); a program that demands exclusive fullscreen takes the screen; programs can play sound; elevation shows the UAC prompt as usual; apps can raise their own dialogs onto the desktop — the promise covers the driver's operations, not windows the program raises; UWP/Store apps (`calc.exe`) cannot be tracked. On the browser side, Firefox caps concurrent WebDriver BiDi sessions — a stray external session on the debugging port blocks page targets until the browser restarts. The full list lives in [05](05-fork-changes.md) and the package README.

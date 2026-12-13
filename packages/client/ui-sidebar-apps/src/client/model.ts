@@ -19,6 +19,24 @@ export interface AppsModelServices {
   input(request: AppsInputRequest): Promise<void>
 }
 
+/** One wire answer of the mounted namespace: the envelope the calls return. */
+type Answer<T> = { ok: true; value: T } | { ok: false; error: { message?: string } }
+
+/**
+ * The mounted `remote.appRunner` namespace, as this panel calls it. The face
+ * is held as a plain structural type: reads of the namespace itself belong
+ * to a context scope that declares it, and the calls then go through the
+ * held object.
+ */
+export interface AppRunnerNamespace {
+  status(request: { readonly sessionId: string }): Promise<Answer<AppsStatus>>
+  frame(request: AppsTargetRequest): Promise<Answer<AppsFrame>>
+  show(request: AppsTargetRequest): Promise<Answer<void>>
+  hide(request: AppsTargetRequest): Promise<Answer<void>>
+  stop(request: AppsTargetRequest): Promise<Answer<void>>
+  input(request: AppsInputRequest): Promise<Answer<void>>
+}
+
 /** The frames a quiet panel draws with (about 4 a second). */
 export const FRAME_IDLE_MS = 250
 
