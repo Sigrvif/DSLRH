@@ -21,6 +21,9 @@
       "path": "../../core/session"
     },
     {
+      "path": "../../computer-use/app-runner"
+    },
+    {
       "path": "../../credentials/credentials"
     },
     {

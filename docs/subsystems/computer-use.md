@@ -207,5 +207,5 @@ A session's targets or its action log changed: one started or closed, or an acti
 
 Types: [SessionId](core.md)
 
-Source: [`packages/computer-use/app-runner/src/events.ts`](../../packages/computer-use/app-runner/src/events.ts)
+Source: [`packages/computer-use/app-runner/src/types.ts`](../../packages/computer-use/app-runner/src/types.ts)
 <!-- END GENERATED cordis-surface -->

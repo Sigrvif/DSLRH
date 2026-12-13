@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-sidebar-apps/README.md
+/:
+  en: cb69b32268f1ecfd
+  zh: 9e41aca1b2b93f18
+/deepseek-ai-dsh-client-ui-sidebar-apps:
+  en: bf23ec3a21f0a39d
+  zh: 4ae4cd6301b7feab
+/deepseek-ai-dsh-client-ui-sidebar-apps/summary:
+  en: 810daa89d332f75b
+  zh: bbd672d28c4a0983
+/deepseek-ai-dsh-client-ui-sidebar-apps/table-of-contents:
+  en: 76368b6b1da79c80
+  zh: c8961ca66c25fc06
+/deepseek-ai-dsh-client-ui-sidebar-apps/use-this-package:
+  en: 740a6e1866875c00
+  zh: 64cfd93449acf0d1
+/deepseek-ai-dsh-client-ui-sidebar-apps/understand-the-implementation:
+  en: ec2dad9ce10b00e3
+  zh: f86b0028aa1f0c28
+/deepseek-ai-dsh-client-ui-sidebar-apps/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-client-ui-sidebar-apps/model-experience/the-user-s-watch-surface:
+  en: e1d310b96bbbcdbd
+  zh: 390da37c20a4d810
+/deepseek-ai-dsh-client-ui-sidebar-apps/model-experience/the-user-s-watch-surface/what-the-model-sees:
+  en: 51b70b68095ad705
+  zh: e00c552505247b77
+/deepseek-ai-dsh-client-ui-sidebar-apps/model-experience/the-user-s-watch-surface/token-effect:
+  en: a7736766fe206d35
+  zh: b650e9744e4d3292
+/deepseek-ai-dsh-client-ui-sidebar-apps/model-experience/the-user-s-watch-surface/kv-cache-effect:
+  en: 3cb3dc31cad36035
+  zh: 5181ed264e80b514
+/deepseek-ai-dsh-client-ui-sidebar-apps/known-limitations-and-deferred-work:
+  en: 14c05fd55dbc66f1
+  zh: 3359365c8760198e
+/deepseek-ai-dsh-client-ui-sidebar-apps/known-limitations-and-deferred-work/dev-note:
+  en: 99c53144002a932e
+  zh: b1fb021b3534727c

@@ -68,6 +68,10 @@ export type {} from '@deepseek-ai/dsh-subagent/remote'
 export type * from '@deepseek-ai/dsh-subagent/client'
 export type {} from '@deepseek-ai/dsh-api-session-controller/remote'
 export type * from '@deepseek-ai/dsh-api-session-controller/types'
+// fork(apps): the app-runner's Events augmentation (apps/changed) must be in this
+// compilation face for the forwarded-event allowlist to type its entry and listener.
+export type {} from '@deepseek-ai/dsh-app-runner/remote'
+export type {} from '@deepseek-ai/dsh-app-runner/types'
 export type {} from '@deepseek-ai/dsh-api-job-controller/remote'
 export type * from '@deepseek-ai/dsh-api-job-controller/types'
 export type {} from '@deepseek-ai/dsh-api-workspace-controller/remote'

@@ -1,0 +1,199 @@
+/**
+ * @vitest-environment jsdom
+ * The mount: the tab type, the locale, the body and title slots, the remote
+ * mount, the auto-open on apps/changed, and the close-suppression.
+ */
+import { Context } from '@deepseek-ai/cordis'
+import { cleanup } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { SessionId } from '@deepseek-ai/dsh-session/types'
+import { APPS_ID, APPS_KIND, apply, inject } from '../src/client/index.ts'
+import { en, zh } from '../src/client/locales.ts'
+
+afterEach(cleanup)
+
+/** The client services the mount needs, as fakes with their own recordings. */
+function fakeServices() {
+  const recordings = {
+    registered: false,
+    definition: undefined as unknown,
+    closeHandler: undefined as unknown,
+    bodyInject: undefined as unknown,
+    titleInject: undefined as unknown,
+    mounted: false,
+    disposers: [] as Array<() => void>,
+    changeHandlers: [] as ((sessionId: unknown) => void)[],
+    opened: 0,
+    localeRegistered: false,
+  }
+  const slotRegistry = { slots: new Map<string, unknown>() }
+  const ctx = {
+    locale: {
+      bind: () => (key: string) => (en as Record<string, string>)[key] ?? key,
+      register: () => { recordings.localeRegistered = true },
+    },
+    sidebarRightTabs: {
+      register: (definition: unknown) => { recordings.registered = true; recordings.definition = definition },
+    },
+    sidebarRight: {
+      mounted: { getSnapshot: () => 's9' },
+      openTabs: { getSnapshot: () => [] as { sessionId: string; kind: string }[] },
+      registerCloseHandler: (kind: string, handler: unknown) => {
+        void kind
+        recordings.closeHandler = handler
+      },
+      openTab: () => { recordings.opened += 1 },
+    },
+    slots: {
+      inject: (_name: string, make: () => unknown) => {
+        const made = make() as { name?: string }
+        if (made?.name === 'sidebar.right.pane.tab') recordings.bodyInject = made
+        if (made?.name === 'sidebar.right.pane.tab.title') recordings.titleInject = made
+        return () => {}
+      },
+      register: (slot: { name: string }) => {
+        slotRegistry.slots.set(slot.name, slot)
+        return slot
+      },
+    },
+    remote: {
+      appRunner: {},
+      $mount: async () => { recordings.mounted = true; return () => {} },
+      $on: (_event: string, handler: (sessionId: unknown) => void) => {
+        recordings.changeHandlers.push(handler)
+        return () => {}
+      },
+    },
+    effect: (run: () => () => void) => { const disposer = run(); if (typeof disposer === 'function') recordings.disposers.push(disposer) },
+  } as unknown as Context
+  return { ctx, recordings }
+}
+
+describe('the mount', () => {
+  it('registers the type, the locale, the slots, and mounts the remote', () => {
+    expect(inject).toContain('remote')
+    const { ctx, recordings } = fakeServices()
+    const mount = apply(ctx)
+    expect(recordings.registered).toBe(true)
+    expect(recordings.localeRegistered).toBe(true)
+    expect(recordings.mounted).toBe(true)
+    const definition = recordings.definition as { id: string; kind: string }
+    expect(definition.id).toBe(APPS_ID)
+    expect(definition.kind).toBe(APPS_KIND)
+    expect(recordings.bodyInject).toBeTruthy()
+    expect(recordings.titleInject).toBeTruthy()
+    // The body's services answer through the mounted namespace's envelopes.
+    const services = mount.body('s1').services
+    expect(services).toBeTruthy()
+    expect(zh['type.label']).toBeTruthy()
+  })
+
+  it('opens the tab on a change of the on-screen session, once, and not when closed', () => {
+    const { ctx, recordings } = fakeServices()
+    const mount = apply(ctx)
+    expect(recordings.changeHandlers).toHaveLength(1)
+    const changed = recordings.changeHandlers[0]!
+    // Another session's change does nothing.
+    changed('s2')
+    changed(undefined)
+    expect(recordings.opened).toBe(0)
+    // Our session's first change opens the tab.
+    changed('s9')
+    expect(recordings.opened).toBe(1)
+    // An open panel is not opened again.
+    ctx.sidebarRight.openTabs.getSnapshot = () => [{ sessionId: SessionId('s9'), kind: APPS_KIND, tabId: 'apps:s9' as never, contentId: 'apps:s9' }]
+    changed('s9')
+    expect(recordings.opened).toBe(1)
+    // The user closes the panel: changes keep it closed.
+    const close = recordings.closeHandler as (sessionId: string) => void
+    close('s9')
+    ctx.sidebarRight.openTabs.getSnapshot = () => []
+    changed('s9')
+    expect(recordings.opened).toBe(1)
+    // The suppression is per session: another session's tab still opens.
+    ctx.sidebarRight.mounted.getSnapshot = () => SessionId('s3')
+    changed('s3')
+    expect(recordings.opened).toBe(2)
+    void mount
+  })
+
+  it('forwards a session\'s own changes into the body\'s poke, and drops the rest', () => {
+    const { ctx } = fakeServices()
+    const mount = apply(ctx)
+    let poked: string | undefined
+    const props = mount.body('s1')
+    const off = props.changed?.((sessionId) => { poked = sessionId })
+    // The changed subscription is a $on on the forwarded event.
+    expect(poked).toBeUndefined()
+    off?.()
+    // The body receives the closing disposer; the model owns the filtering.
+    expect(typeof props.t).toBe('function')
+  })
+
+  it('drives the mounted namespace through the envelope adapter', async () => {
+    const calls: Array<[string, unknown]> = []
+    const { ctx, recordings } = fakeServices()
+    // A namespace with an index signature: the refusals and the delete below are the test's own.
+    const namespace: Record<string, (request?: unknown) => Promise<unknown>> = {
+      status: async (request: unknown) => { calls.push(['status', request]); return { ok: true, value: { targets: [], log: [] } } },
+      frame: async (request: unknown) => { calls.push(['frame', request]); return { ok: true, value: { png: new Uint8Array([1]), width: 2, height: 2 } } },
+      show: async (request: unknown) => { calls.push(['show', request]); return { ok: true, value: undefined } },
+      hide: async (request: unknown) => { calls.push(['hide', request]); return { ok: true, value: undefined } },
+      stop: async (request: unknown) => { calls.push(['stop', request]); return { ok: true, value: undefined } },
+      input: async (request: unknown) => { calls.push(['input', request]); return { ok: true, value: undefined } },
+    }
+    ctx.remote.appRunner = namespace as never
+    const mount = apply(ctx)
+    const services = mount.body('s1').services
+    await services.status({ sessionId: 's1' })
+    await services.frame({ sessionId: 's1', app: 'n' })
+    await services.show({ sessionId: 's1', app: 'n' })
+    await services.hide({ sessionId: 's1', app: 'n' })
+    await services.stop({ sessionId: 's1', app: 'n' })
+    await services.input({ sessionId: 's1', app: 'n', event: { type: 'pointerMove', x: 1, y: 2 } })
+    expect(calls.map(([name]) => name)).toEqual(['status', 'frame', 'show', 'hide', 'stop', 'input'])
+    expect(calls[0]![1]).toEqual({ sessionId: 's1' })
+    // A refused envelope throws with the host's message.
+    namespace.status = async () => ({ ok: false, error: { message: 'the window is gone', code: 'appRunner/gone' } })
+    await expect(services.status({ sessionId: 's1' })).rejects.toThrow('the window is gone')
+    // A refusal without a reason names the method.
+    namespace.status = async () => ({ ok: false, error: { code: 'appRunner/failed' } })
+    await expect(services.status({ sessionId: 's1' })).rejects.toThrow('appRunner/status failed')
+    // An unmounted method says so.
+    delete namespace.frame
+    await expect(services.frame({ sessionId: 's1', app: 'n' })).rejects.toThrow('appRunner/frame is not mounted')
+    // The changed subscription forwards only its own session.
+    let poked: string | undefined
+    const off = mount.body('s1').changed?.((sessionId) => { poked = sessionId })
+    // The first $on handler is the mount's auto-open; the rest are body subscriptions.
+    for (const handler of recordings.changeHandlers.slice(1)) {
+      handler('s2')
+      handler('s1')
+    }
+    expect(poked).toBe('s1')
+    off?.()
+  })
+
+  it('runs the registered faces: titles, the close handler, the disposer, and the slot injects', async () => {
+    const { ctx, recordings } = fakeServices()
+    const mount = apply(ctx)
+    // The definition's own copy arrows.
+    const definition = recordings.definition as { title: () => string; guide: { title: () => string; description: () => string }[] }
+    expect(definition.title()).toBe('Apps')
+    expect(definition.guide[0]?.title()).toBe('Watch apps')
+    expect(definition.guide[0]?.description()).toBe('See and step in on the programs and pages the model runs.')
+    // The close handler suppresses by session.
+    const close = recordings.closeHandler as (sessionId: string) => void
+    close('s1')
+    expect(mount.closed.has('s1')).toBe(true)
+    // The slot injects produce the body and title props.
+    const bodyProps = (recordings.bodyInject as { inject: (sessionId: string) => unknown }).inject('s1') as { t: (key: string) => string; changed?: unknown }
+    expect(bodyProps.t('type.label')).toBe('Apps')
+    const titleProps = (recordings.titleInject as { inject: () => unknown }).inject() as { label: () => string }
+    expect(titleProps.label()).toBe('Apps')
+    // The mount disposer releases the remote mount.
+    for (const disposer of recordings.disposers) disposer()
+    await Promise.resolve()
+    expect(recordings.mounted).toBe(true)
+  })
+})

@@ -24,6 +24,8 @@ import type { TypertForwardableEventEntry } from '@deepseek-ai/dsh-typert-protoc
  * identity or none, and collection changes travel on follow streams instead.
  */
 export const API_REMOTE_FORWARDED_EVENTS = [
+  // fork(apps): the panel learns that a target started or stopped in a session, and opens or refreshes itself.
+  { event: 'apps/changed', mode: 'emit', resources: { session: (sessionId): SessionId => sessionId } },
   { event: 'agent-preset/selected', mode: 'emit' },
   { event: 'approval/request', mode: 'waterfall' },
   { event: 'api-session/activity', mode: 'emit', resources: { session: (sessionId): SessionId => sessionId } },

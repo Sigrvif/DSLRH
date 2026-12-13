@@ -113,6 +113,12 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'settings/openSettingsDocument': 'owner-only', // owner settings
   'settings/replace': 'owner-only', // owner settings
   'settings/update': 'owner-only', // owner settings
+  'appRunner/frame': 'owner-only', // the Apps panel's per-session live view
+  'appRunner/hide': 'owner-only', // the user's Hand back
+  'appRunner/input': 'owner-only', // the panel's forwarded input
+  'appRunner/show': 'owner-only', // the user's Take over / Show tab
+  'appRunner/status': 'owner-only', // the panel's targets and action log
+  'appRunner/stop': 'owner-only', // the user's Stop
   'terminal/attach': 'owner-only', // owner terminals
   'terminal/close': 'owner-only', // owner terminals
   'terminal/create': 'owner-only', // owner terminals

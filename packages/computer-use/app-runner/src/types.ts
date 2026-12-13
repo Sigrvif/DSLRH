@@ -1,3 +1,5 @@
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+
 /**
  * Value types of the app runner: what a driver reports about a target, what
  * the tools hand back to the model, and what the panel asks for.
@@ -188,5 +190,17 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'appRunner/unsupported': Record<string, never>
     /** The driver tried and failed. */
     'appRunner/failed': Record<string, never>
+  }
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * A session's targets or its action log changed: one started or closed,
+     * or an action was logged.
+     * @mode emit
+     * @param sessionId - the session whose targets or log changed.
+     */
+    'apps/changed'(sessionId: SessionId): void
   }
 }
