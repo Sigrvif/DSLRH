@@ -11,6 +11,7 @@ It exists because the package's settings alone do not tell the whole story — t
 | [03-host-and-network.md](03-host-and-network.md) | Which processes run, which files are written outside the package, which network endpoints are reachable — and what guards exist? |
 | [04-data-and-settings.md](04-data-and-settings.md) | Where is everything stored, what does each settings toggle do, which environment variables are read? |
 | [05-fork-changes.md](05-fork-changes.md) | Every deliberate difference from upstream, why it exists, and the known limitations. |
+| [06-testing-the-apps.md](06-testing-the-apps.md) | How to test the apps on your machines: the Windows helper self-test, background-window behavior, take over, a game, the browser tab; the Linux Wayland-PC checklist — and what the pod already proved |
 
 The top-level [README](../../README.md) stays operational: starting, connecting to SLR Runtime, troubleshooting, upgrading. This folder is the reference behind it.
 
