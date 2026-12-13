@@ -8,7 +8,6 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
-import type { AppsStatus } from '@deepseek-ai/dsh-app-runner/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { PluginArtworkLoop } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -72,23 +71,19 @@ export function apply(ctx: Context): AppsMount {
   }, 'ui-sidebar-apps.remote')
 
   const services = (): AppsModelServices => {
-    type Envelope = { ok: boolean; value?: unknown; error?: { message?: string; code?: string } }
-    const appRunner = ctx.remote.appRunner as unknown as Record<string, (request?: unknown) => Promise<Envelope>>
-    const call = async <T>(name: string, request: unknown): Promise<T> => {
-      const invoke = appRunner[name]
-      /* v8 ignore next 1 -- the adapter only names the six mounted methods. */
-      if (invoke === undefined) throw new Error(`appRunner/${name} is not mounted`)
-      const result = await invoke(request)
-      if (!result.ok) throw new Error(result.error?.message ?? `appRunner/${name} failed`)
-      return result.value as T
+    const appRunner = ctx.remote.appRunner
+    const unwrap = async <T>(call: Promise<{ ok: true; value: T } | { ok: false; error: { message?: string } }>): Promise<T> => {
+      const result = await call
+      if (!result.ok) throw new Error(result.error.message ?? 'appRunner call failed')
+      return result.value
     }
     return {
-      status: async request => await call<AppsStatus>('status', request),
-      frame: async request => await call('frame', request),
-      show: async (request) =>{  await call('show', request) },
-      hide: async (request) =>{  await call('hide', request) },
-      stop: async (request) =>{  await call('stop', request) },
-      input: async (request) =>{  await call('input', request) },
+      status: async request => await unwrap(appRunner.status(request)),
+      frame: async request => await unwrap(appRunner.frame(request)),
+      show: async (request) => { await unwrap(appRunner.show(request)) },
+      hide: async (request) => { await unwrap(appRunner.hide(request)) },
+      stop: async (request) => { await unwrap(appRunner.stop(request)) },
+      input: async (request) => { await unwrap(appRunner.input(request)) },
     }
   }
 

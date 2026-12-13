@@ -91,7 +91,7 @@ export interface ParsedReply {
 export function parseReply(line: string): ParsedReply {
   let parsed: unknown
   try {
-    parsed = JSON.parse(line) as unknown
+    parsed = JSON.parse(line)
   } catch {
     throw new Error('the line is not JSON')
   }

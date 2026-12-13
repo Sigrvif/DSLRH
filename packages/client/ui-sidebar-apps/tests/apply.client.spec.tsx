@@ -13,13 +13,19 @@ import { en, zh } from '../src/client/locales.ts'
 afterEach(cleanup)
 
 /** The client services the mount needs, as fakes with their own recordings. */
+interface Definition {
+  id: string
+  kind: string
+  title: () => string
+  guide: { title: () => string; description: () => string }[]
+}
 function fakeServices() {
   const recordings = {
     registered: false,
-    definition: undefined as unknown,
-    closeHandler: undefined as unknown,
-    bodyInject: undefined as unknown,
-    titleInject: undefined as unknown,
+    definition: undefined as Definition | undefined,
+    closeHandler: undefined as ((sessionId: string) => void) | undefined,
+    bodyInject: undefined as { inject: (sessionId: string) => unknown } | undefined,
+    titleInject: undefined as { inject: () => unknown } | undefined,
     mounted: false,
     disposers: [] as Array<() => void>,
     changeHandlers: [] as ((sessionId: unknown) => void)[],
@@ -33,12 +39,12 @@ function fakeServices() {
       register: () => { recordings.localeRegistered = true },
     },
     sidebarRightTabs: {
-      register: (definition: unknown) => { recordings.registered = true; recordings.definition = definition },
+      register: (definition: Definition) => { recordings.registered = true; recordings.definition = definition },
     },
     sidebarRight: {
       mounted: { getSnapshot: () => 's9' },
       openTabs: { getSnapshot: () => [] as { sessionId: string; kind: string }[] },
-      registerCloseHandler: (kind: string, handler: unknown) => {
+      registerCloseHandler: (kind: string, handler: (sessionId: string) => void) => {
         void kind
         recordings.closeHandler = handler
       },
@@ -46,9 +52,9 @@ function fakeServices() {
     },
     slots: {
       inject: (_name: string, make: () => unknown) => {
-        const made = make() as { name?: string }
-        if (made?.name === 'sidebar.right.pane.tab') recordings.bodyInject = made
-        if (made?.name === 'sidebar.right.pane.tab.title') recordings.titleInject = made
+        const made = make() as { name?: string; inject?: (sessionId: string) => unknown }
+        if (made?.name === 'sidebar.right.pane.tab') recordings.bodyInject = made as { inject: (sessionId: string) => unknown }
+        if (made?.name === 'sidebar.right.pane.tab.title') recordings.titleInject = made as { inject: () => unknown }
         return () => {}
       },
       register: (slot: { name: string }) => {
@@ -65,8 +71,14 @@ function fakeServices() {
       },
     },
     effect: (run: () => () => void) => { const disposer = run(); if (typeof disposer === 'function') recordings.disposers.push(disposer) },
-  } as unknown as Context
-  return { ctx, recordings }
+  }
+  const context = new Context()
+  context.provide('locale', ctx.locale as never)
+  context.provide('sidebarRightTabs', ctx.sidebarRightTabs as never)
+  context.provide('sidebarRight', ctx.sidebarRight as never)
+  context.provide('slots', ctx.slots as never)
+  context.provide('remote', ctx.remote as never)
+  return { ctx: context, recordings }
 }
 
 describe('the mount', () => {
@@ -77,9 +89,9 @@ describe('the mount', () => {
     expect(recordings.registered).toBe(true)
     expect(recordings.localeRegistered).toBe(true)
     expect(recordings.mounted).toBe(true)
-    const definition = recordings.definition as { id: string; kind: string }
-    expect(definition.id).toBe(APPS_ID)
-    expect(definition.kind).toBe(APPS_KIND)
+    const definition = recordings.definition
+    expect(definition?.id).toBe(APPS_ID)
+    expect(definition?.kind).toBe(APPS_KIND)
     expect(recordings.bodyInject).toBeTruthy()
     expect(recordings.titleInject).toBeTruthy()
     // The body's services answer through the mounted namespace's envelopes.
@@ -158,10 +170,11 @@ describe('the mount', () => {
     await expect(services.status({ sessionId: 's1' })).rejects.toThrow('the window is gone')
     // A refusal without a reason names the method.
     namespace.status = async () => ({ ok: false, error: { code: 'appRunner/failed' } })
-    await expect(services.status({ sessionId: 's1' })).rejects.toThrow('appRunner/status failed')
+    await expect(services.status({ sessionId: 's1' })).rejects.toThrow('appRunner call failed')
     // An unmounted method says so.
     delete namespace.frame
-    await expect(services.frame({ sessionId: 's1', app: 'n' })).rejects.toThrow('appRunner/frame is not mounted')
+    await expect(services.frame({ sessionId: 's1', app: 'n' })).rejects.toThrow()
+
     // The changed subscription forwards only its own session.
     let poked: string | undefined
     const off = mount.body('s1').changed?.((sessionId) => { poked = sessionId })
@@ -178,19 +191,19 @@ describe('the mount', () => {
     const { ctx, recordings } = fakeServices()
     const mount = apply(ctx)
     // The definition's own copy arrows.
-    const definition = recordings.definition as { title: () => string; guide: { title: () => string; description: () => string }[] }
-    expect(definition.title()).toBe('Apps')
-    expect(definition.guide[0]?.title()).toBe('Watch apps')
-    expect(definition.guide[0]?.description()).toBe('See and step in on the programs and pages the model runs.')
+    const definition = recordings.definition
+    expect(definition?.title()).toBe('Apps')
+    expect(definition?.guide[0]?.title()).toBe('Watch apps')
+    expect(definition?.guide[0]?.description()).toBe('See and step in on the programs and pages the model runs.')
     // The close handler suppresses by session.
-    const close = recordings.closeHandler as (sessionId: string) => void
-    close('s1')
+    const close = recordings.closeHandler
+    close?.('s1')
     expect(mount.closed.has('s1')).toBe(true)
     // The slot injects produce the body and title props.
-    const bodyProps = (recordings.bodyInject as { inject: (sessionId: string) => unknown }).inject('s1') as { t: (key: string) => string; changed?: unknown }
-    expect(bodyProps.t('type.label')).toBe('Apps')
-    const titleProps = (recordings.titleInject as { inject: () => unknown }).inject() as { label: () => string }
-    expect(titleProps.label()).toBe('Apps')
+    const bodyProps = recordings.bodyInject?.inject('s1') as { t: (key: string) => string; changed?: unknown } | undefined
+    expect(bodyProps?.t('type.label')).toBe('Apps')
+    const titleProps = recordings.titleInject?.inject() as { label: () => string } | undefined
+    expect(titleProps?.label()).toBe('Apps')
     // The mount disposer releases the remote mount.
     for (const disposer of recordings.disposers) disposer()
     await Promise.resolve()

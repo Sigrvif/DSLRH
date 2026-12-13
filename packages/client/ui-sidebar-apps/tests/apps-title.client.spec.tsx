@@ -9,8 +9,8 @@ afterEach(cleanup)
 
 describe('the title', () => {
   it('renders the label', () => {
-    const props = { useTabInfo: () => ({ tab: { id: 'tab', title: 'Apps' } }), label: () => 'Apps' } as unknown as ComponentProps<typeof AppsTitle>
-    render(<AppsTitle {...props} />)
+    const props = { useTabInfo: () => ({ tab: { id: 'tab', title: 'Apps' } }), label: () => 'Apps' } as object
+    render(<AppsTitle {...(props as ComponentProps<typeof AppsTitle>)} />)
     expect(screen.getByText('Apps')).toBeTruthy()
   })
 })

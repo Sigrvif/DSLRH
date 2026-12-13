@@ -95,7 +95,7 @@ export function readOutline(value: unknown): PageOutline {
   if (typeof value !== 'string') throw new Error('the page answered the outline with something else')
   let parsed: unknown
   try {
-    parsed = JSON.parse(value) as unknown
+    parsed = JSON.parse(value)
   } catch {
     throw new Error('the page answered the outline with something that is not JSON')
   }

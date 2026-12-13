@@ -167,7 +167,7 @@ export class FakeBidi {
   private async serve(text: string): Promise<void> {
     let request: Record<string, unknown>
     try {
-      const parsed = JSON.parse(text) as unknown
+      const parsed: unknown = JSON.parse(text)
       if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return
       request = parsed as Record<string, unknown>
     } catch {

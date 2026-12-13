@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { driversFor, screenSize } from '../src/drivers.ts'
 import { grimFor, runtimeRoot } from '../src/linux/index.ts'
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 
 /** The config the wiring reads, with every field volatile. */
 function configWith(over: Partial<{ screen: string; compositor: 'bundled' | 'installed'; compositorPath: string; gpuDevice: string; browser: 'bundled' | 'off' }> = {}): import('../src/config.ts').Config {
@@ -29,10 +29,11 @@ function configWith(over: Partial<{ screen: string; compositor: 'bundled' | 'ins
 /** A context whose spawner records that the driver took it. */
 function ctxWith(): { ctx: Context; used: boolean } {
   let used = false
-  const ctx = {
-    subprocess: { spawn: (): never => { used = true; throw new Error('not in this test') } },
-    logger: { warn: () => {} },
-  } as unknown as Context
+  const ctx = new Context()
+  ctx.provide('subprocess', {
+    spawn: (): never => { used = true; throw new Error('not in this test') },
+  } as never)
+  ctx.provide('logger', { warn: () => {} } as never)
   return { ctx, used }
 }
 

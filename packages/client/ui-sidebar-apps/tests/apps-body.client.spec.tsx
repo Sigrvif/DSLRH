@@ -81,7 +81,7 @@ describe('the live view and the actions', () => {
     await waitFor(() => { expect(screen.getByRole('tab', { name: 'docs' })).toBeTruthy() })
     const notepad = screen.getByRole('tab', { name: 'notepad' })
     expect(notepad.getAttribute('aria-selected')).toBe('true')
-    await waitFor(() => { const view = screen.getByRole('img'); expect((view as unknown as HTMLImageElement).src).toContain('blob:') })
+    await waitFor(() => { const view = screen.getByRole('img'); expect(view.getAttribute('src')).toContain('blob:') })
     // Pointer events scale through the rendered box.
     const view = screen.getByRole('img')
     vi.spyOn(view, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 400, height: 300, x: 0, y: 0, bottom: 300, right: 400, toJSON: () => ({}) })
