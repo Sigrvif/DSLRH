@@ -198,7 +198,7 @@ attention (`job_kill` stops one; `job_output`/`job_list` inspect). Closing
 the harness kills the whole process tree of everything it started; MCP
 servers and the included browser terminate through their own lifecycle.
 
-## The apps: the model runs anything, nothing it does moves your focus (2.4.49, testing build)
+## The apps: the model runs anything, nothing it does moves your focus (2.4.49–2.4.50, testing builds)
 
 Seven tools — `app_start`, `app_look`, `app_click`, `app_type`, `app_key`,
 `app_go`, `app_stop` — with which the model starts and drives programs and
@@ -212,6 +212,21 @@ The right-Sidebar **Apps** panel is the user's window on all of it — live
 view, action log, Take over, Show tab, Stop — and the model has no
 operation that raises a window or moves focus. See `docs/dslrh/05` and
 `docs/dslrh/06`/`07` for the behavior, the limits, and the testing round.
+
+**2.4.50** carries the first Windows round's findings: the helper compiles
+and reads correctly on real .NET (the managed UI Automation has no
+`LegacyIAccessiblePattern`; honest element boxes and per-element
+clickable/editable flags; typed text goes in as characters to the window's
+focused child; the selftest's `keys` verdict reads back through a
+Value-pattern edit or the document's Text; the close test ends clean), and
+the Apps panel's body mounts in the real client composition — the
+`remote.appRunner` namespace read that crashed every render now happens in
+a scope that declares it, with a real-browser regression test in the web
+suite. Known limits learned on hardware are recorded in `docs/dslrh/05`:
+posted input reaches the focused child; apps can raise their own dialogs;
+UWP/Store apps (`calc.exe`) cannot be tracked; a stray external WebDriver
+session on the debugging port blocks page targets until the browser
+restarts.
 
 ## Free the model's memory for heavy commands (2.4.48)
 

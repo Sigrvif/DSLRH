@@ -1,3 +1,40 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.50 (2026-12-13, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  The apps: the model runs anything, and nothing it
+            does moves your focus (2.4.50, testing)
+                      The 2.4.49 feature with the first hardware
+                      round's fixes. Seven app_* tools let the model
+                      start, read and drive programs and web pages off
+                      the user's screen and without taking focus. On
+                      Linux the programs run on a private per-session
+                      desktop - the archive's own compositor runtime on
+                      the machine's GPU, with its own D-Bus and
+                      accessibility buses. On Windows they are real
+                      windows flagged never-activate at the bottom of
+                      the stack, driven by a helper the machine
+                      compiles from source the archive ships. Web
+                      pages open as background tabs of the bundled
+                      browser over WebDriver BiDi. The right-Sidebar
+                      Apps panel is the user's window on all of it:
+                      live view, action log, Take over, Show tab,
+                      Stop. The model has no operation that raises a
+                      window or moves focus; bringing something
+                      forward is the user's alone. Seven schemas,
+                      713 tokens per request. This build carries the
+                      round's findings: the Windows helper compiles
+                      and reads correctly on real .NET (no
+                      LegacyIAccessible in the managed API; honest
+                      boxes and flags; typed text as characters; the
+                      selftest's keys verdict reads back through
+                      Value or Text; close tests end clean), and the
+                      Apps panel's body mounts in the real client
+                      composition - the undeclared namespace read
+                      that crashed every render is read through a
+                      scope that declares it.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.49 (2026-12-13, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 
