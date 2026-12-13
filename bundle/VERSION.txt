@@ -1,10 +1,23 @@
-DSLRH (DeepSeek Local Runtime Harness) package 2.4.50 (2026-12-13, testing build)
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.51 (2026-12-13, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 
 Fork changes on top of upstream 0.2.2-alpha.2:
 
   The apps: the model runs anything, and nothing it
-            does moves your focus (2.4.50, testing)
+            does moves your focus (2.4.51, testing)
+                      The 2.4.50 feature with the second hardware
+                      round's fixes. The helper no longer reveals
+                      a program's hidden system windows (GDI+,
+                      .NET Broadcast, IME, ComboLBox), so mspaint
+                      and framework programs latch onto their real
+                      window; a focus guard returns the user's
+                      foreground at once when a pinned program's
+                      menu, dialog, or window takes it (Take over
+                      still wins); panel live-view wheel scrolling
+                      reaches the right child with the right sign
+                      and scale, and typed case survives. This
+                      build's changes were applied on the Windows
+                      box and re-verified there before packaging.
                       The 2.4.49 feature with the first hardware
                       round's fixes. Seven app_* tools let the model
                       start, read and drive programs and web pages off

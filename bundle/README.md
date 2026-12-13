@@ -198,7 +198,7 @@ attention (`job_kill` stops one; `job_output`/`job_list` inspect). Closing
 the harness kills the whole process tree of everything it started; MCP
 servers and the included browser terminate through their own lifecycle.
 
-## The apps: the model runs anything, nothing it does moves your focus (2.4.49–2.4.50, testing builds)
+## The apps: the model runs anything, nothing it does moves your focus (2.4.49–2.4.51, testing builds)
 
 Seven tools — `app_start`, `app_look`, `app_click`, `app_type`, `app_key`,
 `app_go`, `app_stop` — with which the model starts and drives programs and
@@ -227,6 +227,16 @@ posted input reaches the focused child; apps can raise their own dialogs;
 UWP/Store apps (`calc.exe`) cannot be tracked; a stray external WebDriver
 session on the debugging port blocks page targets until the browser
 restarts.
+
+**2.4.51** carries the second Windows round's findings: the helper no longer
+reveals a program's hidden system windows on launch (GDI+, .NET Broadcast,
+IME, ComboLBox — programs like mspaint and WinForms games latched onto those
+instead of their real window), a focus guard returns the user's foreground
+immediately when a pinned program's menu bar, modal dialog, or window takes
+it despite the never-activate flag (Take over and Hand back still win), the
+panel's live-view wheel scroll reaches the right child with the Win32 sign
+and scale, and typed case survives live-view input. All applied and
+re-verified live on the Windows box before packaging.
 
 ## Free the model's memory for heavy commands (2.4.48)
 
