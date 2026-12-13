@@ -41,6 +41,10 @@ namespace Dsh.AppRunner
         static readonly object Gate = new object();
         static readonly object OutGate = new object();
         static readonly HashSet<int> Tracked = new HashSet<int>();
+        static readonly HashSet<int> TakenPids = new HashSet<int>();
+        static IntPtr LastUserForeground = IntPtr.Zero;
+        static long LastRestoreTicks = 0;
+        static volatile bool InInvoke = false;
         // The hook's callback is kept in a field: a delegate the collector can
         // always reach is the only thing keeping the native callback alive.
         static readonly WinEventProc EventCallback = OnWindowEvent;
@@ -333,8 +337,11 @@ namespace Dsh.AppRunner
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
         [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO info);
         [DllImport("user32.dll")] static extern IntPtr ChildWindowFromPointEx(IntPtr parent, POINT point, uint flags);
+        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int count);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder text, int count);
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
         [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr hwnd);
@@ -368,7 +375,8 @@ namespace Dsh.AppRunner
         delegate bool EnumProc(IntPtr hwnd, IntPtr data);
         delegate void WinEventProc(IntPtr hook, uint evt, IntPtr hwnd, long idObject, long idChild, uint thread, uint time);
 
-        const int GWL_EXSTYLE = -20;
+        const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
+        const long WS_CAPTION = 0x00C00000, WS_THICKFRAME = 0x00040000, WS_DISABLED = 0x08000000;
         const long WS_EX_NOACTIVATE = 0x08000000;
         const int SW_SHOWNOACTIVATE = 4;
         const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOACTIVATE = 0x0010, SWP_FRAMECHANGED = 0x0020;
@@ -378,18 +386,73 @@ namespace Dsh.AppRunner
         const uint WM_MOUSEWHEEL = 0x020A, WM_MOUSEHWHEEL = 0x020E;
         const uint VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12;
         const uint SRCCOPY = 0x00CC0020, PW_RENDERFULLCONTENT = 2, DIB_RGB_COLORS = 0;
+        const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
         const uint EVENT_OBJECT_CREATE = 0x8000, EVENT_OBJECT_SHOW = 0x8002, WINEVENT_OUTOFCONTEXT = 0;
         const uint GA_ROOT = 2;
 
+        static IntPtr WindowLong(IntPtr hwnd, int index)
+        {
+            return IntPtr.Size == 8 ? GetWindowLongPtr64(hwnd, index) : new IntPtr(GetWindowLong32(hwnd, index));
+        }
+
         static IntPtr WindowStyle(IntPtr hwnd)
         {
-            return IntPtr.Size == 8 ? GetWindowLongPtr64(hwnd, GWL_EXSTYLE) : new IntPtr(GetWindowLong32(hwnd, GWL_EXSTYLE));
+            return WindowLong(hwnd, GWL_EXSTYLE);
+        }
+
+        static long BaseStyle(IntPtr hwnd)
+        {
+            return WindowLong(hwnd, GWL_STYLE).ToInt64();
         }
 
         static void SetWindowStyle(IntPtr hwnd, IntPtr style)
         {
             if (IntPtr.Size == 8) SetWindowLongPtr64(hwnd, GWL_EXSTYLE, style);
             else SetWindowLong32(hwnd, GWL_EXSTYLE, style);
+        }
+
+        static string ClassOf(IntPtr hwnd)
+        {
+            var text = new StringBuilder(256);
+            GetClassName(hwnd, text, 256);
+            return text.ToString();
+        }
+
+        // System-internal hidden/message/IME/helper windows created by GDI+,
+        // .NET WinForms, UIRibbon, COM, or IME threads. Never show, resize,
+        // or return them as a program's primary window.
+        static bool IsInternalClass(string cls)
+        {
+            if (cls == null || cls.Length == 0) return false;
+            if (cls == "IME" || cls == "MSCTFIME UI" || cls == "GDI+ Hook Window Class"
+                || cls == "UIRibbonStdCompMgr" || cls == "tooltips_class32"
+                || cls == "ComboLBox" || cls == "SysShadow"
+                || cls == "OleMainThreadWndClass" || cls == "CicMarshalWndClass")
+                return true;
+            if (cls.StartsWith(".NET-BroadcastEventWindow")) return true;
+            return false;
+        }
+
+        static bool IsAppWindow(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+            if (IsInternalClass(ClassOf(hwnd))) return false;
+            long baseStyle = BaseStyle(hwnd);
+            bool hasFrame = (baseStyle & WS_CAPTION) != 0 || (baseStyle & WS_THICKFRAME) != 0;
+            RECT rect;
+            if (!GetWindowRect(hwnd, out rect)) return false;
+            int w = rect.Right - rect.Left;
+            int h = rect.Bottom - rect.Top;
+            if (IsWindowVisible(hwnd)) return hasFrame || (w > 1 && h > 1);
+            return hasFrame && (baseStyle & WS_DISABLED) == 0;
+        }
+
+        static bool IsPinnedTracked(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return false;
+            uint pid;
+            GetWindowThreadProcessId(hwnd, out pid);
+            lock (Gate) { return Tracked.Contains((int)pid) && !TakenPids.Contains((int)pid); }
         }
 
         // The window policy: never activated, at the bottom of the stack.
@@ -403,32 +466,124 @@ namespace Dsh.AppRunner
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
         }
 
+        static void PinProcessBottom(int pid)
+        {
+            foreach (IntPtr w in WindowsOf((uint)pid))
+            {
+                if (IsWindowVisible(w) && !IsInternalClass(ClassOf(w))) ApplyPolicy(w, true);
+            }
+        }
+
+        static void PinAllPinnedBottom()
+        {
+            List<int> pinnedPids = new List<int>();
+            lock (Gate)
+            {
+                foreach (int pid in Tracked)
+                {
+                    if (!TakenPids.Contains(pid)) pinnedPids.Add(pid);
+                }
+            }
+            foreach (int pid in pinnedPids) PinProcessBottom(pid);
+        }
+
+        // Reclaims foreground for the user's window if a pinned tracked window
+        // stole focus (e.g. classic Win32 menu expansion, modal dialog open,
+        // or EndDialog dropping foreground to zero).
+        static void RestoreForeground(IntPtr target)
+        {
+            if (target == IntPtr.Zero || !IsWindow(target) || !IsWindowVisible(target) || IsIconic(target)) return;
+            if (IsPinnedTracked(target)) return;
+            IntPtr cur = GetForegroundWindow();
+            if (cur == target) return;
+            long now = Environment.TickCount;
+            if (Math.Abs(now - LastRestoreTicks) < 40) return;
+            LastRestoreTicks = now;
+            uint curPid = 0;
+            uint curThread = cur != IntPtr.Zero ? GetWindowThreadProcessId(cur, out curPid) : 0;
+            uint tgtPid = 0;
+            uint tgtThread = GetWindowThreadProcessId(target, out tgtPid);
+            uint mine = GetCurrentThreadId();
+            bool a1 = curThread != 0 && curThread != mine && AttachThreadInput(mine, curThread, true);
+            bool a2 = tgtThread != 0 && tgtThread != mine && tgtThread != curThread && AttachThreadInput(mine, tgtThread, true);
+            try { SetForegroundWindow(target); }
+            finally
+            {
+                if (a2) AttachThreadInput(mine, tgtThread, false);
+                if (a1) AttachThreadInput(mine, curThread, false);
+            }
+        }
+
         // New windows of a tracked program: flagged at once, shown without
-        // taking the foreground, at the bottom of the stack. The launch is
-        // hidden, so the first window shows here, after the flag is on.
+        // taking the foreground, at the bottom of the stack. Hidden system
+        // message windows are ignored so they never become visible or get
+        // chosen over the real application window. Also watches foreground
+        // transitions so a pinned program that self-activates (Win32 menus,
+        // modal dialogs) is pushed back immediately.
         static void OnWindowEvent(IntPtr hook, uint evt, IntPtr hwnd, long idObject, long idChild, uint thread, uint time)
         {
             // A callback the helper cannot survive is a callback that must not
             // throw: the window it names can be gone before this runs.
             try
             {
-                if (hwnd == IntPtr.Zero || idObject != 0) return;
+                if (hwnd == IntPtr.Zero) return;
+                if (evt == EVENT_SYSTEM_FOREGROUND)
+                {
+                    uint fpid;
+                    GetWindowThreadProcessId(hwnd, out fpid);
+                    bool fTracked, fTaken;
+                    lock (Gate) { fTracked = Tracked.Contains((int)fpid); fTaken = TakenPids.Contains((int)fpid); }
+                    if (!fTracked && (int)fpid != CurrentPid)
+                    {
+                        if (IsWindowVisible(hwnd)) LastUserForeground = hwnd;
+                        return;
+                    }
+                    if (fTracked && !fTaken && !InInvoke)
+                    {
+                        PinProcessBottom((int)fpid);
+                        RestoreForeground(LastUserForeground);
+                        PinProcessBottom((int)fpid);
+                    }
+                    return;
+                }
+                if (idObject != 0) return;
                 if (evt != EVENT_OBJECT_CREATE && evt != EVENT_OBJECT_SHOW) return;
                 if (GetAncestor(hwnd, GA_ROOT) != hwnd) return;
                 uint pid;
                 GetWindowThreadProcessId(hwnd, out pid);
-                bool known;
-                lock (Gate) { known = Tracked.Contains((int)pid); }
-                if (!known) return;
-                if (evt == EVENT_OBJECT_CREATE) ApplyPolicy(hwnd, true);
-                ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-                // A program that laid itself out while hidden can stay
-                // degenerate (mspaint shows at 1x1): give such a window a
-                // usable size, still at the bottom and never activated.
+                bool known, taken;
+                lock (Gate) { known = Tracked.Contains((int)pid); taken = TakenPids.Contains((int)pid); }
+                if (!known || taken) return;
+                if (IsInternalClass(ClassOf(hwnd))) return;
+                long baseStyle = BaseStyle(hwnd);
+                bool hasFrame = (baseStyle & WS_CAPTION) != 0 || (baseStyle & WS_THICKFRAME) != 0;
+                if (evt == EVENT_OBJECT_CREATE)
+                {
+                    ApplyPolicy(hwnd, true);
+                    // Only reveal framed app windows on create; hidden unframed
+                    // popups/parking windows stay hidden until the app shows them.
+                    if (hasFrame && (baseStyle & WS_DISABLED) == 0)
+                        ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                    else
+                        return;
+                }
+                else
+                {
+                    ApplyPolicy(hwnd, true);
+                    ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                }
+                // A framed program window that laid itself out degenerate while
+                // hidden gets a usable size, still at the bottom and never activated.
                 RECT shown;
-                if (GetWindowRect(hwnd, out shown) && shown.Right - shown.Left < 40 && shown.Bottom - shown.Top < 40)
+                if (hasFrame && IsWindowVisible(hwnd) && GetWindowRect(hwnd, out shown)
+                    && shown.Right - shown.Left < 40 && shown.Bottom - shown.Top < 40)
                     SetWindowPos(hwnd, (IntPtr)1, 120, 120, 960, 640, SWP_NOACTIVATE | SWP_FRAMECHANGED);
                 ApplyPolicy(hwnd, true);
+                if (!InInvoke && IsPinnedTracked(GetForegroundWindow()))
+                {
+                    RestoreForeground(LastUserForeground);
+                    ApplyPolicy(hwnd, true);
+                }
             }
             catch (Exception) { }
         }
@@ -683,22 +838,30 @@ namespace Dsh.AppRunner
         static Dictionary<string, object> Windows(Dictionary<string, object> args)
         {
             var result = Map();
-            var windows = new List<object>();
+            var primary = new List<object>();
+            var secondary = new List<object>();
             foreach (IntPtr hwnd in WindowsOf((uint)Int(args["pid"], "process")))
             {
+                if (!IsAppWindow(hwnd)) continue;
                 RECT rect;
                 if (!GetWindowRect(hwnd, out rect)) continue;
+                int w = rect.Right - rect.Left;
+                int h = rect.Bottom - rect.Top;
+                bool visible = IsWindowVisible(hwnd);
+                string title = TitleOf(hwnd);
                 var one = Map();
                 one["hwnd"] = (long)hwnd.ToInt64();
-                one["title"] = TitleOf(hwnd);
+                one["title"] = title;
                 one["x"] = (long)rect.Left;
                 one["y"] = (long)rect.Top;
-                one["w"] = (long)(rect.Right - rect.Left);
-                one["h"] = (long)(rect.Bottom - rect.Top);
-                one["visible"] = IsWindowVisible(hwnd);
-                windows.Add(one);
+                one["w"] = (long)w;
+                one["h"] = (long)h;
+                one["visible"] = visible;
+                if (visible && w > 40 && h > 40) primary.Add(one);
+                else secondary.Add(one);
             }
-            result["windows"] = windows;
+            primary.AddRange(secondary);
+            result["windows"] = primary;
             return result;
         }
 
@@ -736,7 +899,9 @@ namespace Dsh.AppRunner
 
         static Dictionary<string, object> Invoke(Dictionary<string, object> args)
         {
-            Act(ElementAt(args));
+            InInvoke = true;
+            try { Act(ElementAt(args)); }
+            finally { InInvoke = false; }
             return Map();
         }
 
@@ -850,9 +1015,19 @@ namespace Dsh.AppRunner
         static Dictionary<string, object> Key(Dictionary<string, object> args)
         {
             IntPtr hwnd = FocusOf(HwndOf(args));
-            uint code = NamedKey(Text(args["key"], "key"));
+            string name = Text(args["key"], "key");
             bool ctrl = Flag(args, "ctrl"), shift = Flag(args, "shift"), alt = Flag(args, "alt"), logo = Flag(args, "logo");
             string phase = args.ContainsKey("phase") && args["phase"] is string ? (string)args["phase"] : "";
+            // Panel live-view key events arrive with phase="down"/"up" and the
+            // resolved character in key (e.g. "P", "!"). Posted WM_KEYDOWN
+            // loses Shift/case because GetKeyState(VK_SHIFT) is not updated;
+            // route unmodified printable single characters through WM_CHAR.
+            if ((phase == "down" || phase == "up") && !ctrl && !alt && !logo && name.Length == 1 && name[0] >= ' ')
+            {
+                if (phase == "down") PostTyped(hwnd, name[0]);
+                return Map();
+            }
+            uint code = NamedKey(name);
             if (phase == "down" || phase == "up")
             {
                 bool down = phase == "down";
@@ -884,6 +1059,11 @@ namespace Dsh.AppRunner
             int y = Int(args["y"], "y");
             RECT rect;
             if (!GetWindowRect(hwnd, out rect)) throw new Aid("The window is gone.");
+            if (kind == "wheel" && x <= 0 && y <= 0)
+            {
+                x = (rect.Right - rect.Left) / 2;
+                y = (rect.Bottom - rect.Top) / 2;
+            }
             POINT origin = new POINT();
             ClientToScreen(hwnd, ref origin);
             int clientX, clientY;
@@ -893,6 +1073,7 @@ namespace Dsh.AppRunner
             if (kind == "wheel")
             {
                 int delta = Int(args["delta"], "delta");
+                if (delta != 0 && Math.Abs(delta) < 120) delta = delta > 0 ? 120 : -120;
                 bool horizontal = Flag(args, "horizontal");
                 IntPtr screen = new IntPtr(((y + rect.Top) << 16) | ((x + rect.Left) & 0xffff));
                 PostMessage(target, horizontal ? WM_MOUSEHWHEEL : WM_MOUSEWHEEL, new IntPtr(delta << 16), screen);
@@ -970,6 +1151,9 @@ namespace Dsh.AppRunner
         static Dictionary<string, object> Take(Dictionary<string, object> args)
         {
             IntPtr hwnd = HwndOf(args);
+            uint tpid;
+            GetWindowThreadProcessId(hwnd, out tpid);
+            lock (Gate) { TakenPids.Add((int)tpid); }
             ApplyPolicy(hwnd, false);
             IntPtr foreground = GetForegroundWindow();
             uint foregroundThread = 0;
@@ -995,15 +1179,22 @@ namespace Dsh.AppRunner
         static Dictionary<string, object> Back(Dictionary<string, object> args)
         {
             IntPtr hwnd = HwndOf(args);
+            uint bpid;
+            GetWindowThreadProcessId(hwnd, out bpid);
+            lock (Gate) { TakenPids.Remove((int)bpid); }
             ApplyPolicy(hwnd, true);
             ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            PinProcessBottom((int)bpid);
             return Map();
         }
 
         static Dictionary<string, object> Close(Dictionary<string, object> args)
         {
             int pid = Int(args["pid"], "process");
-            foreach (IntPtr hwnd in WindowsOf((uint)pid)) PostMessage(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+            foreach (IntPtr hwnd in WindowsOf((uint)pid))
+            {
+                if (IsAppWindow(hwnd)) PostMessage(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+            }
             bool closed = true;
             try
             {
@@ -1016,7 +1207,11 @@ namespace Dsh.AppRunner
             }
             catch (ArgumentException) { }
             catch (InvalidOperationException) { }
-            lock (Gate) { Tracked.Remove(pid); }
+            lock (Gate)
+            {
+                Tracked.Remove(pid);
+                TakenPids.Remove(pid);
+            }
             var result = Map();
             result["closed"] = closed;
             return result;
@@ -1055,8 +1250,10 @@ namespace Dsh.AppRunner
                 for (int waited = 0; waited < 5000 && hwnd == IntPtr.Zero; waited += 100)
                 {
                     Thread.Sleep(100);
-                    List<IntPtr> windows = WindowsOf((uint)notepad.Id);
-                    if (windows.Count > 0) hwnd = windows[0];
+                    foreach (IntPtr candidate in WindowsOf((uint)notepad.Id))
+                    {
+                        if (IsAppWindow(candidate) && IsWindowVisible(candidate)) { hwnd = candidate; break; }
+                    }
                 }
                 bool launched = hwnd != IntPtr.Zero;
                 verdicts.Add(Verdict("launch", launched, launched ? "the window appeared" : "no window within five seconds"));
@@ -1179,6 +1376,12 @@ namespace Dsh.AppRunner
             string op = Text(request["op"], "op");
             var args = ArgMap(request, "args") ?? Map();
             IntPtr before = GetForegroundWindow();
+            if (before != IntPtr.Zero && !IsPinnedTracked(before))
+            {
+                uint bpid;
+                GetWindowThreadProcessId(before, out bpid);
+                if ((int)bpid != CurrentPid && IsWindowVisible(before)) LastUserForeground = before;
+            }
             var reply = Map();
             reply["id"] = id;
             try
@@ -1196,6 +1399,18 @@ namespace Dsh.AppRunner
                 reply["ok"] = false;
                 reply["error"] = failure.GetType().Name + ": " + failure.Message;
             }
+            if (op != "show" && op != "selftest" && op != "quit")
+            {
+                IntPtr after = GetForegroundWindow();
+                if (op == "invoke") PinAllPinnedBottom();
+                if (after != before && (after == IntPtr.Zero || IsPinnedTracked(after)))
+                {
+                    PinAllPinnedBottom();
+                    IntPtr restoreTo = (before != IntPtr.Zero && !IsPinnedTracked(before)) ? before : LastUserForeground;
+                    RestoreForeground(restoreTo);
+                    PinAllPinnedBottom();
+                }
+            }
             reply["focus"] = FocusReport(before);
             Send(reply);
         }
@@ -1204,7 +1419,11 @@ namespace Dsh.AppRunner
         {
             PumpThread = GetCurrentThreadId();
             OutStream = Console.OpenStandardOutput();
+            IntPtr initialFg = GetForegroundWindow();
+            if (initialFg != IntPtr.Zero && IsWindowVisible(initialFg)) LastUserForeground = initialFg;
             IntPtr hook = SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW, IntPtr.Zero,
+                EventCallback, 0, 0, WINEVENT_OUTOFCONTEXT);
+            IntPtr fgHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero,
                 EventCallback, 0, 0, WINEVENT_OUTOFCONTEXT);
             var reader = new Thread(delegate()
             {
@@ -1241,6 +1460,7 @@ namespace Dsh.AppRunner
             reader.Start();
             MSG message = new MSG();
             while (GetMessage(out message, IntPtr.Zero, 0, 0) > 0) { }
+            if (fgHook != IntPtr.Zero) UnhookWinEvent(fgHook);
             if (hook != IntPtr.Zero) UnhookWinEvent(hook);
             return 0;
         }

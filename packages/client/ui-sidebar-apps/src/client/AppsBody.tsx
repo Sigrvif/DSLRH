@@ -51,8 +51,8 @@ export function AppsBody({ sessionId, services, t, changed }: AppsBodyProps): Re
   const target = status?.targets.find(one => one.name === selected) ?? status?.targets[0]
   const image = useRef<HTMLImageElement | null>(null)
 
-  /** A pointer event of the view, in the target's own pixels. */
-  const at = (event: React.PointerEvent<HTMLImageElement>): { x: number; y: number } => {
+  /** A pointer or wheel event of the view, in the target's own pixels. */
+  const at = (event: React.MouseEvent<HTMLImageElement>): { x: number; y: number } => {
     const box = image.current?.getBoundingClientRect()
     /* v8 ignore next 1 -- the view only forwards events while a frame is up. */
     if (box === undefined || frame === undefined || frame.width <= 0) return { x: 0, y: 0 }
@@ -70,11 +70,16 @@ export function AppsBody({ sessionId, services, t, changed }: AppsBodyProps): Re
     /* v8 ignore next 1 -- the view only exists while a target is selected. */
     if (selected === undefined) return
     event.preventDefault()
-    void model.input(selected, { type: 'wheel', x: 0, y: 0, deltaX: Math.round(event.deltaX), deltaY: Math.round(event.deltaY) })
+    const { x, y } = at(event)
+    // Firefox/LibreWolf reports DOM_DELTA_LINE (1, typically ±3 lines/notch);
+    // normalize to pixel-scale notches (~120 per notch) for every driver.
+    const unit = event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? 400 : 1
+    void model.input(selected, { type: 'wheel', x, y, deltaX: Math.round(event.deltaX * unit), deltaY: Math.round(event.deltaY * unit) })
   }
   const key = (event: React.KeyboardEvent<HTMLImageElement>): void => {
     /* v8 ignore next 1 -- the view only exists while a target is selected. */
     if (selected === undefined) return
+    if (event.type === 'keydown') event.preventDefault()
     void model.input(selected, { type: event.type === 'keydown' ? 'keyDown' : 'keyUp', key: event.key })
   }
 

@@ -31,11 +31,12 @@ Everything in one session against Notepad, the gentlest target:
 
 ## Session 2 — background behavior and Take over
 
-With a program running (Notepad again or something bigger like Calculator):
+With a program running (Notepad again or something bigger like mspaint):
 
 1. Work in your own windows for five minutes while the session idles with a target open. **Good**: the target never comes forward, never flashes, never takes focus — not once.
 2. Ask the model to do something in the target. **Good**: its actions land without any window coming forward; your typing and clicks never land in the target by accident.
 3. **Take over** (panel button): the window comes to the front and takes the keyboard. Use it, type in the program, then **Hand back**: flagged again, back to the bottom. **Good**: only these buttons ever moved it, and after Hand back clicking it still does not activate.
+4. If the model opens one of the program's own menus or a modal dialog (File → Page Setup), the focus guard returns your foreground at once — a classic menu dropdown may close as a result (a Win32 limit); a modal dialog stays bottom-flagged with the model able to click its buttons. **Good**: your typing is never diverted into the program, and foreground never rests anywhere but your window.
 
 ## Session 3 — a real program with a tree (and the coordinate route)
 
@@ -62,7 +63,7 @@ Pick a classic Win32 program with a rich UI — **mspaint** is the verified one;
 
 The round's headline check, after everything above is familiar:
 
-1. Run two targets at once (Notepad + Calculator). Work in your own windows. Ask the model to alternate between them.
+1. Run two targets at once (Notepad + mspaint). Work in your own windows. Ask the model to alternate between them.
 2. **Good**: nothing ever covers your window, takes your caret, or steals a click; the panel shows both chips; actions interleave in the log; each action's result reflects that target's fresh state.
 3. Close both with the panel's **Stop** (not asking the model). **Good**: the programs exit; the chips disappear.
 
@@ -72,4 +73,4 @@ For each session: pass/fail per numbered check, the model+provider used, anythin
 
 ## Known limits to keep in mind (not findings)
 
-Posted keys and coordinate clicks do not reach every program (element actions do most of the work; posted text reaches the window's focused child); a program that demands exclusive fullscreen takes the screen; programs can play sound; elevation shows the UAC prompt as usual; apps can raise their own dialogs onto the desktop — the promise covers the driver's operations, not windows the program raises; UWP/Store apps (`calc.exe`) cannot be tracked. On the browser side, Firefox caps concurrent WebDriver BiDi sessions — a stray external session on the debugging port blocks page targets until the browser restarts. The full list lives in [05](05-fork-changes.md) and the package README.
+Posted keys and coordinate clicks do not reach every program (element actions do most of the work; posted text reaches the window's focused child); posted modifier chords (`ctrl+o`) do not trigger accelerator tables and posted `Escape` does not close a Win32 modal dialog — both loops read the thread's live key state, so work them through element clicks instead; a classic Win32 menu bar (`File`, `Format`) cannot hold its dropdown open while the focus guard returns the user's foreground — ribbon and toolbar controls (`InvokePattern`) need no activation and work cleanly in the background; a program that demands exclusive fullscreen takes the screen; programs can play sound; elevation shows the UAC prompt as usual; apps can raise their own dialogs onto the desktop — the promise covers the driver's operations, not windows the program raises; UWP/Store apps (`calc.exe`) cannot be tracked; a pinned target without `WS_EX_APPWINDOW` (Notepad) is invisible to the taskbar and Alt-Tab until **Take over**, while frameworks that set `WS_EX_APPWINDOW` (WinForms) keep a taskbar button even when pinned; the panel's live view captures the main window only (`PrintWindow`), so an owned modal dialog (`Page Setup`, `Font`) is invisible in the view even though `app_look` reads and drives it. On the browser side, Firefox caps concurrent WebDriver BiDi sessions — a stray external session on the debugging port blocks page targets until the browser restarts. The full list lives in [05](05-fork-changes.md) and the package README.

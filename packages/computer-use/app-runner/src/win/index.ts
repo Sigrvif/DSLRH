@@ -438,7 +438,8 @@ export class WindowsAppDriver implements Driver {
           await helper.call('mouse', { hwnd, kind: 'wheel', x: Math.round(event.x), y: Math.round(event.y), delta: event.deltaX, horizontal: true })
         }
         if (event.deltaY !== 0) {
-          await helper.call('mouse', { hwnd, kind: 'wheel', x: Math.round(event.x), y: Math.round(event.y), delta: event.deltaY })
+          // DOM WheelEvent uses positive deltaY for down; Win32 WM_MOUSEWHEEL uses positive for up.
+          await helper.call('mouse', { hwnd, kind: 'wheel', x: Math.round(event.x), y: Math.round(event.y), delta: -event.deltaY })
         }
         return
       }
