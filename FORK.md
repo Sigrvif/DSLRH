@@ -53,7 +53,7 @@ it carries `fork(upstream-port):` and a §2 row.
 | `tsconfig.{host,client}.json` | `fork(apps):` one aggregate-reference line each for `computer-use/app-runner` and `client/ui-sidebar-apps` | Build enumeration |
 | `bundle-tools/compositor-runtime.py` (+ `verify-trees.sh` block) | `fork(apps):` fetch/assemble/verify for the Linux tree's `compositor-runtime/` — Debian packages fetched hash-checked, closure resolved from DT_NEEDED, machine libraries (libc + the graphics stack) left out, DT_RUNPATH per ELF, license texts per package, glibc-floor gate, `verify` re-checks the closure/licenses/floor and refuses graphics-driver packages; verify-trees asserts the runtime complete in the Linux tree and absent from the Windows tree | The private desktop ships self-contained; nothing is downloaded at run time |
 
-| `scripts/product-package-policy.ts` | `fork(apps):` the app-runner and ui-sidebar-apps rows (`optional` until a composition mounts them) | Product-package policy gate |
+| `scripts/product-package-policy.ts` | `fork(apps):` the app-runner and ui-sidebar-apps rows were added `optional` while no composition mounted them, and removed again when the web bundle's rows landed | Product-package policy gate |
 
 Fork user documentation lives in `docs/dslrh/` (six files, indexed by its
 `README.md`) and ships inside both offline bundles as `docs/`. AGENTS.md's

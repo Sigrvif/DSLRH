@@ -63,9 +63,4 @@ export const PRODUCT_PACKAGE_POLICY: Readonly<Record<string, ProductPackagePolic
   'packages/ptc-runtime/ptc-runtime': { category: 'optional', reason: 'PTC runtime engine without a mounted provider; unmounted by fork(sandbox-removal).' },
   'packages/workflow/tool-workflow': { category: 'optional', reason: 'Workflow tool whose engines are stranded without the PTC runtime; unmounted by fork(sandbox-removal).' },
   'packages/skill/superpowers-skills': { category: 'optional', reason: 'Bundled skill data exposed through DSH_BUNDLED_SKILL_DIR; no product composition imports it.' },
-  // fork(apps): the app tools' core. It offers the model nothing until a composition
-  // provides a driver for programs or pages, so only such a composition mounts it.
-  'packages/computer-use/app-runner': { category: 'optional', reason: 'App tools core; a composition mounts it only together with a driver for programs or web pages.' },
-  // fork(apps): the Apps panel; mounted by the same composition as app-runner.
-  'packages/client/ui-sidebar-apps': { category: 'optional', reason: 'Apps panel; mounted only together with the app-runner whose remote it speaks to.' },
 }
