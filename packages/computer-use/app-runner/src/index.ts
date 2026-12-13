@@ -32,8 +32,8 @@ import type { Image } from './types.ts'
 /** Stable Cordis plugin name; the settings live under the same namespace. */
 export const name = 'app-runner'
 
-/** Required services: the tool registry, and the model catalog that says what a model can view. */
-export const inject = ['tools', 'llm']
+/** Required services: the tool registry, the model catalog, and the spawner the desktops run under. */
+export const inject = ['tools', 'llm', 'subprocess']
 
 export { AppRunnerService } from './service.ts'
 export { Config } from './config.ts'

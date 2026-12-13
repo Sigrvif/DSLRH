@@ -42,6 +42,7 @@ Main namespaces the UI writes:
 | `unrestricted-mode` | Unrestricted mode toggle (default **off**) |
 | `change-report` | Change reports toggle — per-turn files-changed notices to the model (default **on**) |
 | `slr-unload` (2.4.48) | The model-unload plugin: master switch, the GPU-command list, the per-model "offer the unload flag" list, and the watcher thresholds (reserve 1536 MB, horizon 3000 ms; Advanced), plus the measured-gain floor (`minGainMb` 512 — patch-only, like `minGrowthMb`). Edited in the SLR Runtime card on the Models page; all volatile |
+| `app-runner` (fork addition) | The app tools: master switch, the per-model offer list (`models`), the element cap (`maxElements` 10–2000, default 400), and the Linux desktop's shape — `screen` (`1280x800`), `compositor` (`bundled` or `installed`), `compositorPath` (empty = the archive's `compositor-runtime/`), `gpuDevice` (empty = the machine's default render node). All volatile; the drivers read them when a desktop starts |
 | `ui-theme`, `locale`, `ui-chat`, … | Appearance and behavior preferences |
 | `agent-preset-registry` | Default agent preset |
 

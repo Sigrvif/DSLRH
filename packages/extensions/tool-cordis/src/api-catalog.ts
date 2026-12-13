@@ -7178,10 +7178,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface MergeRequest {\n    readonly method: MergeMethod;\n    readonly headSha: string;\n}',
   },
   {
-    name: 'Message',
-    declaration: 'export type Message = MessageRoleMap[keyof MessageRoleMap];',
-  },
-  {
     name: 'MessageFeedbackDeleteRequest',
     declaration: 'export interface MessageFeedbackDeleteRequest {\n    readonly sessionId: SessionId;\n    readonly messageId: MessageId;\n    readonly ifVersion: MessageFeedbackVersion;\n}',
   },
@@ -7260,10 +7256,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'MessageId',
     declaration: 'export type MessageId = Branded<\'MessageId\'>;',
-  },
-  {
-    name: 'MessageRoleMap',
-    declaration: 'export interface MessageRoleMap {\n    system: SystemMessage;\n    developer: DeveloperMessage;\n    user: UserMessage;\n    assistant: AssistantMessage;\n    tool: ToolResultMessage;\n}',
   },
   {
     name: 'MessageSourceMap',

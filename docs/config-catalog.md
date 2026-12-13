@@ -387,9 +387,9 @@ export interface SearchLimits {
 
 ## `@deepseek-ai/dsh-app-runner`
 
-- `inject`: `tools` · `llm`
+- `inject`: `tools` · `llm` · `subprocess`
 - `refs`: `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/computer-use/app-runner/src/config.ts:11`](../packages/computer-use/app-runner/src/config.ts)
+- `source`: [`packages/computer-use/app-runner/src/config.ts:15`](../packages/computer-use/app-runner/src/config.ts)
 
 ```ts config-catalog
 /** The live settings, resolved by the schema. */
@@ -400,7 +400,18 @@ export interface Config {
   readonly models: Volatile<readonly string[]>
   /** The most elements one observation lists. */
   readonly maxElements: Volatile<number>
+  /** The private desktop's size, as `width x height`. */
+  readonly screen: Volatile<string>
+  /** The compositor a Linux desktop runs. */
+  readonly compositor: Volatile<Compositor>
+  /** Where the compositor runtime sits; empty means the archive's own place. */
+  readonly compositorPath: Volatile<string>
+  /** The graphics card's render node; empty means the machine's default. */
+  readonly gpuDevice: Volatile<string>
 }
+
+/** The compositor a Linux desktop runs: the archive's own, or one installed on the machine. */
+export type Compositor = 'bundled' | 'installed'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-app-runner -->
 

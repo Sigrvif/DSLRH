@@ -16,6 +16,8 @@ export interface DriverTarget {
   /** Size of the target's window or page in pixels. */
   readonly width: number
   readonly height: number
+  /** The driver's own place for the target; opaque to the runner. */
+  readonly place?: string
 }
 
 /**

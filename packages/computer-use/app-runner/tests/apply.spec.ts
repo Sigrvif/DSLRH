@@ -14,7 +14,6 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Config } from '../src/config.ts'
 import type { Driver, DriverTable } from '../src/driver.ts'
-import { driversFor } from '../src/drivers.ts'
 import { AppError } from '../src/error.ts'
 import { APPS_CHANGED } from '../src/events.ts'
 import { apply, inject, name } from '../src/index.ts'
@@ -32,6 +31,10 @@ function configWith(values: Partial<{ enabled: boolean; models: string[] }> = {}
     enabled: { get: () => values.enabled ?? true },
     models: { get: () => values.models ?? [] },
     maxElements: { get: () => 400 },
+    screen: { get: () => '1280x800' },
+    compositor: { get: () => 'bundled' as const },
+    compositorPath: { get: () => '' },
+    gpuDevice: { get: () => '' },
   }
 }
 
@@ -67,14 +70,16 @@ interface World {
 }
 
 /**
- * The plugin mounted over its services. Without kinds of target the plugin
- * picks its own drivers, of which this build has none.
+ * The plugin mounted over its services. Without kinds of target it mounts
+ * none, and the tools answer that programs cannot run here.
  */
 async function world(config = configWith(), kinds: readonly ('app' | 'page')[] = [], options: FakeDriverOptions & { attachments?: boolean } = {}): Promise<World> {
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx)
   await mountAgentLoopTestHarness(ctx)
+  // The desktops' spawner stands in; the driver behind it has its own suites.
+  ctx.provide('subprocess', { spawn: () => { throw new Error('no subprocess in this rig') } } as never)
   const drivers: FakeDriver[] = []
   const factory = (kind: 'app' | 'page') => async (): Promise<Driver> => {
     const driver = fakeDriver({ ...options, kind })
@@ -111,7 +116,7 @@ async function world(config = configWith(), kinds: readonly ('app' | 'page')[] =
   // Mounted as the loader mounts it, with the plugin's own name and services.
   const fork = ctx.plugin({
     name, inject,
-    apply: (scope: Context) => { apply(scope, config, kinds.length === 0 ? driversFor(scope, config) : table) },
+    apply: (scope: Context) => { apply(scope, config, table) },
   })
   await fork
   return {

@@ -14,6 +14,7 @@ The honest ledger. DSLRH runs **without a command sandbox on purpose**: shell an
 | LibreOffice (bundled kit) | Rendering an Office/PDF preview in the sidebar |
 | The OS browser opener (`xdg-open`/`open`/…) | `./dsh` without `--no-open` — opens your **system** browser; `dsh-gui` instead uses the bundled LibreWolf with a private profile |
 | External applications (VS Code, `explorer.exe`, Terminal…) | You click "Open In…" on a session/workspace |
+| **`app-runner` desktop processes** (2.4.40 fork) | The first `app_start` of a session on Linux starts a private desktop for that session: `dbus-daemon` twice (a session bus and an accessibility bus, both on sockets inside `DSH_HOME/app-runner/desktop-…`), the **bundled compositor** (`sway` from the archive's `compositor-runtime/`, headless, on your GPU's render node), and `at-spi2-registryd` (read from the machine, on the private accessibility bus) — an installed `sway` is tried if the bundled one cannot run. Each `app_start` then runs the program you named on the session's desktop. Everything of the session's desktop is stopped when its last app closes, when the session is deleted, or at shutdown; nothing of it reaches your real desktop or your real session bus |
 | The server itself (`node app/lib/bin.js`) | Either launcher |
 
 Subagents are **in-process**, not OS processes. Nothing runs at boot beyond the server itself; no services, cron jobs, or registry entries are created.
@@ -27,6 +28,7 @@ Subagents are **in-process**, not OS processes. Nothing runs at boot beyond the 
 | OS temp dir: `dsh-office-to-pdf-*` | Source + rendered PDF for Office previews | Removed after each conversion |
 | pnpm's per-user store and config (`~/.local/share/pnpm`, `~/.npmrc`, Windows equivalents) | Package cache/config | Only if you install plugins |
 | The system browser's own profile | Nothing dsh writes; it is just opened by `./dsh` | — |
+| `DSH_HOME/app-runner/desktop-…/` | One runtime directory per app-runner desktop: its D-Bus sockets, Wayland socket, compositor configs, and whatever the desktop's programs write there (runtime dirs, caches) | Created by the first `app_start` of a session on Linux; removed with the desktop |
 
 Before 2.4.5, upstream's sandbox also rewrote the **NTFS security descriptor** of every chosen project folder (standing deny ACE, path-derived `S-1-4-…` grant, inheritable Low integrity label) and never revoked it. The subsystem is removed; the cleanup recipe for affected folders is in the top-level README.
 

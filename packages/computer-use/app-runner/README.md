@@ -24,7 +24,7 @@ Start, read, and drive any program or web page without taking the user's focus: 
 
 Mount it at the host plane beside the tool plugins. It needs `ctx.tools` and `ctx.llm`, and stores screenshots when an attachment store is mounted.
 
-This package is the core every platform shares: the tools, the runner that owns each session's targets and keeps operations in order, the observation text, and the panel remote. How programs actually run is a driver, and a build adds its drivers in `src/drivers.ts`. A kind of target works once a driver for it exists; without one its tools are still offered, and `app_start` answers that running programs — or opening web pages — is not available on this system.
+This package is the core every platform shares: the tools, the runner that owns each session's targets and keeps operations in order, the observation text, and the panel remote. How programs actually run is a driver, and a build adds its drivers in `src/drivers.ts`. On Linux this build ships the driver: the first `app_start` of a session starts a **private desktop** for that session — a hidden compositor on the machine's graphics drivers, with its own D-Bus session and accessibility buses — and every program runs there. Web pages have no driver yet; `app_start { url }` answers that opening them is not available on this system.
 
 ### When to choose it
 
@@ -156,7 +156,9 @@ Append-only, like the text in the same result: the image is part of a new messag
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **Consumer-visible gap** — this package ships no driver. A build adds the way programs run (a hidden desktop, background windows, a browser tab) in `src/drivers.ts`; until a kind of target has one, its tools are offered and `app_start` is refused as unavailable. A driver must keep to the seam: it is never called twice at once on one target, it closes everything it started in `dispose`, and it brings a target to the user's screen in `show` and nowhere else.
+- **Consumer-visible gap** — web pages have no driver yet: `app_start { url }` is refused as unavailable, and `app_go` refuses on every current target. The Windows driver (background windows through a helper) is the next one; a driver keeps to the seam — it is never called twice at once on one target, it closes everything it started in `dispose`, and it brings a target to the user's screen in `show` and nowhere else.
+- **Consumer-visible gap** — a Linux program's elements come from its accessibility tree: a program that publishes none (some games) yields an empty observation, usable only by a model that works from the screenshot's pixels by coordinates. Xwayland windows report their element boxes in workspace pixels and are shifted back onto the window; the shift is inferred from the first element's origin.
+- The Linux driver needs the machine's D-Bus daemons, `at-spi2-registryd`, and (for X11 programs) Xwayland. The bundled compositor runtime ships the compositor, its libraries, and the screenshot and keyboard data; when it cannot run, an installed compositor is tried before the failure is reported. With `compositor: installed` the driver is not offered at all.
 - **Consumer-visible gap** — the panel is a separate client package; this package emits `apps/changed` on the host and serves the remote, and forwards nothing to a client by itself.
 - The stale check compares an element's reference, role, and name. Content that changed under the same name — a counter still titled "Count", a list reordered with identical entries — is acted on; a driver that wants more gives each element a reference that follows the element itself.
 - A program that reports no accessible elements yields an empty observation, usable only by a model that views images and works from coordinates on the screenshot.

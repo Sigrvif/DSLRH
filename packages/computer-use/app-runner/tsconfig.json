@@ -40,6 +40,15 @@
     },
     {
       "path": "../../util/values"
+    },
+    {
+      "path": "../../util/lazy-require"
+    },
+    {
+      "path": "../../subprocess/subprocess"
+    },
+    {
+      "path": "../../util/home-paths"
     }
   ]
 }
