@@ -1,3 +1,43 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.52 (2026-12-14, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  The apps: the model runs anything, and nothing it
+            does moves your focus (2.4.52, testing)
+                      The 2.4.51 hidden-desktop feature with the
+                      Linux hardware round's fixes. The desktop's
+                      runtime dir moved onto a short temp path:
+                      its session bus socket added 51 bytes to
+                      the tree path and dbus-daemon refuses
+                      socket paths of 100 bytes or more, so a
+                      tree 49 bytes deep could not start; a
+                      too-deep TMPDIR is refused up front with
+                      the limit named, and a child's stderr is
+                      part of the failure (it used to be
+                      discarded). The bundled compositor runtime
+                      is self-contained again: one DT_RUNPATH
+                      pass now covers every ELF, soname aliases
+                      included, and libgudev is forced in, so
+                      sway no longer resolves the machine's
+                      libgudev against the bundle's GLib on a
+                      current distribution; verify loads the
+                      programs it ships in production shape. A
+                      start that fails takes its children and
+                      directories down, and a harness killed
+                      outright is swept on the next start.
+                      Programs get their own HOME/XDG_* and no
+                      inherited XAUTHORITY. The wheel is sent in
+                      wl_pointer v8+ units (120 per notch), so
+                      GTK/Qt targets scroll; typing returns once
+                      the tree carries the text (~800 ms cap).
+                      No windowed desktop is claimed by this
+                      build: the hidden desktop is the Linux
+                      mode; a nested-compositor mode is deferred.
+                      The changes were applied and re-verified
+                      on the Wayland box (Arch, KDE 6.8, AMD
+                      Vega) before packaging.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.51 (2026-12-13, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

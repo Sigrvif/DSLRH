@@ -198,7 +198,7 @@ attention (`job_kill` stops one; `job_output`/`job_list` inspect). Closing
 the harness kills the whole process tree of everything it started; MCP
 servers and the included browser terminate through their own lifecycle.
 
-## The apps: the model runs anything, nothing it does moves your focus (2.4.49–2.4.51, testing builds)
+## The apps: the model runs anything, nothing it does moves your focus (2.4.49–2.4.52, testing builds)
 
 Seven tools — `app_start`, `app_look`, `app_click`, `app_type`, `app_key`,
 `app_go`, `app_stop` — with which the model starts and drives programs and
@@ -237,6 +237,26 @@ it despite the never-activate flag (Take over and Hand back still win), the
 panel's live-view wheel scroll reaches the right child with the Win32 sign
 and scale, and typed case survives live-view input. All applied and
 re-verified live on the Windows box before packaging.
+
+**2.4.52** carries the Linux round's findings — the shipped 2.4.51 could not
+start a single program on the Wayland box. The desktop's runtime dir moved
+off the install path (its D-Bus socket added 51 bytes to the tree path, and
+dbus-daemon refuses paths of 100 bytes or more; a too-deep `TMPDIR` is now
+refused up front with the limit named, and a child's stderr is part of the
+failure instead of being discarded). The bundled `compositor-runtime/` is
+self-contained again: one `DT_RUNPATH` pass covers every ELF including the
+soname aliases, `libgudev` is forced into the closure, and `verify` loads
+`sway --version` and `grim -h` in production shape and audits what the
+loader opens — the shipped runtime failed that gate with the exact
+`g_once_init_enter_pointer` error the box reported. A start that fails takes
+its children and directories down, and a harness killed outright is swept on
+the next start. Programs keep their own `HOME`/`XDG_*` and do not inherit
+the user's `XAUTHORITY`. The wheel is sent in `wl_pointer` v8+ units (120
+per notch) so GTK/Qt targets scroll, and typing returns once the tree
+carries the text (~800 ms cap). No windowed desktop is claimed: the hidden
+desktop is this build's Linux mode, and the nested-compositor mode is
+deferred. Applied and re-verified on the Wayland box (Arch, KDE 6.8, AMD
+Vega).
 
 ## Free the model's memory for heavy commands (2.4.48)
 
