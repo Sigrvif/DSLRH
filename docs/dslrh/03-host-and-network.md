@@ -6,7 +6,7 @@ The honest ledger. DSLRH runs **without a command sandbox on purpose**: shell an
 
 | Process | When |
 |---|---|
-| `bash -c <cmd>` / `pwsh -NoLogo -NoProfile -NonInteractive -Command <cmd>` | Every `bash`/`pwsh` tool call; runs in your name, unconfined, in the session's working directory (so: also whenever the model decides) |
+| `bash -c <cmd>` / `pwsh -NoLogo -NoProfile -NonInteractive -Command <cmd>` | Every `bash`/`pwsh` tool call; runs in your name, unconfined, in the session's working directory (so: also whenever the model decides). The Windows tool keeps its `pwsh` name but resolves PowerShell 7's `pwsh` first and falls back to `powershell.exe` (Windows PowerShell 5.1) on machines without 7 — so the spawned binary is `powershell.exe` with the same flags on a stock Windows 10/11 install |
 | node-pty shell | An interactive terminal tab is opened in the Web UI |
 | ripgrep (`rg`) | `glob`/`grep` tool calls; the Files tab's search field (2.4.39) — one short-lived `rg --files --hidden` per search, listing the session's workspace (git-ignored paths stay out, hidden files included) for a name/path match, 30 s cap, first 512 matches |
 | pnpm | Plugin install/remove (`plugin_manager` tool, Plugins page, `dsh plugin`) |
