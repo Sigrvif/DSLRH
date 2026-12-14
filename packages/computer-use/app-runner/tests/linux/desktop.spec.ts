@@ -181,8 +181,12 @@ function fakeSpawn(terminations: string[], children: FakeChild[], compositors: F
 describe.skipIf(!hasDaemon)('the private desktop', () => {
   const homes: string[] = []
   const compositors: FakeCompositor[] = []
+  // The desktop's run dir is on the temp path, outside these tests' homes, so a
+  // desktop a test leaves open would leak it: every started one is disposed.
+  const desktops: Desktop[] = []
 
-  afterEach(() => {
+  afterEach(async () => {
+    for (const desktop of desktops.splice(0)) await desktop.dispose().catch(() => undefined)
     for (const compositor of compositors.splice(0)) compositor.stop()
     for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
   })
@@ -200,6 +204,7 @@ describe.skipIf(!hasDaemon)('the private desktop', () => {
       spawn: over.spawn ?? fakeSpawn(terminations, children, compositors, {}),
       ...over,
     })
+    desktops.push(desktop)
     return { home, desktop, children, terminations }
   }
 

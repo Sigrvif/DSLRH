@@ -18,6 +18,8 @@ interface Seen {
   readonly words: readonly number[]
   /** The body's strings, where the shape carries one. */
   readonly text: string | undefined
+  /** The bound version of a registry bind, parsed past the interface string. */
+  readonly bindVersion?: number
 }
 
 let counter = 0
@@ -67,7 +69,12 @@ class FakeCompositor {
       const length = body.readUInt32LE(4)
       if (length > 0 && 8 + length <= body.length + 1) text = body.toString('utf8', 8, 8 + length - 1)
     }
-    this.seen.push({ object, opcode, words, text })
+    // A registry bind carries name, interface, version, id: the version sits behind
+    // the interface string, past the word record's short cap, so it is parsed here.
+    const bindVersion = object === 2 && opcode === 0 && body.length >= 8
+      ? body.readUInt32LE(8 + body.readUInt32LE(4))
+      : undefined
+    this.seen.push({ object, opcode, words, text, ...(bindVersion === undefined ? {} : { bindVersion }) })
     // The client's first act is always the registry request; the globals answer it.
     if (object === 1 && opcode === 1) {
       this.globals.forEach(([iface, version], index) => { this.global(index + 1, iface, version) })
@@ -147,7 +154,7 @@ class FakeCompositor {
 }
 
 const SEAT_GLOBALS: readonly (readonly [string, number])[] = [
-  ['wl_seat', 1], ['zwlr_virtual_pointer_manager_v1', 1], ['zwp_virtual_keyboard_manager_v1', 1],
+  ['wl_seat', 1], ['zwlr_virtual_pointer_manager_v1', 2], ['zwp_virtual_keyboard_manager_v1', 1],
 ]
 
 const fakes: FakeCompositor[] = []
@@ -200,6 +207,9 @@ describe('the virtual seat', () => {
     await vi.waitFor(() => {
       const binds = fake.seen.filter(ask => ask.object === 2)
       expect(binds.map(ask => ask.text)).toEqual(['wl_seat', 'zwlr_virtual_pointer_manager_v1', 'zwp_virtual_keyboard_manager_v1'])
+      // The pointer manager is bound at its axis version: the object it creates
+      // inherits it, and wheel events do not exist below version 2.
+      expect(binds.find(ask => ask.text === 'zwlr_virtual_pointer_manager_v1')?.bindVersion).toBe(2)
       expect(fake.seen.filter(ask => ask.object === 4).map(ask => ask.words)).toEqual([[3, 5]])
       expect(fake.seen.filter(ask => ask.object === 6).map(ask => ask.words)).toEqual([[3, 7]])
     })
@@ -221,6 +231,13 @@ describe('the virtual seat', () => {
     expect(pointer.filter(ask => ask.opcode === 4).length).toBe(3)
   })
 
+  it('refuses the wheel, naming the reason, on a compositor whose pointer is version 1', async () => {
+    const fake = await compositor([['wl_seat', 1], ['zwlr_virtual_pointer_manager_v1', 1], ['zwp_virtual_keyboard_manager_v1', 1]])
+    const taken = await VirtualSeat.open(fake.path, { width: 100, height: 60 })
+    seats.push(taken)
+    expect(() => { taken.scroll(0, 1) }).toThrow('axis events start at version 2')
+  })
+
   it('rolls the wheel in notches', async () => {
     const { fake, seat: taken } = await seat()
     taken.scroll(0, 2)
@@ -229,9 +246,9 @@ describe('the virtual seat', () => {
     const pointer = fake.seen.filter(ask => ask.object === 5)
     expect(pointer.find(ask => ask.opcode === 5)?.words).toEqual([0])
     const discrete = pointer.filter(ask => ask.opcode === 7)
-    // One notch is 120 wl_pointer v8+ units: the smooth axis value is that in
-    // fixed point (shifted by 8), and the discrete event carries the steps.
-    expect(discrete.map(ask => ask.words.slice(2).map(word => word | 0))).toEqual([[-240]])
+    // One notch is 120 wl_pointer v8+ units, positive down: the discrete event
+    // carries the smooth value in fixed point (shifted by 8) and the step count.
+    expect(discrete.map(ask => ask.words.slice(2).map(word => word | 0))).toEqual([[2 * 120 << 8, 2]])
   })
 
   it('taps a key with its modifiers, and releases them afterwards', async () => {

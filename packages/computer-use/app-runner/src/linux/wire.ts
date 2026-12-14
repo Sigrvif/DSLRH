@@ -343,12 +343,13 @@ export const BUTTON = { left: 0x110, middle: 0x112, right: 0x111 } as const
 export const MOD = { shift: 1, ctrl: 4, alt: 8, logo: 64 } as const
 
 /**
- * A wheel notch, in the pointer protocol's axis units. The virtual pointer binds
- * wl_pointer ≥ 8 through the compositor, and there one notch is 120 axis units
- * (fixed-point 8.8 on the wire); the pre-v8 convention of 15 per notch is
- * quantized away by current toolkits, so the wheel did nothing.
+ * A wheel notch, in the pointer protocol's axis units: 120 per notch, positive
+ * down and right, as wl_pointer defines `axis`. Current toolkits negotiate
+ * version 8+ and quantize the pre-v8 15-unit convention away, so the wheel did
+ * nothing; and the virtual pointer must be bound at version 2, where its axis
+ * requests exist.
  */
-const AXIS_NOTCH = -120
+const AXIS_NOTCH = 120
 
 /**
  * The Wayland client: discovers the compositor's objects, answers its events,
@@ -426,6 +427,15 @@ export class Wayland {
   }
 
   /**
+   * The version the compositor offers an object at.
+   * @param iface - the interface name.
+   * @returns the offered version, or 0 when the compositor offers none.
+   */
+  offered(iface: string): number {
+    return this.globals.get(iface)?.version ?? 0
+  }
+
+  /**
    * Allocates an object id for a request that creates one.
    * @returns the fresh id.
    */
@@ -482,13 +492,20 @@ export class VirtualSeat {
   private readonly pointer: number
   private readonly keyboard: number
   private readonly ready: Promise<void>
+  /** Whether the pointer speaks version 2, where wheel events exist. */
+  private readonly axes: boolean
 
   private constructor(
     private readonly wayland: Wayland,
     private readonly size: { width: number; height: number },
   ) {
     const seat = wayland.bind('wl_seat', 1)
-    const pointerManager = wayland.bind('zwlr_virtual_pointer_manager_v1', 1)
+    // A virtual pointer object inherits the manager's bound version, and the
+    // axis events (a wheel) exist only since version 2: bound at 1, every
+    // scroll request was an invalid method and the wheel never moved anything.
+    const axes = wayland.offered('zwlr_virtual_pointer_manager_v1') >= 2
+    this.axes = axes
+    const pointerManager = wayland.bind('zwlr_virtual_pointer_manager_v1', 2)
     this.pointer = wayland.reserve()
     wayland.socket.send(message(pointerManager, 0, seat, this.pointer))
     const keyboardManager = wayland.bind('zwp_virtual_keyboard_manager_v1', 1)
@@ -589,6 +606,9 @@ export class VirtualSeat {
    * @param notchesY - the notches to roll vertically.
    */
   scroll(notchesX: number, notchesY: number): void {
+    if (!this.axes) {
+      throw new Error('the compositor offers no wheel input: its virtual pointer is version 1, and axis events start at version 2')
+    }
     const vertical = 0
     const horizontal = 1
     for (const [axis, notches] of [[horizontal, notchesX], [vertical, notchesY]] as const) {
@@ -596,7 +616,9 @@ export class VirtualSeat {
       const value = (notches * AXIS_NOTCH) << 8
       this.wayland.socket.send(
         message(this.pointer, VP.axis_source, 0),
-        message(this.pointer, VP.axis_discrete, nowMs(), axis, notches * AXIS_NOTCH),
+        // axis_discrete takes the smooth value too, and its discrete count in
+        // steps (the compositor multiplies by 120): (time, axis, value, steps).
+        message(this.pointer, VP.axis_discrete, nowMs(), axis, value, notches),
         message(this.pointer, VP.axis, nowMs(), axis, value),
         message(this.pointer, VP.axis_stop, nowMs(), axis),
         message(this.pointer, VP.frame),
