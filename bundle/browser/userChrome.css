@@ -1,0 +1,16 @@
+/* DSLRH: quiet the remote-control stripes in the bundled browser.
+ *
+ * While the browser is under remote control (the WebDriver BiDi port the
+ * Apps tools attach to), Firefox paints a red diagonal-stripe background
+ * over the URL bar. In this bundle that browser IS the dsh-gui window, and
+ * remote control is already visible where it belongs: the Apps panel. The
+ * stripes read as a defect against the harness theme, so they go; the small
+ * robot cue in the URL bar stays as the honest sign that the port is up.
+ *
+ * Loading: gui-launcher.js copies this file to <profile>/chrome/userChrome.css
+ * on every start, and toolkit.legacyUserProfileCustomizations.stylesheets is
+ * set to true in librewolf.cfg by bundle-tools/assemble-trees.sh.
+ */
+:root[remotecontrol] #urlbar > .urlbar-background {
+  background-image: none !important;
+}

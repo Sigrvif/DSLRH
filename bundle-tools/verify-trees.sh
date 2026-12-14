@@ -89,10 +89,21 @@ else
   fail "bundled skills root is missing or empty: app/node_modules/@deepseek-ai/dsh-superpowers-skills/skills"
 fi
 
-# The fork's one LibreWolf change; the pristine upstream Windows bundle
-# ships the line as false.
+# The fork's LibreWolf changes; the pristine upstream Windows bundle
+# ships the remote-enabled line as false.
 contains "librewolf.cfg keeps the fork devtools line" "$CFG" \
   'pref("devtools.debugger.remote-enabled", true); // fork(local-test)'
+contains "librewolf.cfg keeps the userChrome stylesheets pref" "$CFG" \
+  'defaultPref("toolkit.legacyUserProfileCustomizations.stylesheets", true); // fork(local-test)'
+contains "gui-launcher.js installs the userChrome override" \
+  browser/gui-launcher.js "userChrome.css"
+if [ -f "$REPO/bundle/browser/userChrome.css" ]; then
+  if cmp -s "$REPO/bundle/browser/userChrome.css" "$TREE/browser/userChrome.css"; then
+    pass "browser/userChrome.css is the repository copy (bundle/browser/userChrome.css)"
+  else
+    fail "browser/userChrome.css differs from bundle/browser/userChrome.css"
+  fi
+fi
 
 # The shipped home is the template, at the template's depth. dsh reads a
 # cordis.patch.yml at the TOP of dsh-home as a home-level patch that

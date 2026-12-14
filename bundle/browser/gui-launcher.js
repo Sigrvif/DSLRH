@@ -232,6 +232,18 @@ function openBrowser(target, profileDir, env) {
       'writable, or point DSH_HOME somewhere writable and restart.')
     return
   }
+  // Install this bundle's userChrome override (bundle/browser/userChrome.css,
+  // quiets the red remote-control stripes over the URL bar; the robot cue
+  // stays). Copied on every start, so a refreshed bundle keeps existing
+  // profiles current. Best effort: a failed copy leaves the stock Firefox
+  // look, which is only cosmetic.
+  try {
+    const chromeDir = path.join(profileDir, 'chrome')
+    fs.mkdirSync(chromeDir, { recursive: true })
+    fs.copyFileSync(path.join(__dirname, 'userChrome.css'), path.join(chromeDir, 'userChrome.css'))
+  } catch (err) {
+    log('dsh-gui: could not install the browser style override: ' + err)
+  }
   // When the app tools have asked for browser control (the marker the plugin
   // writes under DSH_HOME/app-runner), the browser starts with a debugging
   // port and the chosen port is written back for the page driver to attach

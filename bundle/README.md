@@ -498,7 +498,13 @@ cd DSLRH-Linux
 Web UI in the bundle's own LibreWolf 162 (official portable build on
 Windows; the official Linux AppImage, extracted so it runs without FUSE).
 It runs with its own profile and `-no-remote`, so it never touches the
-system browser or any running browser instance. Closing the LibreWolf
+system browser or any running browser instance. When the Apps tools have
+asked for browser control, the window starts with a debugging port, and
+Firefox normally marks a remote-controlled browser with red stripes over
+the URL bar; the launcher installs a small style override
+(`browser/userChrome.css`) into the profile that removes the stripes while
+keeping the robot cue next to the address, since the Apps panel already
+shows what the model is doing. Closing the LibreWolf
 window stops the server. Extra arguments go to the web command
 (`dsh-gui --port 8080`). On Linux the browser needs the usual desktop
 libraries any Firefox needs (GTK3, nss — present on any normal desktop

@@ -49,11 +49,16 @@ VERSION="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["dsh
 
 [ -f "$DEPLOY/lib/bin.js" ] || { echo "assemble-trees: $DEPLOY is not a dsh deploy (no lib/bin.js)" >&2; exit 1; }
 
-# The fork's one LibreWolf change. The Linux base carries it already; the
-# pristine upstream Windows bundle ships the preference as false. A no-op
-# when it is already applied; verify-trees.sh is what proves it landed.
+# The fork's two LibreWolf changes. The remote-enabled line: the Linux base
+# carries it already; the pristine upstream Windows bundle ships the
+# preference as false. The stylesheets line loads the profile userChrome.css
+# that gui-launcher.js installs (bundle/browser/userChrome.css, which quiets
+# the red remote-control stripe over the URL bar). Both no-ops when already
+# applied; verify-trees.sh is what proves they landed.
 patch_librewolf_cfg() {
   sed -i 's|^pref("devtools.debugger.remote-enabled", false); // default, but subject to branding so keep it$|pref("devtools.debugger.remote-enabled", true); // fork(local-test): the automation rig drives this browser over WebDriver BiDi|' "$1"
+  grep -q 'legacyUserProfileCustomizations.stylesheets' "$1" \
+    || printf 'defaultPref("toolkit.legacyUserProfileCustomizations.stylesheets", true); // fork(local-test): load the profile userChrome.css that quiets the remote-control stripe\n' >> "$1"
 }
 
 assemble() {
@@ -72,6 +77,7 @@ assemble() {
   cp -a "$base/node" "$base/browser" "$stage/"
   cp -a "$base/examples/." "$stage/examples/"
   cp "$REPO/bundle/browser/gui-launcher.js" "$stage/browser/gui-launcher.js"
+  cp "$REPO/bundle/browser/userChrome.css" "$stage/browser/userChrome.css"
   case "$platform" in
     linux) patch_librewolf_cfg "$stage/browser/librewolf/usr/bin/librewolf.cfg" ;;
     windows) patch_librewolf_cfg "$stage/browser/librewolf/LibreWolf/librewolf.cfg" ;;

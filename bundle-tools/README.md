@@ -104,7 +104,10 @@ every check:
   launchers, `browser/gui-launcher.js`, the bundled browser — and that the
   GUI launcher accepts the deploy entry and is the repository's copy;
 - the bundled skills root the launchers export;
-- `librewolf.cfg` keeps the fork's `devtools.debugger.remote-enabled` line;
+- `librewolf.cfg` keeps the fork's `devtools.debugger.remote-enabled` line
+  and the userChrome stylesheets pref; `browser/userChrome.css` is the
+  repository copy and `gui-launcher.js` installs it into the browser
+  profile;
 - `dsh-home` is exactly the shipped template: `dsh-home/profiles/web/*` and
   nothing else. dsh reads a `cordis.patch.yml` at the **top** of `dsh-home`
   as a home-level patch that outranks the profile's own, so profile files
@@ -221,9 +224,11 @@ tree is assembled from the official LibreWolf release payloads.
   `Profiles/`, and updater scripts. Ship only its inner `LibreWolf/`
   directory as `browser/librewolf/LibreWolf/`; the version and build are in
   `LibreWolf/application.ini`.
-- Re-run `assemble-trees.sh`: it applies the fork's
-  `devtools.debugger.remote-enabled` line to the staged `librewolf.cfg` and
-  `verify-trees.sh` asserts it along with the launcher chain. Record both
+- Re-run `assemble-trees.sh`: it applies the fork's two `librewolf.cfg`
+  lines (`devtools.debugger.remote-enabled`, and the userChrome stylesheets
+  pref) to the staged cfg, ships `bundle/browser/userChrome.css` beside the
+  GUI launcher, and `verify-trees.sh` asserts all of it along with the
+  launcher chain. Record both
   `application.ini` versions/build IDs and the source payload sha256s in the
   release notes; treat a browser more than a release cycle old as a release
   blocker (it renders arbitrary model-visited web content as your user).
