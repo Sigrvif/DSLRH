@@ -20,7 +20,7 @@ import { Desktop, sweepStaleDesktops } from './desktop.ts'
 import { keymapWith, modifierKey, planKey, planType, spareCode, STABLE_KEYMAP, type Tap } from './keys.ts'
 import { waitForTypedValue } from './settle.ts'
 import { workspaceName, type SwayWindow } from './sway.ts'
-import { BUTTON, MOD, VirtualSeat } from './wire.ts'
+import { BUTTON, MOD, VirtualSeat, wheelNotches, type WheelCarry } from './wire.ts'
 
 /** How far one wheel action rolls. */
 const SCROLL_NOTCHES = 3
@@ -79,6 +79,8 @@ export class LinuxDesktopDriver implements Driver {
   private swept = false
   /** The window ids the driver has already laid out, by process. */
   private readonly laidOut = new Map<number, Set<number>>()
+  /** The wheel's unspent pixels, so a smooth wheel's small deltas add up. */
+  private readonly wheel: WheelCarry = { x: 0, y: 0 }
 
   constructor(private readonly options: LinuxDriverOptions) {}
 
@@ -303,7 +305,12 @@ export class LinuxDesktopDriver implements Driver {
         return
       }
       case 'wheel': {
-        seat.scroll(Math.round(event.deltaX / 120), Math.round(event.deltaY / 120))
+        // A wheel acts where the pointer is: the panel sends the position it
+        // was rolled over, and the program under that position scrolls.
+        const at = await this.onWindow(target, event.x, event.y)
+        seat.move(at.x, at.y)
+        const [notchesX, notchesY] = wheelNotches(event.deltaX, event.deltaY, this.wheel)
+        seat.scroll(notchesX, notchesY)
         return
       }
       case 'keyDown':

@@ -487,6 +487,36 @@ export interface Tapping {
   readonly shift?: boolean
 }
 
+/** What a smooth wheel has rolled but not yet spent, in pixels. */
+export interface WheelCarry {
+  x: number
+  y: number
+}
+
+/**
+ * Turns a wheel event's pixels into whole notches, carrying the remainder so a
+ * smooth wheel — a touchpad's many small deltas — adds up instead of rounding
+ * every event to nothing. A reversal drops the remainder carried the other way.
+ * @param deltaX - the horizontal movement, in pixels.
+ * @param deltaY - the vertical movement, in pixels.
+ * @param carry - the remainder kept between events; updated in place.
+ * @returns the whole notches to roll, horizontal then vertical.
+ */
+export function wheelNotches(deltaX: number, deltaY: number, carry: WheelCarry): [number, number] {
+  const axis = (delta: number, kept: number): [number, number] => {
+    if (delta === 0) return [0, kept]
+    const total = (Math.sign(delta) === Math.sign(kept) ? kept : 0) + delta
+    // `|| 0` keeps a truncation toward zero from returning negative zero.
+    const whole = Math.trunc(total / AXIS_NOTCH) || 0
+    return [whole, total - whole * AXIS_NOTCH]
+  }
+  const [x, keepX] = axis(deltaX, carry.x)
+  const [y, keepY] = axis(deltaY, carry.y)
+  carry.x = keepX
+  carry.y = keepY
+  return [x, y]
+}
+
 /** The virtual pointer and keyboard of the private desktop. */
 export class VirtualSeat {
   private readonly pointer: number
@@ -620,7 +650,10 @@ export class VirtualSeat {
         // steps (the compositor multiplies by 120): (time, axis, value, steps).
         message(this.pointer, VP.axis_discrete, nowMs(), axis, value, notches),
         message(this.pointer, VP.axis, nowMs(), axis, value),
-        message(this.pointer, VP.axis_stop, nowMs(), axis),
+        // wlroots keeps one pending axis event per axis and delivers it on the
+        // frame; an axis_stop before the frame would replace this scroll with a
+        // zero one (types/wlr_virtual_pointer_v1.c). A wheel is discrete, so the
+        // stop is not sent at all.
         message(this.pointer, VP.frame),
       )
     }

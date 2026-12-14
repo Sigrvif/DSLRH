@@ -1,8 +1,9 @@
 /**
- * The Linux driver end to end, against the machine's own compositor, buses,
- * and a small GTK program: start, read, click, type, press a key, capture,
- * panel input, and the teardown. Skipped where the machine has no D-Bus
- * daemon, no GTK development files, or no compositor to run.
+ * The Linux driver end to end, against the archive's own compositor runtime
+ * (named by `DSLRH_TEST_RUNTIME`) or one built from the machine's, the
+ * machine's buses, and a small GTK program: start, read, click, type, press a
+ * key, capture, panel input, and the teardown. Skipped where the machine has
+ * no D-Bus daemon, no GTK development files, or no compositor to run.
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
@@ -19,9 +20,18 @@ import { DBusError } from '../../src/linux/dbus.ts'
 const hasDaemon = process.platform === 'linux' && spawnSync('dbus-daemon', ['--version']).status === 0
 const hasGtk = process.platform === 'linux' && spawnSync('pkg-config', ['--exists', 'gtk4']).status === 0
 const hasGlib = process.platform === 'linux' && spawnSync('pkg-config', ['--exists', 'glib-2.0']).status === 0
+// The archive's runtime, as an extracted tree lays it out. A stock desktop has
+// no compositor; the archive bundles one, so the suite runs against that.
+const givenRuntime = process.env.DSLRH_TEST_RUNTIME
+const bundledRuntime = givenRuntime !== undefined
+  && existsSync(join(givenRuntime, 'bin', 'sway'))
+  && existsSync(join(givenRuntime, 'bin', 'grim'))
+  ? givenRuntime
+  : undefined
 // The machine's compositor, wherever it hides; its executable is only looked for.
 const systemSway = ['/usr/sbin/sway', '/usr/bin/sway', '/usr/local/bin/sway'].find(path => existsSync(path))
-const hasSway = process.platform === 'linux' && systemSway !== undefined && spawnSync('grim', ['--help']).status !== null
+const hasSway = process.platform === 'linux'
+  && (bundledRuntime !== undefined || (systemSway !== undefined && spawnSync('grim', ['--help']).status !== null))
 
 const fixtures = join(import.meta.dirname, 'fixtures')
 const windowC = join(fixtures, 'window.c')
@@ -82,11 +92,12 @@ describe.skipIf(!hasDaemon || !hasGtk || !hasSway || !hasGlib)('the Linux driver
   })
 
   /**
-   * A runtime shaped like the archive's: the machine's compositor, copied so
-   * its packaged capability does not stop the exec, with the machine's
-   * keyboard data and screenshot program beside it.
+   * A runtime shaped like the archive's: the one the environment names, or the
+   * machine's compositor copied so its packaged capability does not stop the
+   * exec, with the machine's keyboard data and screenshot program beside it.
    */
   function testRuntime(): string | undefined {
+    if (bundledRuntime !== undefined) return bundledRuntime
     if (systemSway === undefined || !existsSync('/usr/bin/grim')) return undefined
     const root = mkdtempSync(join(tmpdir(), 'dsh-runtime-'))
     runtimes.push(root)
@@ -223,10 +234,19 @@ describe.skipIf(!hasDaemon || !hasGtk || !hasSway || !hasGlib)('the Linux driver
       expect(within.elements.length).toBeGreaterThan(0)
       const gone = await driver.observe(target, { maxElements: 400, within: 'no-such-element' })
       expect(gone.elements.length).toBeGreaterThan(0)
-      // The panel's input: the pointer moves, the wheel rolls, and a select-all
+      // The panel's input: the pointer moves, the wheel rolls over the scroll
+      // view (the panel sends the position it was rolled over), and a select-all
       // through held modifiers replaces the entry's content with one key.
       await driver.input(target, { type: 'pointerMove', x: 30, y: 30 })
-      await driver.input(target, { type: 'wheel', x: 0, y: 0, deltaX: 0, deltaY: 120 })
+      const beforePanelWheel = await scrollValue()
+      await driver.input(target, {
+        type: 'wheel',
+        x: Math.round(target.width / 2),
+        y: Math.round(target.height * 0.7),
+        deltaX: 0,
+        deltaY: 120,
+      })
+      await vi.waitFor(async () => { expect(await scrollValue()).toBeGreaterThan(beforePanelWheel) }, 5_000)
       await driver.input(target, { type: 'pointerDown', x: 30, y: 30, button: 'left' })
       await driver.input(target, { type: 'pointerUp', x: 30, y: 30, button: 'left' })
       await driver.input(target, { type: 'keyDown', key: 'ctrl' })

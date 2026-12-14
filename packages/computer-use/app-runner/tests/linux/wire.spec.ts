@@ -8,7 +8,7 @@ import { createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BUTTON, MOD, VirtualSeat, Wayland, WireSocket, libcCalls, overrideLibc, type Libc } from '../../src/linux/wire.ts'
+import { BUTTON, MOD, VirtualSeat, Wayland, WireSocket, libcCalls, overrideLibc, wheelNotches, type Libc, type WheelCarry } from '../../src/linux/wire.ts'
 
 /** One request the fake compositor received. */
 interface Seen {
@@ -245,10 +245,16 @@ describe('the virtual seat', () => {
     await vi.waitFor(() => { expect(fake.seen.some(ask => ask.object === 5)).toBe(true) })
     const pointer = fake.seen.filter(ask => ask.object === 5)
     expect(pointer.find(ask => ask.opcode === 5)?.words).toEqual([0])
+    // One frame carries the whole wheel: the source, the discrete event, the
+    // smooth event, and the frame. An axis_stop in that frame would replace the
+    // pending scroll with a zero one in wlroots, so there is none.
+    expect(pointer.map(ask => ask.opcode)).toEqual([5, 7, 3, 4])
     const discrete = pointer.filter(ask => ask.opcode === 7)
     // One notch is 120 wl_pointer v8+ units, positive down: the discrete event
     // carries the smooth value in fixed point (shifted by 8) and the step count.
     expect(discrete.map(ask => ask.words.slice(2).map(word => word | 0))).toEqual([[2 * 120 << 8, 2]])
+    expect(pointer.find(ask => ask.opcode === 3)?.words.slice(2)).toEqual([2 * 120 << 8])
+    expect(pointer.some(ask => ask.opcode === 6)).toBe(false)
   })
 
   it('taps a key with its modifiers, and releases them afterwards', async () => {
@@ -530,5 +536,45 @@ describe('the input against a libc that fails', () => {
     const taken = await VirtualSeat.open(fake.path, { width: 10, height: 10 })
     seats.push(taken)
     await expect(taken.settle()).resolves.toBeUndefined()
+  })
+})
+
+describe('the smooth wheel', () => {
+  it('rolls whole notches and keeps the remainder', () => {
+    const carry: WheelCarry = { x: 0, y: 0 }
+    expect(wheelNotches(0, 240, carry)).toEqual([0, 2])
+    expect(carry).toEqual({ x: 0, y: 0 })
+    expect(wheelNotches(0, 60, carry)).toEqual([0, 0])
+    expect(carry.y).toBe(60)
+    expect(wheelNotches(0, 60, carry)).toEqual([0, 1])
+    expect(carry.y).toBe(0)
+  })
+
+  it('keeps the horizontal and vertical remainders apart', () => {
+    const carry: WheelCarry = { x: 0, y: 0 }
+    expect(wheelNotches(120, 0, carry)).toEqual([1, 0])
+    expect(wheelNotches(0, 120, carry)).toEqual([0, 1])
+  })
+
+  it('drops the remainder carried the other way when the wheel reverses', () => {
+    const carry: WheelCarry = { x: 0, y: 0 }
+    expect(wheelNotches(0, 90, carry)).toEqual([0, 0])
+    expect(carry.y).toBe(90)
+    expect(wheelNotches(0, -30, carry)).toEqual([0, 0])
+    expect(carry.y).toBe(-30)
+  })
+
+  it('leaves the remainder alone for a zero delta', () => {
+    const carry: WheelCarry = { x: 0, y: 0 }
+    wheelNotches(0, 119, carry)
+    expect(wheelNotches(0, 0, carry)).toEqual([0, 0])
+    expect(carry.y).toBe(119)
+  })
+
+  it('spends the remainder exactly when it fills a notch', () => {
+    const carry: WheelCarry = { x: 0, y: 0 }
+    wheelNotches(0, 100, carry)
+    expect(wheelNotches(0, 20, carry)).toEqual([0, 1])
+    expect(carry.y).toBe(0)
   })
 })
