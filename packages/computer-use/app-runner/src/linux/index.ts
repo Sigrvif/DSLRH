@@ -16,8 +16,9 @@ import type { Driver, DriverTable, DriverTarget } from '../driver.ts'
 import type { Box, ClickAt, Element, Image, InputEvent, ObserveOptions, Snapshot, StartSpec } from '../types.ts'
 import { Accessibility } from './atspi.ts'
 import { captureRegion } from './capture.ts'
-import { Desktop } from './desktop.ts'
+import { Desktop, sweepStaleDesktops } from './desktop.ts'
 import { keymapWith, modifierKey, planKey, planType, spareCode, STABLE_KEYMAP, type Tap } from './keys.ts'
+import { waitForTypedValue } from './settle.ts'
 import { workspaceName, type SwayWindow } from './sway.ts'
 import { BUTTON, MOD, VirtualSeat } from './wire.ts'
 
@@ -32,6 +33,9 @@ const WINDOW_TIMEOUT_MS = 10_000
 
 /** The pause between two typed keystrokes, so no program drops one (ms). */
 const KEY_REPEAT_MS = 3
+
+/** The element cap of the settle read that follows typing: enough for any real form. */
+const TYPE_SETTLE_ELEMENTS = 400
 
 /** Where the bundled compositor runtime sits in the archive. */
 const RUNTIME_DIR = 'compositor-runtime'
@@ -71,6 +75,8 @@ export class LinuxDesktopDriver implements Driver {
   private desktop: Desktop | undefined
   private seat: VirtualSeat | undefined
   private starting: Promise<Desktop> | undefined
+  /** Whether the desktops a dead harness left behind have been reaped. */
+  private swept = false
   /** The window ids the driver has already laid out, by process. */
   private readonly laidOut = new Map<number, Set<number>>()
 
@@ -183,6 +189,8 @@ export class LinuxDesktopDriver implements Driver {
 
   /**
    * Types text: straight into an editable element when one is named, otherwise as keystrokes.
+   * The action returns once the tree carries the text (bounded), so the
+   * observation the runner takes next quotes what was typed.
    * @param target - the target to type into.
    * @param text - the text, as on a keyboard.
    * @param ref - the element whose text the input replaces.
@@ -190,6 +198,7 @@ export class LinuxDesktopDriver implements Driver {
   async type(target: DriverTarget, text: string, ref: string | undefined): Promise<void> {
     if (ref !== undefined) {
       await (await this.a11y()).replace(ref, text)
+      await this.settled(target, text)
       return
     }
     const seat = await this.seatOf()
@@ -204,12 +213,29 @@ export class LinuxDesktopDriver implements Driver {
       }
       await seat.setKeymap(STABLE_KEYMAP)
       await pause(KEYMAP_SETTLE_MS)
+      await this.settled(target, text)
       return
     }
     for (const step of plan.steps) {
       this.tapStep(seat, step, [])
       await pause(KEY_REPEAT_MS)
     }
+    await this.settled(target, text)
+  }
+
+  /**
+   * Waits, bounded, until the typed text shows in an editable element, so the
+   * next observation is not read before the toolkit has processed the input.
+   * @param target - the target the text went to.
+   * @param text - the text that was typed.
+   */
+  private async settled(target: DriverTarget, text: string): Promise<void> {
+    await waitForTypedValue(async () => {
+      const a11y = await this.a11y()
+      const application = await a11y.application(target.pid ?? 0)
+      if (application === undefined) return []
+      return (await a11y.tree(application, TYPE_SETTLE_ELEMENTS)).nodes
+    }, text)
   }
 
   /** Taps one step of a typing plan; characters without a stable key tap their spare. */
@@ -361,6 +387,10 @@ export class LinuxDesktopDriver implements Driver {
     /* v8 ignore next 1 -- two starts racing is the runner's serialized order; the integration drives one at a time. */
     if (this.starting !== undefined) return this.starting
     mkdirSync(this.options.home, { recursive: true })
+    if (!this.swept) {
+      this.swept = true
+      sweepStaleDesktops(this.options.home, this.options.log)
+    }
     const started = Desktop.start({
       home: this.options.home,
       size: this.options.size,

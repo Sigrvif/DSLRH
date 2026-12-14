@@ -229,8 +229,9 @@ describe('the virtual seat', () => {
     const pointer = fake.seen.filter(ask => ask.object === 5)
     expect(pointer.find(ask => ask.opcode === 5)?.words).toEqual([0])
     const discrete = pointer.filter(ask => ask.opcode === 7)
-    // The axis value rides in fixed-point units (a notch is 15 of them, shifted by 8), unsigned on the wire.
-    expect(discrete.map(ask => ask.words.slice(2).map(word => word | 0))).toEqual([[-30 << 8, -2]])
+    // One notch is 120 wl_pointer v8+ units: the smooth axis value is that in
+    // fixed point (shifted by 8), and the discrete event carries the steps.
+    expect(discrete.map(ask => ask.words.slice(2).map(word => word | 0))).toEqual([[-240]])
   })
 
   it('taps a key with its modifiers, and releases them afterwards', async () => {

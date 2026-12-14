@@ -96,8 +96,11 @@ assemble() {
     local index="$OUT/.staging/compositor-index/Packages.xz"
     mkdir -p "$(dirname "$index")"
     curl -sS -L -m 300 -o "$index" "${DEB_INDEX:-https://deb.debian.org/debian/dists/bookworm/main/binary-amd64/Packages.xz}"
+    # libgudev is dlopen-only surface for toolkits but a DT_NEEDED of the bundled
+    # libwacom whose soname the machine would otherwise satisfy; forced in so the
+    # runtime never resolves it from /usr/lib (see compositor-runtime.py verify).
     python3 "$HERE/compositor-runtime.py" fetch "$index" "${COMPOSITOR_WORK:-$OUT/.compositor-work}" \
-      "$stage/compositor-runtime" 'sway=sway' 'grim=grim' 'xkb-data:usr/share/X11/xkb'
+      "$stage/compositor-runtime" --lib-package libgudev-1.0-0 'sway=sway' 'grim=grim' 'xkb-data:usr/share/X11/xkb'
   else
     # cmd.exe needs CRLF whatever the checkout's line endings are.
     for f in dsh.cmd dsh-gui.cmd; do

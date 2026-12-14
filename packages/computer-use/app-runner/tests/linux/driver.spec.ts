@@ -200,12 +200,23 @@ describe.skipIf(!hasDaemon || !hasGtk || !hasSway || !hasGlib)('the Linux driver
       const accentedText = accented.elements.find(element => element.role === 'text box')?.value ?? ''
       expect(accentedText).toContain('é')
       expect(accentedText).toContain('ü')
-      // A click in the window by coordinates, and a roll of the wheel.
+      // A click in the window by coordinates, and a roll of the wheel over the
+      // scroll view: the fixture mirrors its adjustment value into a label.
       await driver.click(target, { x: (entryAfter?.box?.x ?? 20) + 5, y: (entryAfter?.box?.y ?? 20) + 5 })
+      const scrollValue = async (): Promise<number> => {
+        const snapshot = await driver.observe(target, { maxElements: 400 })
+        const text = snapshot.elements.map(element => element.value ?? '').find(value => /^scroll \d+$/.test(value)) ?? ''
+        return Number(text.slice('scroll '.length)) || 0
+      }
+      await vi.waitFor(async () => { expect(await scrollValue()).toBe(0) }, 5_000)
       await driver.click(target, { scroll: 'down' })
+      await vi.waitFor(async () => { expect(await scrollValue()).toBeGreaterThan(0) }, 5_000)
+      const scrolledDown = await scrollValue()
+      await driver.click(target, { scroll: 'up' })
+      await vi.waitFor(async () => { expect(await scrollValue()).toBeLessThan(scrolledDown) }, 5_000)
+      // The horizontal wheel has nothing to roll here and must not fail.
       await driver.click(target, { scroll: 'left' })
       await driver.click(target, { scroll: 'right' })
-      await driver.click(target, { scroll: 'up' })
       // A look that stays within one element, and one whose element has since gone.
       expect(entryAfter?.ref).toBeTruthy()
       const within = await driver.observe(target, { maxElements: 400, within: entryAfter!.ref })

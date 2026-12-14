@@ -1,25 +1,34 @@
 #!/usr/bin/env python3
 """Fetch, assemble, and verify the Linux bundle's compositor runtime.
 
-    compositor-runtime.py fetch <Packages.xz> <workdir> <output root> <spec...>
+    compositor-runtime.py fetch <Packages.xz> <workdir> <output root>
+                              [--lib-package <package>...] <spec...>
     compositor-runtime.py verify <output root>
 
 A spec is "sway=sway,grim" (programs of that package) or
 "xkb-data:usr/share/X11/xkb" (a data tree to keep). Starting from the
 programs, DT_NEEDED is followed from ELF file to ELF file, and a dependency
-package is taken only when it provides a library that is still missing. The C
-library, the graphics stack and what depends on them stay with the machine
-(HOST below) — nothing of the machine's graphics stack is bundled and nothing
-of the bundle's libraries reaches the machine: every ELF gets a DT_RUNPATH to
+package is taken only when it provides a library that is still missing.
+"--lib-package <package>" forces a package's libraries into the runtime even
+when no DT_NEEDED names them — a dlopen-only dependency, or a soname the
+loader would otherwise resolve from the machine. The C library, the graphics
+stack and what depends on them stay with the machine (HOST below) — nothing of
+the machine's graphics stack is bundled and nothing of the bundle's libraries
+reaches the machine: every ELF, soname aliases included, gets a DT_RUNPATH to
 its own directory, so the runtime needs no LD_LIBRARY_PATH. Every download is
 checked against the index's SHA-256; extraction drops extended attributes, so
-no file capability survives. Nothing is executed.
+no file capability survives. Assembling executes nothing; verify loads the two
+programs it ships and audits what the loader opens.
 
 `verify` re-checks a root as laid out for the archive (compositor-runtime/):
 every ELF's DT_NEEDED resolves within bin/ or lib/ or names a declared
-machine library; no graphics-driver library (mesa/DRI) is inside; every used
-package's license text is present; the recorded glibc floor is at or below
-the allowed floor; the manifest names the programs the drivers expect.
+machine library; every ELF carries its DT_RUNPATH; no graphics-driver library
+(mesa/DRI) is inside; every used package's license text is present; the
+recorded glibc floor is at or below the allowed floor; the manifest names the
+programs the drivers expect; and the programs load: `sway --version` and
+`grim -h` exit 0 (grim 1.4.0 has no `--version`), with an LD_DEBUG trace
+confirming no bundled object resolves a dependency from outside the runtime
+that the manifest does not declare as the machine's.
 
 Layout of <output root>:
     bin/ (programs)   lib/ (libraries, soname aliases flattened)   share/ (data, licenses)
@@ -45,6 +54,16 @@ NEVER = re.compile(r'^(adduser|passwd|debconf|dpkg|libc-bin|init-system-helpers|
                    r'|fonts-.*|libgl1-mesa-dri|mesa-.*|wayland-protocols)$')
 # The oldest system library version the runtime may require.
 FLOOR = 'GLIBC_2.35'
+# The C and C++ runtime the loader itself takes from the machine; every ELF may
+# depend on these without the manifest declaring them.
+C_RUNTIME = {'ld-linux-x86-64.so.2', 'libc.so.6', 'libm.so.6', 'libpthread.so.0', 'libdl.so.2', 'librt.so.1',
+             'libgcc_s.so.1', 'libstdc++.so.6'}
+# The two programs a runtime is verified by loading, and a flag each accepts.
+SMOKE = (('sway', '--version'), ('grim', '-h'))
+# A search line's requester, when the object that asks has a DT_RUNPATH.
+RUNPATH_FROM = re.compile(r'\(RUNPATH from file (/\S+)\)')
+# The path a loader actually opened, from its LD_DEBUG trace.
+TRIED = re.compile(r'^\s*(?:\(no such file\)|trying file=(/\S+))$')
 # Parts of a data tree that are never read when a keymap is compiled: the keyboard geometry
 # (xkbcommon has no parser for it) and the layout catalogs for desktop settings tools.
 SKIP_DIRS = {'geometry'}
@@ -216,13 +235,16 @@ def resolve(a, roots):
     return bundled
 
 
-def assemble(a, out, roots):
+def assemble(a, out, roots, lib_packages=()):
+    for name in lib_packages:
+        if name not in roots: roots.append(name)
     bundled = resolve(a, roots)
     provider = {}  # name a library is asked by -> (package, real file)
     for name in bundled:
         for alias, real in a.libraries(name).items(): provider.setdefault(alias, (name, real))
     files, queue, unresolved = {}, [], []
     for name in roots: queue += a.start_files(name)
+    for name in lib_packages: queue += list(a.libraries(name).values())
     while queue:
         path = queue.pop()
         if path in files: continue
@@ -243,7 +265,6 @@ def assemble(a, out, roots):
         dst = os.path.join(out, 'bin' if program else 'lib', os.path.basename(real))
         shutil.copy2(real, dst)
         lower_alignment(dst)
-        subprocess.run(['patchelf', '--add-rpath', '$ORIGIN' + ('/../lib' if program else ''), dst], check=True)
         for alias, (owner, target) in provider.items():
             if target == real and alias != os.path.basename(real):
                 link = os.path.join(out, 'lib', alias)
@@ -272,6 +293,16 @@ def assemble(a, out, roots):
             target = os.path.realpath(path)
             os.unlink(path)
             if os.path.exists(target): shutil.copy2(target, path)
+    # One RUNPATH for every ELF, after the soname aliases exist as real files:
+    # DT_RUNPATH is not transitive, so an object without it sends the loader to
+    # the machine for its own dependencies. That is how the earlier runtime
+    # loaded the machine's libgudev (a dt-needed of the bundled libwacom) against
+    # the bundle's GLib — the soname alias was a copy that had missed the patch.
+    for sub, rpath in (('bin', '$ORIGIN/../lib'), ('lib', '$ORIGIN')):
+        for name in sorted(os.listdir(os.path.join(out, sub))):
+            path = os.path.join(out, sub, name)
+            if not is_elf(path): continue
+            subprocess.run(['patchelf', '--set-rpath', rpath, path], check=True)
     real_libs = [os.path.join(out, 'lib', p) for p in os.listdir(os.path.join(out, 'lib')) if not os.path.islink(os.path.join(out, 'lib', p))]
     floor = max((v for p in [os.path.join(out, 'bin', b) for b in os.listdir(os.path.join(out, 'bin'))] + real_libs for v in versions(p)), key=vkey, default='GLIBC_0')
     if vkey(floor) > vkey(FLOOR):
@@ -309,8 +340,34 @@ def parse_specs(a, specs):
     return roots
 
 
+def machine_loads(trace, root):
+    """What an LD_DEBUG=libs trace says was opened outside the runtime, with the
+    object that asked. Only attributable loads are returned: a search path the
+    loader labels "(RUNPATH from file …)" names the requester, and one that names
+    none (an object with no RUNPATH) is the shape the RUNPATH check reports."""
+    prefix = os.path.abspath(root) + os.sep
+    lines, requesters, seeking, result = trace.splitlines(), [], False, []
+    for index, raw in enumerate(lines):
+        line = re.sub(r'^\s*\d+:\s*', '', raw)
+        if re.match(r'^find library=\S+ \[\d+\]; searching', line):
+            requesters, seeking = [], True
+            continue
+        if not seeking: continue
+        found = RUNPATH_FROM.search(line)
+        if found: requesters.append(found.group(1))
+        tried = TRIED.match(line)
+        if tried is None or tried.group(1) is None: continue
+        after = lines[index + 1].strip() if index + 1 < len(lines) else ''
+        if after == '(no such file)': continue
+        opened = tried.group(1)
+        for who in requesters:
+            if who.startswith(prefix) and not opened.startswith(prefix): result.append((opened, who))
+        seeking = False
+    return result
+
+
 def verify(out):
-    """Re-checks an assembled runtime: closure, licenses, floor, and no graphics driver."""
+    """Re-checks an assembled runtime: closure, RUNPATH, licenses, floor, no graphics driver, and the programs load."""
     manifest = json.load(open(os.path.join(out, 'manifest.json')))
     failures = []
     programs = set(manifest['programs'])
@@ -328,6 +385,17 @@ def verify(out):
                     if soname not in machine: failures.append('%s asks machine library %s the manifest does not declare' % (name, soname))
                 elif soname not in bundled and soname != name:
                     failures.append('%s asks %s: nothing in lib/ provides it' % (name, soname))
+    # Every ELF carries its own RUNPATH, soname aliases included: DT_RUNPATH is
+    # not transitive, and an object without one leaves the runtime for its own
+    # dependencies (how the earlier runtime loaded the machine's libgudev against
+    # the bundle's GLib).
+    for directory, rpath in (('bin', '$ORIGIN/../lib'), ('lib', '$ORIGIN')):
+        for name in sorted(os.listdir(os.path.join(out, directory))):
+            path = os.path.join(out, directory, name)
+            if not is_elf(path): continue
+            found = re.search(r'\(RUNPATH\).*?\[(.*?)\]', readelf(path, '-d'))
+            if found is None or rpath not in found.group(1).split(':'):
+                failures.append('%s has no %s in its RUNPATH' % (name, rpath))
     # The graphics stack stays with the machine: no library may come from a
     # driver package (libxcb's DRI protocol stubs are protocol libraries, not drivers).
     drivers = sorted({l['package'] for l in manifest['libraries'] if re.search(r'mesa|libgl1|vulkan|gallium', l['package'], re.I)})
@@ -340,6 +408,26 @@ def verify(out):
         failures.append('glibc floor %s above the allowed %s' % (manifest['glibc_floor'], FLOOR))
     undelivered = [l['file'] for l in manifest['libraries'] if l['file'] not in declared and l['file'] not in bundled]
     if undelivered: failures.append('manifest names undelivered libraries: %s' % ', '.join(sorted(undelivered)))
+    # Load the runtime once. A load-time symbol error fails the smoke, and no
+    # bundled object may resolve a dependency from outside the runtime unless the
+    # manifest declares it as the machine's (or it is the C runtime itself).
+    for program, flag in SMOKE:
+        path = os.path.join(out, 'bin', program)
+        if not os.path.isfile(path) or not is_elf(path): continue
+        # Production shape: the runtime's own DT_RUNPATHs only. LD_LIBRARY_PATH
+        # would force every soname out of lib/ and paper over a missing RUNPATH.
+        env = {key: value for key, value in os.environ.items() if key not in ('LD_LIBRARY_PATH', 'LD_PRELOAD', 'LD_AUDIT')}
+        result = subprocess.run([path, flag], capture_output=True, text=True, timeout=120,
+                                env={**env, 'LD_DEBUG': 'libs'})
+        if result.returncode != 0:
+            tail = (result.stderr.strip().splitlines() or ['no output'])[-1][:200]
+            failures.append('%s %s exits %d: %s' % (program, flag, result.returncode, tail))
+            continue
+        for opened, requester in machine_loads(result.stderr, out):
+            base = os.path.basename(opened)
+            if base in machine or base in C_RUNTIME: continue
+            failures.append('%s opens %s from the machine (asked by %s); the manifest does not declare it'
+                            % (program, opened, os.path.basename(requester)))
     if failures:
         for one in failures: print('compositor-runtime verify: %s' % one, file=sys.stderr)
         raise SystemExit('compositor-runtime verify: %d failure(s)' % len(failures))
@@ -356,11 +444,22 @@ def main():
         verify(argv[1])
         return
     if argv[0] == 'fetch':
-        if len(argv) < 5: raise SystemExit('usage: compositor-runtime.py fetch <Packages.xz> <workdir> <output root> <spec...>')
-        index_path, work, out, *specs = argv[1:]
+        rest, lib_packages, awaiting = [], [], False
+        for value in argv[1:]:
+            if awaiting:
+                lib_packages.append(value); awaiting = False
+            elif value == '--lib-package':
+                awaiting = True
+            else:
+                rest.append(value)
+        if awaiting: raise SystemExit('--lib-package needs a package name')
+        if len(rest) < 4: raise SystemExit('usage: compositor-runtime.py fetch <Packages.xz> <workdir> <output root> [--lib-package <package>...] <spec...>')
+        index_path, work, out, *specs = rest
         if os.path.exists(out): shutil.rmtree(out)
         a = Assembler(load(index_path), work)
-        assemble(a, out, parse_specs(a, specs))
+        for name in lib_packages:
+            if name not in a.index: raise SystemExit('--lib-package %s is not in the index' % name)
+        assemble(a, out, parse_specs(a, specs), lib_packages)
         verify(out)
         return
     raise SystemExit('unknown subcommand %r; expected fetch or verify' % argv[0])

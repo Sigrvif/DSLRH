@@ -4,13 +4,13 @@
  * an installed compositor, and the teardown.
  */
 import { spawn as nodeSpawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SubprocessCollectedOutputs, SubprocessHandle, SubprocessOutputRead, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
-import { Desktop, type DesktopOptions } from '../../src/linux/desktop.ts'
+import { Desktop, sweepStaleDesktops, type DesktopOptions } from '../../src/linux/desktop.ts'
 import { DBus } from '../../src/linux/dbus.ts'
 
 const hasDaemon = process.platform === 'linux' && spawnSync('dbus-daemon', ['--version']).status === 0
@@ -221,6 +221,17 @@ describe.skipIf(!hasDaemon)('the private desktop', () => {
     })
     expect(desktop.env.WAYLAND_DISPLAY).toBe('wayland-9')
     expect(desktop.env.DISPLAY).toBe(':77')
+    // The program keeps its files in the desktop, not in the user's home, and the
+    // user's X11 cookie is a tombstone rather than an inherited grant.
+    expect(program.spec.env).toMatchObject({
+      HOME: join(dir, 'home'),
+      XDG_CONFIG_HOME: join(dir, 'config'),
+      XDG_CACHE_HOME: join(dir, 'cache'),
+      XDG_DATA_HOME: join(dir, 'data'),
+    })
+    expect(program.spec.env !== undefined && 'XAUTHORITY' in program.spec.env).toBe(true)
+    expect(program.spec.env?.XAUTHORITY).toBeUndefined()
+    for (const name of ['home', 'config', 'cache', 'data']) expect(statSync(join(dir, name)).isDirectory()).toBe(true)
     expect(terminations).toEqual([])
   })
 
@@ -261,26 +272,38 @@ describe.skipIf(!hasDaemon)('the private desktop', () => {
     const logs: string[] = []
     const home = mkdtempSync(join(tmpdir(), 'dsh-desktop-'))
     homes.push(home)
-    const terminations: string[] = []
-    const children: FakeChild[] = []
-    const desktop = await Desktop.start({
-      home,
-      size: { width: 10, height: 10 },
-      timeoutMs: 3_000,
-      runtime: '/tmp/nowhere',
-      gpu: '/dev/dri/renderD128',
-      log: (line) => { logs.push(line) },
-      spawn: fakeSpawn(terminations, children, compositors, { swayExits: true }),
-    })
-    const sways = children.filter(child => String(child.spec.argv[0]).endsWith('sway'))
-    expect(sways.length).toBe(2)
-    // The bundled compositor is the runtime's bin/sway; the fallback runs a
-    // capability-free copy of the installed one, inside the desktop's directory.
-    expect(sways[0]?.spec.argv[0]).toContain('bin')
-    expect(sways[1]?.spec.argv[0]).toBe(join(desktop.dir, 'sway'))
-    expect(logs).toContain('the bundled compositor did not start; an installed one is tried')
-    for (const compositor of compositors.splice(0)) compositor.stop()
-    await desktop.dispose()
+    // An installed compositor is resolvable whatever the machine ships: a stub
+    // named sway on PATH, which the fallback copies capability-free.
+    const stub = mkdtempSync(join(tmpdir(), 'dsh-bin-'))
+    homes.push(stub)
+    writeFileSync(join(stub, 'sway'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+    const previous = process.env.PATH
+    process.env.PATH = `${stub}:${previous ?? ''}`
+    try {
+      const terminations: string[] = []
+      const children: FakeChild[] = []
+      const desktop = await Desktop.start({
+        home,
+        size: { width: 10, height: 10 },
+        timeoutMs: 3_000,
+        runtime: '/tmp/nowhere',
+        gpu: '/dev/dri/renderD128',
+        log: (line) => { logs.push(line) },
+        spawn: fakeSpawn(terminations, children, compositors, { swayExits: true }),
+      })
+      const sways = children.filter(child => String(child.spec.argv[0]).endsWith('sway'))
+      expect(sways.length).toBe(2)
+      // The bundled compositor is the runtime's bin/sway; the fallback runs a
+      // capability-free copy of the installed one, inside the desktop's private home.
+      expect(sways[0]?.spec.argv[0]).toContain('bin')
+      expect(sways[1]?.spec.argv[0]).toBe(join(desktop.home, 'sway'))
+      expect(existsSync(join(desktop.home, 'sway'))).toBe(true)
+      expect(logs).toContain('the bundled compositor did not start; an installed one is tried')
+      for (const compositor of compositors.splice(0)) compositor.stop()
+      await desktop.dispose()
+    } finally {
+      process.env.PATH = previous
+    }
   })
 
   it('reports a bus daemon that exits at once', async () => {
@@ -422,5 +445,100 @@ describe.skipIf(!hasDaemon)('the private desktop', () => {
     expect(terminations.some(line => line.includes('sway'))).toBe(true)
     expect(terminations.some(line => line === 'true')).toBe(true)
     expect(existsSync(desktop.dir)).toBe(false)
+    expect(existsSync(desktop.home)).toBe(false)
+  })
+
+  it('keeps its sockets on a short path, whatever the install path', async () => {
+    const long = mkdtempSync(join(tmpdir(), 'dsh-an-extremely-long-install-directory-name-'.padEnd(70, 'x')))
+    homes.push(long)
+    const desktop = await Desktop.start({
+      home: long,
+      size: { width: 10, height: 10 },
+      timeoutMs: 3_000,
+      spawn: fakeSpawn([], [], compositors, {}),
+    })
+    try {
+      // The run dir is the temp dir's, not the install path's: the session bus's
+      // socket stays inside dbus-daemon's 99-byte limit even from a deep tree.
+      expect(desktop.dir.startsWith(tmpdir())).toBe(true)
+      expect(Buffer.byteLength(join(desktop.dir, 'bus-session'))).toBeLessThanOrEqual(99)
+      expect(desktop.home.startsWith(long)).toBe(true)
+    } finally {
+      await desktop.dispose()
+    }
+  })
+
+  it('refuses a TMPDIR too deep for its D-Bus socket, naming the limit', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'dsh-desktop-'))
+    homes.push(home)
+    const previous = process.env.TMPDIR
+    process.env.TMPDIR = join(home, 'x'.repeat(120))
+    try {
+      await expect(Desktop.start({
+        home,
+        size: { width: 10, height: 10 },
+        timeoutMs: 200,
+        spawn: fakeSpawn([], [], [], {}),
+      })).rejects.toThrow(/too deep for its D-Bus socket: .* accepts at most 99/)
+    } finally {
+      if (previous === undefined) delete process.env.TMPDIR
+      else process.env.TMPDIR = previous
+    }
+    // The guard runs before anything is created.
+    expect(readdirSync(home)).toEqual([])
+  })
+
+  it('takes its children and its directories down when a start fails', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'dsh-desktop-'))
+    homes.push(home)
+    const terminations: string[] = []
+    let runDir = ''
+    await expect(Desktop.start({
+      home,
+      size: { width: 10, height: 10 },
+      timeoutMs: 500,
+      spawn: (spec) => {
+        if (spec.argv[0] === 'dbus-daemon') {
+          runDir = spec.cwd
+          return new FakeChild(spec, terminations, ++counter.children, [], true)
+        }
+        return new FakeChild(spec, terminations, ++counter.children, [], false)
+      },
+    })).rejects.toThrow(/exited/)
+    expect(runDir).not.toBe('')
+    expect(terminations.some(line => line.includes('dbus-daemon'))).toBe(true)
+    expect(existsSync(runDir)).toBe(false)
+    expect(readdirSync(home)).toEqual([])
+  })
+
+  it('reaps the desktops of harnesses that are gone, and leaves the rest alone', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'dsh-desktop-'))
+    homes.push(home)
+    const runDir = join(home, 'run-of-the-dead')
+    const deadDir = join(home, 'desktop-dead')
+    mkdirSync(runDir, { recursive: true })
+    mkdirSync(deadDir, { recursive: true })
+    const victim = nodeSpawn('sleep', ['30'], { stdio: 'ignore' })
+    try {
+      writeFileSync(join(deadDir, 'state.json'), JSON.stringify({ run: runDir, pids: [victim.pid], host: 999_999 }))
+      const oldDir = join(home, 'desktop-predates-state')
+      const liveDir = join(home, 'desktop-of-a-live-harness')
+      mkdirSync(oldDir, { recursive: true })
+      mkdirSync(liveDir, { recursive: true })
+      writeFileSync(join(liveDir, 'state.json'), JSON.stringify({ run: join(home, 'not-ours'), pids: [], host: process.pid }))
+      const logs: string[] = []
+      sweepStaleDesktops(home, (line) => { logs.push(line) })
+      expect(existsSync(deadDir)).toBe(false)
+      expect(existsSync(runDir)).toBe(false)
+      expect(existsSync(oldDir)).toBe(true)
+      expect(existsSync(liveDir)).toBe(true)
+      expect(logs.some(line => line.includes('no state to reap by'))).toBe(true)
+      expect(logs.some(line => line.includes('reaped the desktop'))).toBe(true)
+      await vi.waitFor(() => {
+        expect(() => { process.kill(victim.pid as number, 0) }).toThrow()
+      }, 5_000)
+    } finally {
+      victim.kill('SIGKILL')
+    }
   })
 })

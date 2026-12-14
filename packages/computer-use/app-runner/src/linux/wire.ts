@@ -342,8 +342,13 @@ export const BUTTON = { left: 0x110, middle: 0x112, right: 0x111 } as const
 /** The modifier mask of the virtual keyboard, as Linux names them. */
 export const MOD = { shift: 1, ctrl: 4, alt: 8, logo: 64 } as const
 
-/** A wheel notch, in the pointer protocol's axis units. */
-const AXIS_NOTCH = -15
+/**
+ * A wheel notch, in the pointer protocol's axis units. The virtual pointer binds
+ * wl_pointer ≥ 8 through the compositor, and there one notch is 120 axis units
+ * (fixed-point 8.8 on the wire); the pre-v8 convention of 15 per notch is
+ * quantized away by current toolkits, so the wheel did nothing.
+ */
+const AXIS_NOTCH = -120
 
 /**
  * The Wayland client: discovers the compositor's objects, answers its events,
@@ -577,7 +582,9 @@ export class VirtualSeat {
   }
 
   /**
-   * Rolls the wheel, in notches; positive is down and right.
+   * Rolls the wheel, in notches; positive is down and right. One notch is sent
+   * as 120 axis units, the wl_pointer v8+ scale, in both the smooth and the
+   * discrete events, so a toolkit that drops sub-notch input still scrolls.
    * @param notchesX - the notches to roll horizontally.
    * @param notchesY - the notches to roll vertically.
    */
@@ -589,7 +596,7 @@ export class VirtualSeat {
       const value = (notches * AXIS_NOTCH) << 8
       this.wayland.socket.send(
         message(this.pointer, VP.axis_source, 0),
-        message(this.pointer, VP.axis_discrete, nowMs(), axis, value, -notches),
+        message(this.pointer, VP.axis_discrete, nowMs(), axis, notches * AXIS_NOTCH),
         message(this.pointer, VP.axis, nowMs(), axis, value),
         message(this.pointer, VP.axis_stop, nowMs(), axis),
         message(this.pointer, VP.frame),
