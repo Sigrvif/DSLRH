@@ -72,14 +72,20 @@ The box's live suite (now run against the archive's own `compositor-runtime/`, w
 
 The stock-box dependency audit, for the record: `dbus` (the daemons), `at-spi2-core` (the registry daemon and its accessibility bus config, through `kwin`), and `xorg-xwayland` (through `plasma-workspace`) are all in a normal KDE Plasma Wayland install. The compositor, `grim`, and the keyboard data are not, so the archive bundles them; nothing else is asked of the machine.
 
-## The tool-test round's model-surface fixes (unreleased, after 2.4.53)
+## The tool-test round's model-surface fixes (2.4.54)
 
-Two hardware reports exercised every tool each platform offers (42 on each side). They found no functional failure in the app tools or the harness core, but exposed places where the model-facing text did not carry what a small model needs to recover. These changes are on main after the 2.4.53 release and will ship with the next build.
+Two hardware reports exercised every tool each platform offers (42 on each side). They found no functional failure in the app tools or the harness core, but exposed places where the model-facing text did not carry what a small model needs to recover. These changes ship in 2.4.54 (testing).
 
 - **A timeout names its next step.** `ToolDefinition`/`defineTool` accept an optional `timeoutHint`; the tool-call timeout policy appends it to the model-facing `tool call timed out after <n>ms` message and its error. `glob` declares "Narrow the path or the pattern and try again." and `grep` "Narrow the path or include and try again."; tools without a hint keep the old text. The hint is execution metadata and never enters the model schema (pinned by a test).
 - **Search descriptions state their cost.** `glob` now says a broad search walks the whole workspace, including ignored and hidden files; `grep` says it scans every non-ignored file; both tell the model to pass a narrower `path` on a large workspace. The round's 5 GB workspace on a VeraCrypt mount exceeded the 30 s budget on broad searches: on the pod's 3.4 GB/130k-file tree the exact `glob` walk takes ~1.3 s, so bytes were never the driver — the slow mount was, multiplied by `glob`'s `--no-ignore --hidden` walk of `node_modules` and other ignored trees. The default traversal is unchanged (pruning dependencies would change the ignored-file contract), so the fix makes the cost visible and the timeout recoverable rather than silently raising the cap.
 - **The PowerShell tool names its host.** A stock Windows install has no PowerShell 7, so the `pwsh` tool resolves `powershell.exe` (Windows PowerShell 5.1). Its description now says which host runs the command, says to check `$PSVersionTable.PSVersion`, and warns that PowerShell 7-only syntax such as `??` or ternary fails on 5.1; it also stops calling every host `pwsh`.
 - **The same round's documentation facts:** [03](03-host-and-network.md) names the PowerShell 5.1 fallback in the spawned-process row; the apps' known limits above say a browser started as a program is a program target (use `app_start { url }` for web automation).
+
+## The bundled browser is 162.0-1 (2.4.54)
+
+The bundle's LibreWolf — the `dsh-gui` window and the app-runner's web pages — moves from 158.0.1-2 to **162.0-1** (Firefox 162.0; Linux BuildID `20261209091406`, Windows BuildID `20261209092109`). The payload is not part of this repository: the Linux side is the official AppImage's SquashFS extraction (7z, no FUSE, `.DirIcon` dereferenced to a regular file), the Windows side is the official portable zip's inner `LibreWolf/` directory. The update recipe is in `bundle-tools/README.md`; FORK.md §3 lists the browser as a shipped source with the same "refresh at package time, verify, record hashes" rule as the code sources. The release notes carry the source payload sha256s.
+
+This is a security refresh, not cosmetics: the browser renders arbitrary web content the model visits, with the user's own privileges and no harness sandbox, and its profile persists caches and service workers between pages. An in-place auto-update is not the answer — it mutates the extracted archive per machine and breaks the self-contained/checksum story; the package refreshes the payload instead. A browser more than a release cycle old is a release blocker.
 
 ## Context-tab edits survive a restart (2.4.40)
 

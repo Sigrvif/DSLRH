@@ -274,6 +274,26 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## LibreWolf 162 and the tool surface (2.4.54, testing build)
+
+The bundled browser — the `dsh-gui` window and every `app_start { url }`
+page the model opens — moves from LibreWolf 158.0.1-2 to **162.0-1**
+(Firefox 162.0; builds 2026-12-09). It renders arbitrary model-visited web
+content with the user's own privileges, so its refresh is part of the
+package, not an optional extra: the payloads are the official Linux AppImage
+(extracted from its SquashFS; no FUSE) and the official Windows portable
+zip's inner `LibreWolf/` directory, with the source sha256s recorded in the
+release notes. The update recipe lives in `bundle-tools/README.md`; the
+policy and the update check are in `docs/dslrh/05` and FORK.md §3.
+
+The same build carries the tool-test round's model-surface fixes: a
+timed-out `glob`/`grep` now appends its recovery (narrow the path or the
+pattern, or the include), both search descriptions state that a broad search
+walks the whole workspace and which files it scans, and the `pwsh`
+description names its host (PowerShell 7 when available, Windows PowerShell
+5.1 otherwise) and asks the model to check `$PSVersionTable.PSVersion`
+before version-specific syntax.
+
 ## Free the model's memory for heavy commands (2.4.48)
 
 A small model served by SLR Runtime on the same machine competes with its own tool calls for RAM, and GPU-using commands compete for VRAM the runtime keeps nearly full. The harness can now unload the served model around a heavy foreground shell command — SLR Runtime reloads it on the next request, at the cost of a full context re-prefill, so nothing fires until memory is genuinely short:

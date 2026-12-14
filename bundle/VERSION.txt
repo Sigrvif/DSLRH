@@ -1,3 +1,27 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.54 (2026-12-14, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  The bundled browser and the tool surface (2.4.54, testing)
+                      LibreWolf moves from 158.0.1-2 to 162.0-1
+                      (Firefox 162.0; Linux BuildID 20261209091406,
+                      Windows BuildID 20261209092109). The Linux
+                      payload is the official AppImage's SquashFS
+                      extraction (7z, no FUSE; .DirIcon
+                      dereferenced); the Windows payload is the
+                      official portable zip's inner LibreWolf/
+                      directory. It renders the GUI window and every
+                      app_start { url } page, so it is refreshed at
+                      package time; the exact source hashes are in
+                      the release notes. The tool-test round's
+                      model-surface fixes ride along: a timed-out
+                      glob/grep now names the narrower path to
+                      retry, both search descriptions state their
+                      full-tree cost, and the pwsh description
+                      names PowerShell 7 vs Windows PowerShell 5.1
+                      (including the $PSVersionTable check).
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.53 (2026-12-14, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 
