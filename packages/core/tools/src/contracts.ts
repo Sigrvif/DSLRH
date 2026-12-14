@@ -68,6 +68,13 @@ export interface ToolDefinition extends ToolSchema {
    */
   timeoutMs?: number
   /**
+   * fork(tool-clarity): model-facing next step appended when this tool's
+   * cooperative deadline fires, so a timeout names the recovery (for example,
+   * how to narrow a broad search) instead of only the elapsed budget. Never
+   * sent to the model in schemas, exactly like {@link timeoutMs}.
+   */
+  timeoutHint?: string
+  /**
    * Pure synchronous classifier for overlap with sibling tool calls. Only
    * `true` opts in; omission, exceptions, non-`true` returns, and invalid
    * `defineTool` arguments are exclusive. This metadata is never model-visible.

@@ -2885,6 +2885,34 @@ describe('defineTool validation (the runtime-validation Agent Note, part 1)', ()
       async execute() { return [{ type: 'text' as const, text: 'ok' }] },
     })).toThrow('positive finite number')
   })
+
+  // fork(tool-clarity): the timeout recovery text rides the definition, never the model schema.
+  it('attaches a declared timeoutHint to the definition but not to its model schema', async () => {
+    const ctx = await setup()
+    const tool = defineContentToolFixture({
+      name: 'hinted', description: 'd', parameters: {}, timeoutMs: 30_000,
+      timeoutHint: 'Narrow the path and try again.',
+      async execute() { return [{ type: 'text' as const, text: 'ok' }] },
+    })
+    expect(tool.timeoutHint).toBe('Narrow the path and try again.')
+    ctx.tools.register(tool)
+    expect(ctx.tools.schemas()[0]).not.toHaveProperty('timeoutHint')
+  })
+
+  it('omits timeoutHint when not declared', () => {
+    const tool = defineContentToolFixture({
+      name: 'x', description: 'd', parameters: {},
+      async execute() { return [{ type: 'text' as const, text: 'ok' }] },
+    })
+    expect(tool.timeoutHint).toBeUndefined()
+  })
+
+  it('throws when timeoutHint is blank', () => {
+    expect(() => defineContentToolFixture({
+      name: 'x', description: 'd', parameters: {}, timeoutHint: '   ',
+      async execute() { return [{ type: 'text' as const, text: 'ok' }] },
+    })).toThrow('timeoutHint must be a non-empty string when given')
+  })
 })
 
 describe('defineTool presentation (presentCall / presentResult)', () => {

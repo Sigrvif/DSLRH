@@ -49,6 +49,17 @@ const abortThrowingTool = defineContentToolFixture({
   },
 })
 
+// fork(tool-clarity): the same cooperative shape, plus the declared recovery text.
+const hintedTool = defineContentToolFixture({
+  name: 'hinted', description: 'stops when aborted, names the recovery', parameters: {}, timeoutMs: 100,
+  timeoutHint: 'Narrow the path and try again.',
+  execute(_args, exec): Promise<{ type: 'text'; text: string }[]> {
+    const done = [{ type: 'text' as const, text: 'stopped cooperatively' }]
+    if (exec.signal.aborted) return Promise.resolve(done)
+    return new Promise((resolve) => { exec.signal.addEventListener('abort', () => { resolve(done) }) })
+  },
+})
+
 describe('timeout-policy delegation (unconfigured / fast)', () => {
   it('delegates a tool with NO declared budget unchanged and does not touch exec.signal', async () => {
     const ctx = await setup()
@@ -127,9 +138,26 @@ describe('timeout-policy TOOL_TIMEOUT replacement (deadline wins)', () => {
     expect(result.isError).toBe(true)
     expect(result.error).toEqual({
       message: 'tool call timed out after 100ms',
-      info: { name: 'ToolTimeoutError', code: 'TOOL_TIMEOUT' },
+      info: { name: 'ToolTimeoutError', code: TOOL_TIMEOUT },
     })
     expect(result.content[0]).toMatchObject({ text: 'Error: tool call timed out after 100ms' })
+  })
+
+  // fork(tool-clarity): a declared hint turns the timeout into a recoverable result.
+  it('appends the declared timeout hint to the model-facing message', async () => {
+    const ctx = await setup()
+    ctx.tools.register(hintedTool)
+    const pending = executeToolFixture(ctx, { signal: testToolSignal, callId: ToolCallId('c1'), name: 'hinted', arguments: {} })
+    await vi.advanceTimersByTimeAsync(150)
+    const result = await pending
+    expect(result).toEqual({
+      content: [{ type: 'text', text: 'Error: tool call timed out after 100ms. Narrow the path and try again.' }],
+      isError: true,
+      error: {
+        message: 'tool call timed out after 100ms. Narrow the path and try again.',
+        info: { name: 'ToolTimeoutError', code: TOOL_TIMEOUT },
+      },
+    })
   })
 
   it('preserves registry ABORTED when the caller aborts first (upstream cancel, not our timeout)', async () => {

@@ -36,10 +36,13 @@ export const inject = ['tools']
  * this plugin owns, so a retry/sandbox plugin (and replay) can route on it.
  *
  * @param timeoutMs - the elapsed budget, rendered into the model-facing message.
+ * @param hint - fork(tool-clarity): the tool's declared next step (for example,
+ *   how to narrow a search), appended so the model can recover instead of
+ *   retrying the same call; absent for tools that declare none.
  * @returns the `isError` {@link ToolExecutionResult} with a `TOOL_TIMEOUT` error.
  */
-function toolTimeoutResult(timeoutMs: number): ToolExecutionResult {
-  const message = `tool call timed out after ${timeoutMs}ms`
+function toolTimeoutResult(timeoutMs: number, hint: string | undefined): ToolExecutionResult {
+  const message = `tool call timed out after ${timeoutMs}ms${hint === undefined ? '' : `. ${hint}`}`
   return {
     content: [{ type: 'text', text: `Error: ${message}` }],
     isError: true,
@@ -54,7 +57,8 @@ function toolTimeoutResult(timeoutMs: number): ToolExecutionResult {
  */
 export function apply(ctx: Context): void {
   ctx.on('tools/execute', async (exec, next): Promise<ToolExecutionResult> => {
-    const timeoutMs = ctx.tools.get(exec.name, exec.agent)?.timeoutMs
+    const definition = ctx.tools.get(exec.name, exec.agent)
+    const timeoutMs = definition?.timeoutMs
     // A tool that declares no budget: no deadline, delegate unchanged.
     if (timeoutMs === undefined) return next()
 
@@ -71,7 +75,7 @@ export function apply(ctx: Context): void {
       // quiescence; replace whatever it returned (its own abort result) with the
       // structured TOOL_TIMEOUT the model sees.
       if (timeoutOf(d.signal, TOOL_TIMEOUT) !== undefined) {
-        return toolTimeoutResult(timeoutMs)
+        return toolTimeoutResult(timeoutMs, definition?.timeoutHint)
       }
       return result
     } finally {

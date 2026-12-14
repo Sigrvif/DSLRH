@@ -322,7 +322,9 @@ export function applyGlobTool(ctx: Context, caps: GlobToolCaps): void {
     name: 'glob',
     description: 'Find files, not directories, whose paths match a glob pattern, including hidden and ignored files. '
       + `Returns up to ${caps.maxResults} paths in modification-time order; a larger result ${overCapDescription} `
-      + 'and reports where the complete list was saved.',
+      + 'and reports where the complete list was saved. '
+      // fork(tool-clarity): say what the full-tree walk costs before the deadline teaches it.
+      + 'A broad search walks the whole workspace, including ignored and hidden files; pass a narrower path on a large workspace.',
     parameters: {
       pattern: {
         type: 'string',
@@ -333,6 +335,8 @@ export function applyGlobTool(ctx: Context, caps: GlobToolCaps): void {
       path: { type: 'string', description: 'Directory to search in. Defaults to the session workspace; a relative path resolves against it.' },
     },
     timeoutMs: caps.timeoutMs,
+    // fork(tool-clarity): a timed-out broad search must name its recovery, not only its budget.
+    timeoutHint: 'Narrow the path or the pattern and try again.',
     // Path listing records no file observation; over-cap spilling runs in model-ordered post-execute.
     isConcurrencySafe: () => true,
     output: {

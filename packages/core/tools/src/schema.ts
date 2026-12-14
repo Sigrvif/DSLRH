@@ -502,6 +502,11 @@ export interface DefineToolOptions<S extends ParameterSchemaSpec, O extends Valu
   /** Optional positive cooperative timeout budget in milliseconds. */
   readonly timeoutMs?: number
   /**
+   * fork(tool-clarity): model-facing next step appended to the timeout policy's
+   * message when this tool's deadline fires; never part of the model schema.
+   */
+  readonly timeoutHint?: string
+  /**
    * Pure classifier for sibling overlap.
    * @param args - typed validated arguments.
    * @returns Whether the call may join a parallel group.
@@ -575,6 +580,10 @@ export function defineTool<const S extends ParameterSchemaSpec, const O extends 
   if (options.timeoutMs !== undefined && (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0)) {
     throw new Error(`defineTool(${options.name}): timeoutMs must be a positive finite number`)
   }
+  // fork(tool-clarity): an empty hint would append stray punctuation to the timeout text.
+  if (options.timeoutHint !== undefined && options.timeoutHint.trim().length === 0) {
+    throw new Error(`defineTool(${options.name}): timeoutHint must be a non-empty string when given`)
+  }
   const parameters = parameterSchemaSpecToJsonSchema(options.parameters)
   const outputSchema = valueSchemaSpecToJsonSchema(options.output.schema)
   const validate = (args: unknown): string[] => validateJsonSchemaValue(parameters, args, '')
@@ -595,6 +604,8 @@ export function defineTool<const S extends ParameterSchemaSpec, const O extends 
     },
     ...(options.deferLoading === true ? { deferLoading: options.deferLoading } : {}),
     ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+    // fork(tool-clarity): carry the deadline recovery beside the deadline itself.
+    ...(options.timeoutHint !== undefined ? { timeoutHint: options.timeoutHint } : {}),
     async execute(args: unknown, exec: ToolRunContext): Promise<JsonValue> {
       const violations = validate(args)
       if (violations.length > 0) throw new ToolArgsError(violations)

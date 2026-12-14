@@ -91,14 +91,14 @@ interface ToolArgsMap {
   } & Record<string, JsonValue>;
   /** Read the current session goal, including the id and revision that update_goal requires. */
   get_goal: Record<string, JsonValue>;
-  /** Find files, not directories, whose paths match a glob pattern, including hidden and ignored files. Returns up to 100 paths in modification-time order; a larger result keeps the first paths and reports where the complete list was saved. */
+  /** Find files, not directories, whose paths match a glob pattern, including hidden and ignored files. Returns up to 100 paths in modification-time order; a larger result keeps the first paths and reports where the complete list was saved. A broad search walks the whole workspace, including ignored and hidden files; pass a narrower path on a large workspace. */
   glob: {
     /** Glob pattern to match file paths against (e.g. "**\/*.ts", "src/**\/*.test.js"). A pattern with no "/" matches the basename at any depth, so "*" and "*.ts" both search the whole tree; include a separator to anchor the depth. */
     pattern: string;
     /** Directory to search in. Defaults to the session workspace; a relative path resolves against it. */
     path?: string;
   } & Record<string, JsonValue>;
-  /** Search file contents with a ripgrep regular expression. Returns matching lines with line numbers, grouped by file. Returns up to 250 matches; a larger result reports where the complete match list was saved. */
+  /** Search file contents with a ripgrep regular expression. Returns matching lines with line numbers, grouped by file. Returns up to 250 matches; a larger result reports where the complete match list was saved. A broad search scans every non-ignored file; pass a narrower path or include on a large workspace. */
   grep: {
     /** Regular expression to search for (ripgrep syntax). */
     pattern: string;

@@ -297,6 +297,17 @@ describe('registration', () => {
     expect(ctx.tools.get('grep')?.timeoutMs).toBe(30_000)
   })
 
+  // fork(tool-clarity): the scoping sentence and the recovery both live on the definitions,
+  // while the hint stays execution metadata the model never sees in its schema.
+  it('declares the search scope and the timeout recovery', async () => {
+    const { ctx } = await setup()
+    expect(ctx.tools.get('glob')?.description).toContain('A broad search walks the whole workspace')
+    expect(ctx.tools.get('grep')?.description).toContain('A broad search scans every non-ignored file')
+    expect(ctx.tools.get('glob')?.timeoutHint).toBe('Narrow the path or the pattern and try again.')
+    expect(ctx.tools.get('grep')?.timeoutHint).toBe('Narrow the path or include and try again.')
+    expect(ctx.tools.schemas().some(schema => 'timeoutHint' in schema)).toBe(false)
+  })
+
   it('describes the modification-time head when over-cap sampling is disabled', async () => {
     const { ctx } = await setup({ config: { sampleOverCapGlobResults: false } })
     const glob = ctx.tools.schemas().find(schema => schema.name === 'glob')
