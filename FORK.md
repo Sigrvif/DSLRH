@@ -310,8 +310,9 @@ real-filesystem probe, non-ENOENT propagation, no fallback tier on darwin). New 
 
 ## 3. Upstream sources and the update runbook
 
-Four upstream projects feed this fork. When one ships a meaningful update,
-evaluate, adopt deliberately, and re-verify — never blend silently. After
+Four upstream projects and one shipped browser binary feed this fork. When one
+ships a meaningful update, evaluate, adopt deliberately, and re-verify — never
+blend silently. After
 any update: bump `dshFork.version`, update this file, `bundle/VERSION.txt`
 and the bundle README, run the affected suites plus a full `pnpm run build`
 at a clean HEAD, refresh the offline bundles
@@ -324,6 +325,7 @@ feature, and repack both archives with an extraction check.
 | [agent-context-editor](https://github.com/jermaine123123/agent-context-editor) | Behavioral ancestor of the native Context Editor. No code is used: the capability is re-implemented natively in `packages/context/context-editor` and `packages/client/ui-context-editor`, so the native implementation is the product | Compare its release notes/diff against our feature set (request capture, surface edits, exclusions, condensation, request log, tools & params overrides). Adopt selectively — port behavior or UX wins into the native packages with tests. The third-party plugin must never be installed alongside: two editors would fight over the same sessions |
 | [billion-context](https://github.com/ranxianglei/billion-context) | Source of the fold semantics, growth-nudge cadence, and prompt corpus behind `packages/context/context-fold`. **MIT + attribution term** — attribution must survive in the file headers (`src/prompts.ts`), this file, and the Fork additions settings tab | Diff its fold planning, nudge discipline, and prompts against `context-fold/src`; port deliberate improvements, keep the attribution, and re-verify with the fold suite plus a wire test (a compress call changes the next request's payload; decompress restores) |
 | [superpowers](https://github.com/obra/superpowers) | Source of the seven bundled workflow skills in `packages/skill/superpowers-skills/skills` (MIT; the upstream LICENSE is kept beside them). The set was rewritten for the fork in 2.4.13 (six skills; the fifteen upstream skills were vendored verbatim before that), `test-driven-development` returned in 2.4.36, and the router is `using-workflow` (renamed from `using-superpowers`, 2.4.36) — the tree is a fork rewrite, not a vendoring | Diff upstream's skill bodies against the rewrite, port deliberate improvements into the short forms, keep the stage tags (`metadata.stage`), and run the skills/bootstrap/workflow-stage suites |
+| [LibreWolf](https://librewolf.net) (official portable build / AppImage) | The bundled browser: the `dsh-gui` window and the app-runner's web pages. The payload lives in the base trees under `browser/librewolf/`, not in this repository; the only fork change is the `devtools.debugger.remote-enabled` line in `librewolf.cfg` | Refresh at package time from the official release — Linux: extract the AppImage's SquashFS with `7z` (no FUSE), dereference `.DirIcon`; Windows: take the portable zip's inner `LibreWolf/` directory (not the portable wrapper). Re-run `assemble-trees.sh` (it applies the cfg line) and `verify-trees.sh`, run the GUI/browser smoke, and record both `application.ini` versions/build IDs plus the payload sha256s in the release notes. A build more than a release cycle old is a release blocker: it renders arbitrary model-visited web content as the user |
 
 ### Merging a newer DeepSeek Harness release
 

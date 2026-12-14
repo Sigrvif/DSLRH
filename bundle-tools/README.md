@@ -194,7 +194,7 @@ next `assemble-trees.sh` carries it into both trees.
   pristine upstream bundle when it is there (`dsh-linux-x64/DSLRH-Linux` for
   Linux, `dsh-windows-x64` for Windows), otherwise the previous tree of the
   same platform (`DSLRH-Linux`, `DSLRH-Windows`) — Node.js v24.22.1,
-  LibreWolf 158.0.1-2 and the SLR example patch. `assemble-trees.sh` overlays
+  LibreWolf 162.0-1 and the SLR example patch. `assemble-trees.sh` overlays
   `gui-launcher.js` from the repository and applies the one-line
   `librewolf.cfg` change; the Linux base already carries both, the pristine
   Windows base carries neither.
@@ -202,6 +202,31 @@ next `assemble-trees.sh` carries it into both trees.
   (`$OUT/DSLRH-Windows/app/node_modules`). Re-fetch the win32 artifact for
   any native dependency that bumped versions upstream; `swap-win32-natives.sh`
   refuses to run when a source package is missing.
+
+### Updating the bundled browser
+
+The repository carries no browser binaries; `browser/librewolf` in each base
+tree is assembled from the official LibreWolf release payloads.
+
+- **Linux:** the official AppImage is a SquashFS image, so it extracts
+  without FUSE: `7z x librewolf-<version>-linux-x86_64-appimage.appimage`
+  (7-Zip reports `Type = SquashFS` and the offset). Copy the extraction root
+  — `AppRun`, `.DirIcon` (dereference the symlink to a regular PNG, as the
+  shipped tree has no symlinks), `librewolf.png`,
+  `net.librewolf.LibreWolf.desktop`, and `usr/` — into
+  `browser/librewolf/`. The version and build are in
+  `usr/bin/application.ini`.
+- **Windows:** the official portable zip wraps the application in a
+  versioned directory (`librewolf-<version>/`) with a portable launcher,
+  `Profiles/`, and updater scripts. Ship only its inner `LibreWolf/`
+  directory as `browser/librewolf/LibreWolf/`; the version and build are in
+  `LibreWolf/application.ini`.
+- Re-run `assemble-trees.sh`: it applies the fork's
+  `devtools.debugger.remote-enabled` line to the staged `librewolf.cfg` and
+  `verify-trees.sh` asserts it along with the launcher chain. Record both
+  `application.ini` versions/build IDs and the source payload sha256s in the
+  release notes; treat a browser more than a release cycle old as a release
+  blocker (it renders arbitrary model-visited web content as your user).
 
 The flat trees contain no package-directory symlinks, so `.7z` round-trips
 safely on both platforms. Do not ship a symlinked pnpm closure via 7z — 7-Zip

@@ -475,7 +475,7 @@ cd DSLRH-Linux
 ```
 
 `dsh-gui` starts the dsh server with browser-opening disabled and opens the
-Web UI in the bundle's own LibreWolf 158 (official portable build on
+Web UI in the bundle's own LibreWolf 162 (official portable build on
 Windows; the official Linux AppImage, extracted so it runs without FUSE).
 It runs with its own profile and `-no-remote`, so it never touches the
 system browser or any running browser instance. Closing the LibreWolf
@@ -660,7 +660,7 @@ logs) is self-contained. What the package asks of the host OS, by feature:
   1234. Change either (`dsh web --port <n>` / `SLR Runtime --port <n>`).
 - **Windows SmartScreen** may warn about `node.exe` or `librewolf.exe` when
   the folder arrives via a browser download; these are official,
-  checksum-verified binaries (Node.js v24.22.1; LibreWolf 158.0.1-2
+  checksum-verified binaries (Node.js v24.22.1; LibreWolf 162.0-1
   portable/AppImage). Choose "Run anyway" or unblock the files.
 - **`dsh-gui` window never appears** — check `dsh-home/gui.log`; it records
   everything the GUI, the server, and the browser print. The browser can be
@@ -829,7 +829,7 @@ dsh-linux-x64/            dsh-windows-x64/
 ├── node/                 ├── node/               Node.js v24.22.1 runtime
 ├── app/                  ├── app/                dsh 0.2.2-alpha.2 fork
 │   └── node_modules/     │   └── node_modules/   + all npm dependencies
-├── browser/              ├── browser/            LibreWolf 158 + gui-launcher.js
+├── browser/              ├── browser/            LibreWolf 162 + gui-launcher.js
 ├── dsh-home/             ├── dsh-home/           dsh data (created on use)
 ├── examples/             ├── examples/           slr-runtime-provider.patch.yml
 ├── docs/                 ├── docs/               the documentation set (see above)

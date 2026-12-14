@@ -11,7 +11,7 @@ DSLRH is a self-contained local build of a **fork of DeepSeek Harness 0.2.2-alph
 | `node/` | Node.js v24.22.1 runtime (official build). |
 | `app/` | The harness: a Cordis plugin tree in `app/node_modules` — several hundred `@deepseek-ai/*` packages. Only the ones mounted by the composition (below) are active; the rest is inert code carried for dependency closure. |
 | `dsh-home/` | All data: profiles, settings, sessions, storages, credentials. Layout in [04](04-data-and-settings.md). |
-| `browser/` | LibreWolf 158 + the GUI launcher script. |
+| `browser/` | LibreWolf 162 + the GUI launcher script. |
 | `examples/` | `slr-runtime-provider.patch.yml` — the ready-made provider entries for patch-file configuration. |
 
 ## Boot flow
