@@ -1,3 +1,34 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.53 (2026-12-14, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  The apps: the model runs anything, and nothing it
+            does moves your focus (2.4.53, testing)
+                      The 2.4.52 build with the wheel's frame
+                      fixed. wlroots delivers a virtual
+                      pointer's axis events only on frame(),
+                      and the axis_stop sent in the same frame
+                      replaced the pending scroll with zero,
+                      so the panel's wheel and the model's
+                      scroll actions moved nothing even though
+                      the seat's version-2 requests were
+                      valid. The frame now carries the axis
+                      events and no stop; the wheel moves the
+                      pointer to where the panel rolled it;
+                      smooth sub-notch deltas carry between
+                      events, so a touchpad adds up. The live
+                      driver suite runs against the archive's
+                      own runtime (DSLRH_TEST_RUNTIME) on a
+                      stock desktop with no installed
+                      compositor. A normal KDE Plasma Wayland
+                      box supplies the D-Bus daemons, the
+                      accessibility registry, and Xwayland
+                      from its own dependency closure; the
+                      compositor, grim, and the keyboard data
+                      are the archive's. Applied and verified
+                      on the Wayland box before packaging.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.52 (2026-12-14, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 
@@ -27,10 +58,12 @@ Fork changes on top of upstream 0.2.2-alpha.2:
                       directories down, and a harness killed
                       outright is swept on the next start.
                       Programs get their own HOME/XDG_* and no
-                      inherited XAUTHORITY. The wheel is sent in
-                      wl_pointer v8+ units (120 per notch), so
-                      GTK/Qt targets scroll; typing returns once
-                      the tree carries the text (~800 ms cap).
+                      inherited XAUTHORITY. The wheel is bound
+                      to the axis version and sent in wl_pointer
+                      v8+ units (120 per notch); the frame that
+                      actually delivers it is fixed in 2.4.53.
+                      Typing returns once the tree carries the
+                      text (~800 ms cap).
                       No windowed desktop is claimed by this
                       build: the hidden desktop is the Linux
                       mode; a nested-compositor mode is deferred.

@@ -198,7 +198,7 @@ attention (`job_kill` stops one; `job_output`/`job_list` inspect). Closing
 the harness kills the whole process tree of everything it started; MCP
 servers and the included browser terminate through their own lifecycle.
 
-## The apps: the model runs anything, nothing it does moves your focus (2.4.49–2.4.52, testing builds)
+## The apps: the model runs anything, nothing it does moves your focus (2.4.49–2.4.53, testing builds)
 
 Seven tools — `app_start`, `app_look`, `app_click`, `app_type`, `app_key`,
 `app_go`, `app_stop` — with which the model starts and drives programs and
@@ -251,12 +251,28 @@ loader opens — the shipped runtime failed that gate with the exact
 `g_once_init_enter_pointer` error the box reported. A start that fails takes
 its children and directories down, and a harness killed outright is swept on
 the next start. Programs keep their own `HOME`/`XDG_*` and do not inherit
-the user's `XAUTHORITY`. The wheel is sent in `wl_pointer` v8+ units (120
-per notch) so GTK/Qt targets scroll, and typing returns once the tree
-carries the text (~800 ms cap). No windowed desktop is claimed: the hidden
-desktop is this build's Linux mode, and the nested-compositor mode is
-deferred. Applied and re-verified on the Wayland box (Arch, KDE 6.8, AMD
-Vega).
+the user's `XAUTHORITY`. The wheel is bound to the axis version and sent in
+`wl_pointer` v8+ units (120 per notch); the frame that delivers it is fixed
+in 2.4.53. Typing returns once the tree carries the text (~800 ms cap). No
+windowed desktop is claimed: the hidden desktop is this build's Linux mode,
+and the nested-compositor mode is deferred. Applied and re-verified on the
+Wayland box (Arch, KDE 6.8, AMD Vega).
+
+**2.4.53** fixes the wheel's frame. wlroots keeps one pending axis event per
+axis and delivers it only on `frame()`; the driver's `axis_stop` arrived in
+the same frame and replaced the scroll with zero, so the panel's live-view
+wheel and the model's scroll actions moved nothing although the seat's
+version-2 requests were valid (the round's scroll evidence had come from the
+compositor's own seat buttons, not from the virtual pointer). The frame now
+carries the source, the discrete and smooth events, and the frame — no stop;
+the wheel moves the pointer to the position the panel rolled it over; and a
+smooth wheel's sub-notch deltas carry between events, so a touchpad adds up.
+The live driver suite can run against the archive's own runtime
+(`DSLRH_TEST_RUNTIME=<extracted tree>/compositor-runtime`) on a stock KDE
+Plasma box with no installed compositor: such a box already supplies the
+D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
+dependencies, and everything a desktop does not ship is bundled. Verified on
+the Wayland box (model scroll both ways, panel wheel, live suite green).
 
 ## Free the model's memory for heavy commands (2.4.48)
 
