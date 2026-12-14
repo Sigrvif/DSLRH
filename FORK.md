@@ -285,6 +285,21 @@ real run and differ from the old ones by exactly that footprint:
 and `snapshots/session/persistent-pwsh-tool-turn/{…}` (a `platform: pwsh`
 owner that skips on Linux).
 
+Snapshot corpus repairs after 2.4.54 (fixtures only, no source change):
+`snapshots/session/subagent-max-tokens-partial/session.1.v{2,3,4}.jsonl`
+are compact JSONL like their parent fixtures — the identity-redaction fixed
+point (`redactSessionSnapshotIds`) serializes compactly, and these three
+authored child files were the only spaced ones; the v3→v4 corpus test still
+parses them unchanged. `snapshots/sdk/max-tokens-continue/session.v4.jsonl`
+was refreshed to the 2.4.42 behavior: the old two-turn recording made the
+test drive a second user turn after the automatic continuation had already
+consumed the second scripted response, exhausting the replay script; the
+refreshed fixture is one turn of two steps (the capped step, then the
+no-input continuation) ending completed. `snapshots/session/cordis-inspect-jsdoc/session.v4.jsonl`
+was refreshed for the `timeoutHint` field now present in the Cordis API
+catalog's `ToolDefinition` declaration. The full snapshot suite is green
+with these (193 passed, 38 skipped).
+
 Upstream TEST files updated to the new contracts (marked in-file):
 `packages/core/session/tests/canonical-envelopes.spec.ts` (assistant citations
 validate like every other type), `packages/core/session/tests/surface.spec.ts`
