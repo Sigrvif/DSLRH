@@ -448,7 +448,11 @@ use — alongside the built-in tools.
   `CAMOFOX_URL=http://localhost:9377`; on Windows, headless mode only) and
   **x64dbg-automate** (drive the x64dbg debugger; needs your own Python
   install and the x64dbg-automate plugin in the debugger; command
-  `x64dbg-automate-mcp`).
+  `x64dbg-automate-mcp`), or without Python the single-binary
+  **x64dbg-mcp-server** plugin (github.com/duty1g/x64dbg-mcp-server),
+  which serves MCP from inside the debugger itself — add it as a URL
+  (Streamable HTTP) server at `http://127.0.0.1:9094/` (9095 for the
+  32-bit debugger) with its bearer token in a header.
 - **URL (Streamable HTTP)** — dsh connects to a running server, e.g.
   `http://127.0.0.1:3000/mcp`, with optional headers.
 
