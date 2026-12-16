@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { compactCheckpointSource, CompactionId } from '@deepseek-ai/dsh-compaction'
-import { createMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createMessage, createToolResultMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
+import { ToolCallId } from '@deepseek-ai/dsh-llm/brand'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import Storage from '@deepseek-ai/dsh-storage'
@@ -14,6 +15,7 @@ import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import { editMessage, excludeRange } from '../src/edits.ts'
 import { previewFromEvents } from '../src/projection.ts'
+import { refoldRange } from '../src/refold.ts'
 import { createRecoveryBranch, expandCheckpoint, restoreRange } from '../src/restore.ts'
 
 const roots: string[] = []
@@ -263,5 +265,145 @@ describe('expandCheckpoint', () => {
     const editedSeq = Number(session.surface.nodes.at(-1))
     await expandCheckpoint(ctx, SessionId('expand-edited-cp'), editedSeq)
     expect(texts(session)).toEqual(['question one', 'answer one'])
+  })
+
+  it('restores a mid-history model checkpoint in place and re-folds its group', async () => {
+    const { ctx } = await mounted()
+    const session = questionTurn(ctx, SessionId('expand-mid-cp'), true)
+    const userSeq = session.surface.nodes[0]!
+    const assistantSeq = session.surface.nodes[1]!
+    session.append('user/message', createMessage({
+      role: 'user',
+      content: [
+        { type: 'text', text: 'Preamble.\n\n<compacted-summary>' },
+        { type: 'text', text: 'summary of the turn' },
+        { type: 'text', text: '</compacted-summary>' },
+      ],
+      source: compactCheckpointSource(CompactionId('cp-mid-1')),
+    }), {
+      surfaceOp: { op: 'replace', startSeq: userSeq, endSeq: assistantSeq },
+      sourceEventSeqs: [userSeq, assistantSeq],
+    })
+    const checkpointSeq = Number(session.surface.nodes[0])
+    // The later question keeps the checkpoint mid-history, as a model fold's
+    // compress tool turn does.
+    expect(texts(session)).toEqual(['question one', 'answer one', 'summary of the turn', 'question two'])
+    await expandCheckpoint(ctx, SessionId('expand-mid-cp'), checkpointSeq)
+    expect(texts(session)).toEqual(['question one', 'answer one', 'question two'])
+    const preview = previewFromEvents('restore', session.snapshotEvents())
+    expect(preview.rows.map(row => row.refoldFrom)).toEqual([checkpointSeq, checkpointSeq, undefined])
+    await refoldRange(ctx, SessionId('expand-mid-cp'), preview.rows[0]!.seq, preview.rows[1]!.seq, checkpointSeq)
+    expect(texts(session)).toEqual(['question one', 'answer one', 'summary of the turn', 'question two'])
+    expect(previewFromEvents('restore', session.snapshotEvents()).rows.map(row => row.folded))
+      .toEqual([true, true, undefined, undefined])
+  })
+
+  it('restores an edited mid-history checkpoint without dropping later rows', async () => {
+    const { ctx } = await mounted()
+    const session = questionTurn(ctx, SessionId('expand-edited-mid-cp'), true)
+    const userSeq = session.surface.nodes[0]!
+    const assistantSeq = session.surface.nodes[1]!
+    session.append('user/message', createMessage({
+      role: 'user',
+      content: [
+        { type: 'text', text: 'Preamble.\n\n<compacted-summary>' },
+        { type: 'text', text: 'summary of the turn' },
+        { type: 'text', text: '</compacted-summary>' },
+      ],
+      source: compactCheckpointSource(CompactionId('cp-mid-edit')),
+    }), {
+      surfaceOp: { op: 'replace', startSeq: userSeq, endSeq: assistantSeq },
+      sourceEventSeqs: [userSeq, assistantSeq],
+    })
+    const checkpointSeq = Number(session.surface.nodes[0])
+    await editMessage(ctx, SessionId('expand-edited-mid-cp'), checkpointSeq, { text: 'edited summary' })
+    const editedSeq = Number(session.surface.nodes[0])
+    expect(texts(session)).toEqual(['edited summary', 'question two'])
+    await expandCheckpoint(ctx, SessionId('expand-edited-mid-cp'), editedSeq)
+    expect(texts(session)).toEqual(['question one', 'answer one', 'question two'])
+  })
+
+  it('expands a nested fold to the true originals, including a prior fold', async () => {
+    const { ctx } = await mounted()
+    const session = questionTurn(ctx, SessionId('expand-nested-cp'), true)
+    const userSeq = session.surface.nodes[0]!
+    const assistantSeq = session.surface.nodes[1]!
+    const questionTwoSeq = session.surface.nodes[2]!
+    session.append('user/message', createMessage({
+      role: 'user',
+      content: [
+        { type: 'text', text: 'Preamble.\n\n<compacted-summary>' },
+        { type: 'text', text: 'first summary' },
+        { type: 'text', text: '</compacted-summary>' },
+      ],
+      source: compactCheckpointSource(CompactionId('cp-nested-1')),
+    }), {
+      surfaceOp: { op: 'replace', startSeq: userSeq, endSeq: assistantSeq },
+      sourceEventSeqs: [userSeq, assistantSeq],
+    })
+    const firstCheckpointSeq = session.surface.nodes[0]!
+    session.append('user/message', createMessage({
+      role: 'user',
+      content: [
+        { type: 'text', text: 'Preamble.\n\n<compacted-summary>' },
+        { type: 'text', text: 'second summary' },
+        { type: 'text', text: '</compacted-summary>' },
+      ],
+      source: compactCheckpointSource(CompactionId('cp-nested-2')),
+    }), {
+      surfaceOp: { op: 'replace', startSeq: firstCheckpointSeq, endSeq: questionTwoSeq },
+      sourceEventSeqs: [firstCheckpointSeq, questionTwoSeq],
+    })
+    const secondCheckpointSeq = Number(session.surface.nodes.at(-1))
+    await expandCheckpoint(ctx, SessionId('expand-nested-cp'), secondCheckpointSeq)
+    expect(texts(session)).toEqual(['question one', 'answer one', 'question two'])
+    expect(previewFromEvents('restore', session.snapshotEvents()).rows.some(row => row.checkpoint === true)).toBe(false)
+  })
+
+  it('restores a mid-history checkpoint whose first original is a tool result', async () => {
+    const { ctx } = await mounted()
+    const session = ctx.sessions.create(SessionId('expand-tool-first'))
+    session.append('turn/start', { turn: 1 })
+    session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'question one' }],
+      source: { kind: 'user' },
+    }), { surfaceOp: 'append' })
+    session.append('step/start', { turn: 1, step: 1 })
+    const callId = ToolCallId('call-1')
+    session.append('assistant/message', {
+      turn: 1,
+      step: 1,
+      stream: [],
+      message: createMessage({
+        role: 'assistant',
+        content: [{ type: 'tool-call', id: callId, name: 'read', arguments: '{}' }],
+        source: { kind: 'model', provider: 'm', model: 'm' },
+      }),
+    }, { surfaceOp: 'append' })
+    const resultSeq = session.append('tool/result', {
+      turn: 1,
+      step: 1,
+      message: createToolResultMessage({ callId, content: [{ type: 'text', text: 'the result' }], isError: false }),
+    }, { surfaceOp: 'append' }).seq
+    session.append('step/end', { turn: 1, step: 1 })
+    session.append('turn/end', { turn: 1, reason: { kind: 'stop' } as never })
+    session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'question two' }],
+      source: { kind: 'user' },
+    }), { surfaceOp: 'append' })
+    const checkpointEvent = session.append('user/message', createMessage({
+      role: 'user',
+      content: [
+        { type: 'text', text: 'Preamble.\n\n<compacted-summary>' },
+        { type: 'text', text: 'tool summary' },
+        { type: 'text', text: '</compacted-summary>' },
+      ],
+      source: compactCheckpointSource(CompactionId('cp-tool-first')),
+    }), {
+      surfaceOp: { op: 'replace', startSeq: resultSeq, endSeq: resultSeq },
+      sourceEventSeqs: [resultSeq],
+    })
+    await expandCheckpoint(ctx, SessionId('expand-tool-first'), Number(checkpointEvent.seq))
+    expect(texts(session)).toEqual(['question one', '', 'the result', 'question two'])
   })
 })

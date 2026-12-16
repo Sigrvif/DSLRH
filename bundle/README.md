@@ -274,6 +274,24 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Restore original expands mid-history folds (2.4.58, testing build)
+
+The Windows 2.4.57 pass confirmed the BOM broker fix, named
+instances/process isolation, and the compressed-row edit draft, but
+**Restore original** on a model `compress` checkpoint still failed with
+`expanding checkpoint ... mid-history requires a recovery branch`. A model
+fold is always mid-history: the compress tool turn follows its checkpoint,
+and the recovery branch still contained the prior fold.
+
+`expandCheckpoint` now rewrites the surface tail run from the checkpoint
+slot instead of refusing a non-tail fold. A `compaction/prune` shadow price
+prices the replaced run; the first original replaces the checkpoint slot and
+every remaining original and later row re-materializes behind it with fresh
+message ids. Edited checkpoints and earlier checkpoints nested inside a later
+fold expand through their citations to the true originals. The restored rows
+carry the checkpoint citation, so **Re-fold** puts the checkpoint back over
+just the restored group while later rows stay in place.
+
 ## Windows round fixes: BOM settings, fold actions, and named instances (2.4.57, testing build)
 
 The Windows 2.4.56 test pass found two functional gaps and one

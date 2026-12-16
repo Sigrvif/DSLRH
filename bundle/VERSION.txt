@@ -1,3 +1,23 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.58 (2026-12-16, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Restore original expands mid-history folds in place
+  (2.4.58, testing)
+                      A model compress checkpoint sits mid-history:
+                      the compress tool turn follows it, so expandCheckpoint's
+                      surface-tail requirement forced the Context tab into a
+                      recovery branch that still showed the fold and never
+                      reached Re-fold. expandCheckpoint now rewrites the tail
+                      run from the checkpoint slot with a compaction/prune
+                      shadow price: the first original takes the replace slot,
+                      remaining originals and later rows re-materialize behind
+                      it, edited/nested checkpoints expand through their
+                      citations to the real originals, and the restored group
+                      re-folds in place. Tool-result-first restoring uses the
+                      existing reverted-marker relaxation.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.57 (2026-12-16, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

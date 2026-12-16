@@ -11,6 +11,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import { MessageId } from '@deepseek-ai/dsh-llm'
+import { estimateMessage } from '@deepseek-ai/dsh-token-meter/estimate'
 import { randomUUID } from 'node:crypto'
 import { foldSurface, SessionSeq } from '@deepseek-ai/dsh-session'
 // fork(context-editor): the insert revert detects the insert marker on the covering replacement.
@@ -201,6 +202,19 @@ export async function restoreRange(
   })
 }
 
+function expandCheckpointOriginals(events: readonly SessionEvent[], checkpoint: SessionEvent, depth = 0): SessionEvent[] {
+  const originals: SessionEvent[] = []
+  for (const original of shadowedSurfaceNodes(events, checkpoint)) {
+    const message = messageOf(original)
+    if (depth < 64 && message !== undefined && isCompactCheckpointMessage(message)) {
+      originals.push(...expandCheckpointOriginals(events, original, depth + 1))
+    } else {
+      originals.push(original)
+    }
+  }
+  return originals
+}
+
 /**
  * Expand a compaction checkpoint in place back to its original messages.
  * @param ctx - the host context.
@@ -219,22 +233,71 @@ export async function expandCheckpoint(
     if (checkpoint === undefined || source?.kind !== 'compact-checkpoint') {
       throw new RemoteError('context-editor/bad-range', `event ${String(checkpointSeq)} is not a compaction checkpoint`, { sessionId, startSeq: checkpointSeq, endSeq: checkpointSeq })
     }
-    let originals = shadowedSurfaceNodes(events, checkpoint)
-    // fork(context-editor): an edited checkpoint cites the checkpoint it
-    // replaced, so follow single-checkpoint citations to the real originals.
-    for (let depth = 0; depth < 64 && originals.length === 1; depth += 1) {
-      const only = originals[0]
-      const onlyMessage = only === undefined ? undefined : messageOf(only)
-      if (only === undefined || onlyMessage === undefined || !isCompactCheckpointMessage(onlyMessage)) break
-      originals = shadowedSurfaceNodes(events, only)
-    }
+    // fork(context-editor): follow edited-checkpoint citations and expand any
+    // earlier checkpoint folded inside this one so Restore returns the real
+    // originals, never a nested checkpoint row.
+    const originals = expandCheckpointOriginals(events, checkpoint)
     if (originals.length === 0) {
       throw new RemoteError('context-editor/bad-range', `the checkpoint at ${String(checkpointSeq)} cites no surface originals`, { sessionId, startSeq: checkpointSeq, endSeq: checkpointSeq })
     }
-    if (!isSurfaceTail(events, checkpoint)) {
-      throw new RemoteError('context-editor/requires-branch', `expanding checkpoint ${String(checkpointSeq)} mid-history requires a recovery branch`, { sessionId, boundarySeq: checkpointSeq - 1 })
+    const { nodes } = foldSurface(events)
+    const checkpointIndex = nodes.findIndex(seq => Number(seq) === checkpointSeq)
+    if (checkpointIndex < 0) {
+      throw new RemoteError('context-editor/bad-range', `event ${String(checkpointSeq)} is not a current surface row`, { sessionId, startSeq: checkpointSeq, endSeq: checkpointSeq })
     }
-    for (const replacement of expansion(originals, checkpoint)) append(replacement)
+    // fork(context-editor): the surface replaces a range with one event, so
+    // rewrite the tail run from the checkpoint slot — the first original takes
+    // the replace slot, every remaining original and later tail row appends
+    // behind it. A model fold is mid-history (followed by its own tool turn),
+    // so this is the normal path, not a recovered branch case.
+    const tailSeqs = nodes.slice(checkpointIndex).map(Number)
+    const lastSeq = tailSeqs.at(-1)
+    if (lastSeq === undefined) {
+      throw new RemoteError('context-editor/bad-range', `event ${String(checkpointSeq)} has no surface tail to rewrite`, { sessionId, startSeq: checkpointSeq, endSeq: checkpointSeq })
+    }
+    const shadowedTokenCount = tailSeqs
+      .map(seq => events[seq])
+      .filter((event): event is SessionEvent => event !== undefined && messageOf(event) !== undefined)
+      .reduce((sum, event) => {
+        const message = messageOf(event)
+        return message === undefined ? sum : sum + estimateMessage(message)
+      }, 0)
+    append({
+      type: 'compaction/prune',
+      data: {
+        shadowedRange: { start: checkpointSeq, end: lastSeq },
+        shadowedSeqs: tailSeqs,
+        shadowedTokenCount,
+      },
+    })
+    const [first, ...restOriginals] = originals
+    if (first === undefined) return
+    const firstData = withFreshId(first.data as Record<string, unknown>)
+    if (first.type === 'tool/result') firstData['contextEdit'] = { mode: 'reverted' }
+    const slot = append({
+      type: first.type,
+      data: firstData,
+      surfaceOp: { op: 'replace', startSeq: checkpointSeq, endSeq: lastSeq },
+      sourceEventSeqs: [...new Set([...tailSeqs, ...originals.map(original => Number(original.seq))])],
+    })
+    for (const original of restOriginals) {
+      append({
+        type: original.type,
+        data: withFreshId(original.data as Record<string, unknown>),
+        surfaceOp: 'append',
+        sourceEventSeqs: [slot.seq, checkpointSeq, Number(original.seq)],
+      })
+    }
+    for (const tailSeq of tailSeqs.slice(1)) {
+      const tailEvent = events[tailSeq]
+      if (tailEvent === undefined || messageOf(tailEvent) === undefined) continue
+      append({
+        type: tailEvent.type,
+        data: withFreshId(tailEvent.data as Record<string, unknown>),
+        surfaceOp: 'append',
+        sourceEventSeqs: [Number(tailEvent.seq)],
+      })
+    }
   })
 }
 

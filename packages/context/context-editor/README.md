@@ -96,7 +96,7 @@ Any replacement rewrites the request from its first touched seq onward, so a pro
 
 - Out-of-process subagent backends bypass the `llm/stream` capture by construction; they are not shipped in the offline bundles.
 - Tools/params overrides apply to agent-loop requests only and are not inherited by session forks.
-- Condensations and recovery branches are refused while the session has an open turn (`context-editor/busy`); content edits queue instead and apply when the turn closes. A multi-original restore away from the surface tail needs a recovery branch (`context-editor/requires-branch`).
+- Condensations and recovery branches are refused while the session has an open turn (`context-editor/busy`); content edits queue instead and apply when the turn closes. A multi-original `restore-range` away from the surface tail needs a recovery branch (`context-editor/requires-branch`); `expand-checkpoint` rewrites the tail run in place, including mid-history model folds and nested checkpoints.
 - Re-installing the third-party "Agent Context Editor" plugin alongside this feature is unsupported.
 
 <a id="dev-note"></a>
