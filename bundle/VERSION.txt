@@ -1,3 +1,28 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.55 (2026-12-16, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Files-tab mentions, clearer filesystem errors, and a
+  quieter bundled browser (2.4.55, testing)
+                      Reference in chat inserts a separating space
+                      when the mention lands after non-whitespace,
+                      so the @path reference stays one token and
+                      links in the sent message. Unread-file errors
+                      name the read tool ("not read with the read
+                      tool — read it, then retry"), and a
+                      multi-file apply_patch refusal names that
+                      requirement once per operation with one
+                      shared remedy, cutting repeated path and
+                      remedy text. The bundled browser's
+                      remote-control stripe over the URL bar is
+                      quieted by shipping userChrome.css and the
+                      legacy-stylesheets preference; the small
+                      robot cue stays. The snapshot corpus
+                      fixtures are repaired, and the bundle README
+                      carries the x64dbg-automate and
+                      x64dbg-mcp-server recipes.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.54 (2026-12-14, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

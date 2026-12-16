@@ -274,6 +274,24 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Files-tab mentions, clearer errors, and a quieter browser (2.4.55, testing build)
+
+The Files tab's **Reference in chat** now inserts a separating space when
+the mention lands after non-whitespace, so `@path` stays one token and links
+in the sent message instead of staying plain text. Unread-file errors now
+name the `read` tool (`not read with the read tool — read it, then retry`),
+and a multi-file `apply_patch` refusal states that requirement once per
+operation with one shared remedy, cutting the repeated path and remedy text.
+
+While the WebDriver BiDi port is up, Firefox paints red diagonal stripes
+over the URL bar. The bundled browser is the harness window and remote
+control is already visible in the Apps panel, so the launcher now installs
+`userChrome.css` and enables user stylesheets in the bundle's
+`librewolf.cfg` to quiet the stripes; the small robot cue stays. The
+recorded-session fixtures are repaired (compact child fixtures and the
+max-tokens continuation scenario), and this README carries the
+`x64dbg-automate` and `x64dbg-mcp-server` recipes.
+
 ## LibreWolf 162 and the tool surface (2.4.54, testing build)
 
 The bundled browser — the `dsh-gui` window and every `app_start { url }`
