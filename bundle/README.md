@@ -274,6 +274,19 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Queued prompts after Stop reach the dock and Continue (2.4.56, testing build)
+
+Sending a prompt and pressing Stop before the turn claimed it left the message
+looking stuck: the transcript echo showed with no edit action, switching
+sessions revealed it queued, and the queue row's Steer action is disabled while
+the agent is idle — while Continue stayed hidden because the inbox held queued
+input. A transcript echo whose receipt proves it was parked in `next-turn` now
+retires at `turn/end` (scheduling observed retirement with its attachments), so
+the queue dock renders the row and its edit action. Continue and `resume()` no
+longer refuse while queued next-turn input waits: the resumed turn claims the
+parked prompt. Pending submissions and next-step steering still suppress
+Continue.
+
 ## Files-tab mentions, clearer errors, and a quieter browser (2.4.55, testing build)
 
 The Files tab's **Reference in chat** now inserts a separating space when

@@ -60,3 +60,20 @@ it('refuses a busy agent', async () => {
   await agent.whenIdle()
   expect(adapter.requests).toHaveLength(1)
 })
+
+it('resumes parked queued input after a Stop', async () => {
+  const { remote, agent, adapter } = await setup(['hang', textResponse('queued reply')])
+  agent.followup(createUserMessage({ content: [{ type: 'text', text: 'hang task' }], source: { kind: 'user' } }))
+  await vi.waitFor(() => { expect(adapter.requests).toHaveLength(1) })
+  agent.followup(createUserMessage({ content: [{ type: 'text', text: 'parked task' }], source: { kind: 'user' } }))
+  agent.cancel({ kind: 'user' }, { keepInbox: true })
+  await agent.whenIdle()
+  expect(agent.inbox.nextTurn).toHaveLength(1)
+
+  expect((await remote.resume({ sessionId: agent.id })).ok).toBe(true)
+  await agent.whenIdle()
+
+  expect(adapter.requests).toHaveLength(2)
+  expect(adapter.requests[1]!.messages.filter(message => message.role === 'user').map(message => message.content))
+    .toEqual([[{ type: 'text', text: 'hang task' }], [{ type: 'text', text: 'parked task' }]])
+})

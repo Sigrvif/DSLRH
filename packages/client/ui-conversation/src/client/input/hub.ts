@@ -310,10 +310,12 @@ export class InputHub implements SessionInputResolver {
   // fork(resume-no-input): the Continue action — one no-input turn on the
   // idle session, regardless of why its last turn ended. The same composer
   // guards as the old retry apply; nothing is appended for the caller.
+  // fork(queue-after-stop): queued next-turn input is not a refusal — the loop's
+  // queued-prompt priority claims it as the resumed turn's input.
   /**
    * Issue the Session face's resume request under the composer's idle-state
-   * guards: no draft, no attachments, no pending submissions, no queued
-   * input. Failures surface through Session promptError.
+   * guards: no draft, no attachments, no pending submissions, no pending
+   * next-step human steering. Failures surface through Session promptError.
    * @param id - retained ordinary Session identity.
    */
   resume(id: SessionId): void {
@@ -326,7 +328,6 @@ export class InputHub implements SessionInputResolver {
     if (session.running || session.removed || session.openState !== 'open' || session.subagent !== null
       || session.pendingSubmissions.length > 0 || input.phase !== 'plain'
       || input.draft.trim() !== '' || input.attachmentIds.length > 0
-      || (inbox?.['next-turn'].length ?? 0) > 0
       || inbox?.['next-step'].some(message => message.source.kind === 'user')
       || this.conversation().blocks.storeFor(id).getSnapshot() !== undefined) return
     void binding.session.resume().catch(() => {

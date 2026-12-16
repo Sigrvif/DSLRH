@@ -301,6 +301,17 @@ it.each([
   expect(b.view.queryByRole('button', { name: '继续生成' })).toBeNull()
 })
 
+// A stopped session parks its queued next-turn input until another wake.
+// Continue must stay available as that wake, so the edited queue can run.
+it('sends parked queued input through the Continue action', async () => {
+  const b = bench({ resumable: 2 as SessionSeq, queue: [row('q-1')] })
+  const button = b.view.getByRole('button', { name: '继续生成' }) as HTMLButtonElement
+  expect(button.disabled).toBe(false)
+  fireEvent.click(button)
+  expect(b.resume).toHaveBeenCalledExactlyOnceWith()
+  expect(b.sink).not.toHaveBeenCalled()
+})
+
 function attachmentOwner(slotCalls: readonly { key: string; owner: unknown }[]): ComposerAttachmentsOwnerProps {
   for (let i = slotCalls.length - 1; i >= 0; i -= 1) {
     const call = slotCalls[i]

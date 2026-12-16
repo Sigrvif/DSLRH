@@ -374,8 +374,10 @@ export const InputBar = memo(function InputBar({
   // exposes Stop independently, and so does a running session while a
   // message waits for the Host.
   const primaryStops = running && subagent === null && !sending && (empty || blocked !== undefined)
+  // fork(queue-after-stop): queued next-turn input rides this resume; parking it
+  // after Stop must not remove the only action that sends it.
   const primaryResumes = !running && subagent === null && empty && resumable
-    && !pendingHumanInput && historyOpen && !submissionPending && !disabled && input.queue.length === 0
+    && !pendingHumanInput && historyOpen && !submissionPending && !disabled
     && input.phase === 'plain' && resumeAction !== undefined
   // Disabled native buttons may omit mouseleave; their tooltip must close from state.
   const primaryDisabled = primaryStops ? stopAction === undefined

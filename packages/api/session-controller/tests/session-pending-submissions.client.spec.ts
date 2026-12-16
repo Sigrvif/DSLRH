@@ -534,6 +534,25 @@ describe('observed retirement', () => {
     })
   })
 
+  it('moves a transcript echo into its parked queue row when a turn aborts before claiming it', async ({ mock, start }) => {
+    const session = await sessionBench(mock, start, SID)
+    await session.open()
+    const refs = [imageRef('parked-image')]
+    const onRetire = vi.fn()
+    const handle = await submitAccepted(session, {
+      mode: 'queue', text: 'parked', attachments: [], onRetire,
+    })
+    const message = queuedItem(handle.requestId, refs)
+    await pushEvent(mock, {
+      type: 'agent/inbox/spliced', seq: SessionSeq(0), time: 1,
+      data: { target: 'next-turn', start: 0, inserted: [message] },
+    })
+    await pushEvent(mock, ev.turnEnd(SessionSeq(1), 1, 'aborted'))
+    await settleFrames()
+    expect(session.getSnapshot().pendingSubmissions).toEqual([])
+    expect(onRetire).toHaveBeenCalledExactlyOnceWith({ reason: 'observed', attachments: refs })
+  })
+
   it('retires a mixed echo with durable references in original selection order', async ({ mock, start }) => {
     const session = await sessionBench(mock, start, SID)
     await session.open()

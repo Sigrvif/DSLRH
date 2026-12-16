@@ -827,6 +827,14 @@ export class Session implements SessionFace {
       for (const [requestId, settlement] of this.submissionSettlements) {
         if (settlement.admitted === undefined && settlement.receipt?.index === null
           && settlement.receipt.seq < event.seq) this.retireFailedSubmission(requestId)
+        // fork(queue-after-stop): a transcript echo proven to sit in the Inbox
+        // when its turn ends was queued, not admitted; move it to the Queue dock.
+        else if (event.type === 'turn/end' && settlement.admitted === undefined
+          && settlement.placement === 'transcript'
+          && settlement.receipt?.target === 'next-turn'
+          && settlement.receipt.index !== null && settlement.receipt.seq < event.seq) {
+          this.scheduleObservedRetirement(requestId, settlement.receipt.attachments)
+        }
       }
       return
     }

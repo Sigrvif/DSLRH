@@ -215,7 +215,24 @@ describe('Conversation inject API', () => {
     await vi.waitFor(() => { expect(b.sessionFake.resume).toHaveBeenCalledOnce() })
   })
 
-  it.each(['next-turn', 'pending', 'block', 'attachment', 'subagent', 'removed', 'closed'] as const)(
+  it('passes parked queued next-turn input through resume', async () => {
+    const b = await bench()
+    onTestFinished(() => b.runtime.dispose())
+    await b.runtime.sessions.setProjection(ROOT, 'conversationResume', SessionSeq(5))
+    await b.runtime.sessions.setProjection(ROOT, 'inbox', {
+      'next-turn': [createUserMessage({
+        content: [{ type: 'text', text: 'parked queued instruction' }],
+        source: { kind: 'user' },
+      })],
+      'next-step': [],
+    })
+    const composer = b.composerApi(ROOT)
+    composer.resume!()
+    await vi.waitFor(() => { expect(b.sessionFake.resume).toHaveBeenCalledExactlyOnceWith() })
+    expect(b.sessionFake.prompt).not.toHaveBeenCalled()
+  })
+
+  it.each(['pending', 'block', 'attachment', 'subagent', 'removed', 'closed'] as const)(
     'rejects a resume click after %s changes', async (condition) => {
       const b = await bench()
       onTestFinished(() => b.runtime.dispose())
@@ -224,9 +241,6 @@ describe('Conversation inject API', () => {
       switch (condition) {
         case 'pending':
           await b.runtime.sessions.updateSessionSnapshot(ROOT, (state) => { state.pendingSubmissions = [{ requestId: 'pending' as SessionRequestId, placement: 'transcript', time: 0, text: 'newer message', attachments: [] }] })
-          break
-        case 'next-turn':
-          await b.runtime.sessions.setProjection(ROOT, 'inbox', { 'next-turn': [createUserMessage({ content: [{ type: 'text', text: 'queued' }], source: { kind: 'user' } })], 'next-step': [] })
           break
         case 'block':
           b.runtime.ctx.conversation.blocks.set(ROOT, { reason: 'Choose a model' })
