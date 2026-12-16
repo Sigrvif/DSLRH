@@ -50,6 +50,16 @@ function rejection(code: PatchFailureCode, message: string): HarnessError {
 
 function refusalError(first: PatchRefusal, ...rest: PatchRefusal[]): HarnessError {
   const refusals = [first, ...rest]
+  // fork(fs-read-remedy): a multi-operation unread patch names the read tool
+  // once per operation and shares one remedy instead of repeating the full
+  // diagnostic (and the path its operation line already names).
+  if (refusals.length > 1 && refusals.every(({ operation, failure }) =>
+    failure.code === 'FS_NOT_OBSERVED' && operation.kind !== 'move')) {
+    const lines = refusals.map(({ operation }) =>
+      `- operation ${operation.index + 1} (${operation.kind} ${operation.path}, patch line ${operation.patchLine}): not read with the read tool`)
+    return rejection(first.failure.code, `Patch rejected before any change (${refusals.length} problems):\n${lines.join('\n')}\n`
+      + 'Read them with the read tool first (shell output does not count), then retry.')
+  }
   const lines = refusals.map(({ operation, failure }) =>
     `- operation ${operation.index + 1} (${operation.kind} ${operation.path}, patch line ${operation.patchLine}): ${failure.message}`)
   return rejection(first.failure.code, `Patch rejected before any change (${refusals.length} problems):\n${lines.join('\n')}`)

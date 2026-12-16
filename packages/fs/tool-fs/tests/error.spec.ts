@@ -23,9 +23,10 @@ describe('remediateFsError', () => {
       new FsError('cannot overwrite existing "x" without reading it first', 'FS_NOT_OBSERVED'),
     ]
     const remedied = sources.map(error => remediateFsError(error, 'x'))
+    // fork(fs-read-remedy): the normalized diagnostic names the read tool.
     expect(remedied.map(error => error.message)).toEqual([
-      'cannot modify "x": file has not been read — read the file, then retry',
-      'cannot modify "x": file has not been read — read the file, then retry',
+      'cannot modify "x": not read with the read tool — read it, then retry',
+      'cannot modify "x": not read with the read tool — read it, then retry',
     ])
     expect(remedied.map(error => error.code)).toEqual(['FS_NOT_OBSERVED', 'FS_NOT_OBSERVED'])
     expect(remedied.map(error => error.cause)).toEqual(sources)

@@ -49,8 +49,9 @@ function text(result: { content: { type: string; text?: string }[] }): string {
   return result.content.filter(b => b.type === 'text').map(b => b.text).join('')
 }
 
+// fork(fs-read-remedy): the normalized diagnostic names the read tool.
 function notObservedDiagnostic(path: string): string {
-  return `Error: cannot modify "${path}": file has not been read — read the file, then retry`
+  return `Error: cannot modify "${path}": not read with the read tool — read it, then retry`
 }
 
 afterEach(async () => {

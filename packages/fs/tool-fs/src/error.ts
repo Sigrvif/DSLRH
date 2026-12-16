@@ -11,9 +11,9 @@ import { FsError } from '@deepseek-ai/dsh-fs'
  * Render the stable model-facing diagnostic for a guarded-mutation failure.
  * `FS_STALE_VERSION` keeps the provider's reason and appends its re-read
  * remedy. `FS_NOT_OBSERVED` replaces operation-specific policy/provider text
- * with one path-aware reason and read remedy. The original error remains the
- * cause, and both diagnostics preserve its code for machine routing. Anything
- * else passes through untouched.
+ * with one path-aware reason naming the read tool and its remedy. The original
+ * error remains the cause, and both diagnostics preserve its code for machine
+ * routing. Anything else passes through untouched.
  * @param error - the caught value from a write/edit execution.
  * @param displayPath - the resolved target path shown to the model.
  * @returns a remediated `FsError` for the two guarded-mutation codes, else the original value.
@@ -29,8 +29,10 @@ export function remediateFsError(error: unknown, displayPath: string): unknown
 export function remediateFsError(error: unknown, displayPath: string): unknown {
   if (!(error instanceof FsError)) return error
   if (error.code === 'FS_NOT_OBSERVED') {
+    // fork(fs-read-remedy): name the read tool — shell inspection does not
+    // satisfy the observation policy, and "file has not been read" misled.
     return new FsError(
-      `cannot modify "${displayPath}": file has not been read — read the file, then retry`,
+      `cannot modify "${displayPath}": not read with the read tool — read it, then retry`,
       error.code,
       { cause: error },
     )

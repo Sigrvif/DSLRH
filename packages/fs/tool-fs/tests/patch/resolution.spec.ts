@@ -30,7 +30,8 @@ it('retains a resolved move source when only its destination cannot be resolved'
   })
   expect(await t.run(patch(move('a', './denied'), update('a')))).toEqual({ phase: 'preflight', refusals: [
     { operation: { ...t.record('move', 'a'), destination: './denied' },
-      failure: { code: 'FS_NOT_OBSERVED', message: 'cannot modify "./denied": file has not been read — read the file, then retry' } },
+      // fork(fs-read-remedy): the normalized diagnostic names the read tool.
+      failure: { code: 'FS_NOT_OBSERVED', message: 'cannot modify "./denied": not read with the read tool — read it, then retry' } },
   ] })
   expect(await t.bytes('a')).toBe('old\n')
   expect(t.observations).toEqual([])

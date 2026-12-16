@@ -90,11 +90,34 @@ it('throws typed syntax and aggregated unread-file refusals without diffs', asyn
   const result = await call(t, patch(update('a'), update('b')))
   expect(result.isError).toBe(true)
   expect(result.error?.info).toEqual({ name: 'FsError', code: 'FS_NOT_OBSERVED' })
+  // fork(fs-read-remedy): repeated unread operations share one read-tool remedy.
   expect(result.content).toEqual([{ type: 'text', text: 'Error: Patch rejected before any change (2 problems):\n'
-    + `- operation 1 (update ${resolve(t.workspace, 'a')}, patch line 2): cannot modify "${resolve(t.workspace, 'a')}": file has not been read — read the file, then retry\n`
-    + `- operation 2 (update ${resolve(t.workspace, 'b')}, patch line 6): cannot modify "${resolve(t.workspace, 'b')}": file has not been read — read the file, then retry` }])
+    + `- operation 1 (update ${resolve(t.workspace, 'a')}, patch line 2): not read with the read tool\n`
+    + `- operation 2 (update ${resolve(t.workspace, 'b')}, patch line 6): not read with the read tool\n`
+    + 'Read them with the read tool first (shell output does not count), then retry.' }])
   expect(result.meta).toBeUndefined()
   expect(await t.bytes('a')).toBe('old\n')
+})
+
+// fork(fs-read-remedy): a single unread operation keeps the normalized per-path diagnostic.
+it('keeps a single unread-file refusal on the normalized read-tool diagnostic', async () => {
+  const t = await setup()
+  await t.file('a', 'old\n', false)
+  const result = await call(t, patch(update('a')))
+  expect(result.isError).toBe(true)
+  expect(result.content).toEqual([{ type: 'text', text: 'Error: Patch rejected before any change (1 problems):\n'
+    + `- operation 1 (update ${resolve(t.workspace, 'a')}, patch line 2): cannot modify "${resolve(t.workspace, 'a')}": not read with the read tool — read it, then retry` }])
+})
+
+// fork(fs-read-remedy): a move's unread destination keeps its target path explicit.
+it('keeps a move destination unread refusal explicit about the destination path', async () => {
+  const t = await setup()
+  await t.file('a', 'old\n')
+  await t.file('b', 'existing\n', false)
+  const result = await call(t, patch(move('a', 'b')))
+  expect(result.isError).toBe(true)
+  expect(result.content).toEqual([{ type: 'text', text: 'Error: Patch rejected before any change (1 problems):\n'
+    + `- operation 1 (move ${resolve(t.workspace, 'a')}, patch line 2): cannot modify "${resolve(t.workspace, 'b')}": not read with the read tool — read it, then retry` }])
 })
 
 it.skipIf(process.platform === 'win32')('preserves the symbolic-link refusal code', async () => {

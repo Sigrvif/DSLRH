@@ -25,7 +25,8 @@ it('collects independent unread and confirmed-absent failures and skips valid wr
   const a = t.record('update', 'a')
   const b = t.record('update', 'b', 1, 6)
   expect(await t.run(patch(update('a'), update('b'), add('c')))).toEqual({ phase: 'preflight', refusals: [
-    { operation: a, failure: { code: 'FS_NOT_OBSERVED', message: `cannot modify "${a.path}": file has not been read — read the file, then retry` } },
+    // fork(fs-read-remedy): the normalized diagnostic names the read tool.
+    { operation: a, failure: { code: 'FS_NOT_OBSERVED', message: `cannot modify "${a.path}": not read with the read tool — read it, then retry` } },
     { operation: b, failure: { code: 'FS_NOT_FOUND', message: `cannot edit "${b.path}": not found` } },
   ] })
   expect(await t.bytes('a')).toBe('old\n')
@@ -98,7 +99,8 @@ it.each(['add', 'move'] as const)('attributes an unread %s destination to its re
   const operation = kind === 'add' ? t.record('add', 'b') : t.record('move', 'a', 0, 2, 'b')
   const b = t.record('add', 'b')
   expect(await t.run(patch(kind === 'add' ? add('b') : move('a', 'b')))).toEqual({ phase: 'preflight', refusals: [
-    { operation, failure: { code: 'FS_NOT_OBSERVED', message: `cannot modify "${b.path}": file has not been read — read the file, then retry` } },
+    // fork(fs-read-remedy): the normalized diagnostic names the read tool.
+    { operation, failure: { code: 'FS_NOT_OBSERVED', message: `cannot modify "${b.path}": not read with the read tool — read it, then retry` } },
   ] })
   expect(await t.bytes('a')).toBe('old\n')
   expect(await t.bytes('b')).toBe('existing\n')
@@ -211,7 +213,8 @@ it('preserves source simulation after a move destination fails admission', async
   await t.file('b', 'unread\n', false)
   const a = t.record('move', 'a', 0, 2, 'b')
   expect(await t.run(patch(move('a', 'b'), update('a')))).toEqual({ phase: 'preflight', refusals: [
-    { operation: a, failure: { code: 'FS_NOT_OBSERVED', message: `cannot modify "${a.destination}": file has not been read — read the file, then retry` } },
+    // fork(fs-read-remedy): the normalized diagnostic names the read tool.
+    { operation: a, failure: { code: 'FS_NOT_OBSERVED', message: `cannot modify "${a.destination}": not read with the read tool — read it, then retry` } },
   ] })
   expect(await t.bytes('a')).toBe('old\n')
   expect(await t.bytes('b')).toBe('unread\n')

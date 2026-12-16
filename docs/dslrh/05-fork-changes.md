@@ -95,6 +95,10 @@ While the WebDriver BiDi port is up, Firefox paints a red diagonal-stripe backgr
 
 **Reference in chat** from the Files tab appends `@relative/path` at the composer's caret, but the mention grammar requires the `@` at the start or after whitespace. Dropping it straight after a sentence (`here.@DSH/...`) left the mention as plain text — not highlighted in the draft and not linkified in the sent message — until the user typed a space first. `InputActions.insertText()` now prepends one space when inserted text starts with `@` and the character before the insertion point is non-whitespace, matching the boundary rule `insertFileReferences` already applies to reference chips; at the start of the draft or after existing whitespace nothing extra is added.
 
+## Unread-file errors name the read tool (after 2.4.54)
+
+Shell inspection (`cat`, `sed`, any command) does not satisfy `fs-observation-policy`; only the `read` tool records an observation. The rejection said `file has not been read`, which read as false when the file had just been inspected through the shell, and a multi-file patch repeated the same full diagnostic per operation. `FS_NOT_OBSERVED` now normalizes to `cannot modify "<path>": not read with the read tool — read it, then retry`; the single-operation wording is not longer than before. When every refusal is an unread non-move target, `apply_patch` names the read-tool requirement once per operation and states the shared remedy once — `Read them with the read tool first (shell output does not count), then retry.` — so a multi-file rejection no longer repeats the path and remedy per operation; single-operation errors keep the full per-path diagnostic.
+
 ## Context-tab edits survive a restart (2.4.40)
 
 The 2.4.39 upgrade run found that a Context-tab edit of an assistant message or a tool result — and a restore of either — stored a replacement the session-format reader refused once the turn had closed: the session listed fine, but the next read from disk (resuming after a restart) failed with "stored log is corrupt". The write side and the read side disagreed about who checks a replacement's lifecycle.
