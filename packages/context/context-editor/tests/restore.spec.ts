@@ -227,4 +227,41 @@ describe('expandCheckpoint', () => {
     await expandCheckpoint(ctx, SessionId('expand-cp'), session.surface.nodes[0]!)
     expect(texts(session)).toEqual(['question one', 'answer one'])
   })
+
+  it('expands an edited checkpoint through its edit citation to the originals', async () => {
+    const { ctx } = await mounted()
+    const session = questionTurn(ctx, SessionId('expand-edited-cp'), false)
+    const userSeq = session.surface.nodes[0]!
+    const assistantSeq = session.surface.nodes[1]!
+    session.append('compaction/start', { compactionId: CompactionId('cp-edit-1'), turn: 1 })
+    session.append('compaction/summary', {
+      compactionId: CompactionId('cp-edit-1'),
+      summary: [{ type: 'text', text: 'summary of the turn' }],
+      shadowedRange: { start: userSeq, end: assistantSeq },
+      shadowedSeqs: [userSeq, assistantSeq],
+      shadowedTokenCount: 10,
+      provider: 'm',
+      model: 'm',
+      rawOutput: [{ type: 'text', text: 'summary of the turn' }],
+    } as never)
+    session.append('user/message', createMessage({
+      role: 'user',
+      content: [
+        { type: 'text', text: 'Preamble.\n\n<compacted-summary>' },
+        { type: 'text', text: 'summary of the turn' },
+        { type: 'text', text: '</compacted-summary>' },
+      ],
+      source: compactCheckpointSource(CompactionId('cp-edit-1')),
+    }), {
+      surfaceOp: { op: 'replace', startSeq: userSeq, endSeq: assistantSeq },
+      sourceEventSeqs: [userSeq, assistantSeq],
+    })
+    session.append('compaction/end', { compactionId: CompactionId('cp-edit-1'), turn: null })
+    const checkpointSeq = Number(session.surface.nodes.at(-1))
+    await editMessage(ctx, SessionId('expand-edited-cp'), checkpointSeq, { text: 'edited summary' })
+    expect(texts(session)).toEqual(['edited summary'])
+    const editedSeq = Number(session.surface.nodes.at(-1))
+    await expandCheckpoint(ctx, SessionId('expand-edited-cp'), editedSeq)
+    expect(texts(session)).toEqual(['question one', 'answer one'])
+  })
 })

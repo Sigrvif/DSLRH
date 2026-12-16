@@ -17,6 +17,7 @@ import { foldSurface, SessionSeq } from '@deepseek-ai/dsh-session'
 import { contextEditMarkerOf } from '@deepseek-ai/dsh-session/surface'
 import { applyOperations } from './edits.ts'
 import type { Replacement } from './edits.ts'
+import { isCompactCheckpointMessage } from './checkpoint.ts'
 import { messageOf } from './projection.ts'
 
 function coveringReplacement(events: readonly SessionEvent[], startSeq: number, endSeq: number): SessionEvent | undefined {
@@ -218,7 +219,15 @@ export async function expandCheckpoint(
     if (checkpoint === undefined || source?.kind !== 'compact-checkpoint') {
       throw new RemoteError('context-editor/bad-range', `event ${String(checkpointSeq)} is not a compaction checkpoint`, { sessionId, startSeq: checkpointSeq, endSeq: checkpointSeq })
     }
-    const originals = shadowedSurfaceNodes(events, checkpoint)
+    let originals = shadowedSurfaceNodes(events, checkpoint)
+    // fork(context-editor): an edited checkpoint cites the checkpoint it
+    // replaced, so follow single-checkpoint citations to the real originals.
+    for (let depth = 0; depth < 64 && originals.length === 1; depth += 1) {
+      const only = originals[0]
+      const onlyMessage = only === undefined ? undefined : messageOf(only)
+      if (only === undefined || onlyMessage === undefined || !isCompactCheckpointMessage(onlyMessage)) break
+      originals = shadowedSurfaceNodes(events, only)
+    }
     if (originals.length === 0) {
       throw new RemoteError('context-editor/bad-range', `the checkpoint at ${String(checkpointSeq)} cites no surface originals`, { sessionId, startSeq: checkpointSeq, endSeq: checkpointSeq })
     }
