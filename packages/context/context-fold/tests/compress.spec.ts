@@ -1,7 +1,7 @@
 /** The compress tool: gates, fold execution, and result rendering. */
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { Session, SessionId, foldSurface } from '@deepseek-ai/dsh-session'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
@@ -72,7 +72,15 @@ function valueOf(result: ToolExecutionResult): CompressValue {
 
 describe('compress tool', () => {
   it('folds the planned range and records the checkpoint in the log', async () => {
-    const session = plainSession('compress-happy')
+    const session = Session.create(SessionId('compress-happy'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'assistant', text: 'assistant answer one with enough body text to fold away '.repeat(8) },
+      { kind: 'user', text: 'second user message' },
+      { kind: 'assistant', text: 'assistant answer two with enough body text to fold away '.repeat(8) },
+      { kind: 'user', text: 'recent user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
     const eventsBefore = session.snapshotEvents().length
     const { call } = await mounted()
     const result = await call(session, { summary: SUMMARY })
@@ -101,6 +109,97 @@ describe('compress tool', () => {
     expect(value.reason).toContain('summary')
     expect(typeof value.hint).toBe('string')
     expect(session.snapshotEvents().length).toBe(eventsBefore)
+  })
+
+  it('rejects a summary without an Open objectives line before touching the log', async () => {
+    const session = plainSession('compress-no-objectives')
+    const eventsBefore = session.snapshotEvents().length
+    const { call } = await mounted()
+    const value = valueOf(await call(session, {
+      summary: 'A detailed summary with plenty of characters, commands and paths, but no carry-forward line.',
+    }))
+    expect(value.ok).toBe(false)
+    expect(value.reason).toContain('Open objectives')
+    expect(session.snapshotEvents().length).toBe(eventsBefore)
+  })
+
+  it('carries folded human user messages verbatim in the checkpoint', async () => {
+    const session = plainSession('compress-preserve-user')
+    const { call } = await mounted()
+    const value = valueOf(await call(session, { summary: SUMMARY }))
+    expect(value.ok).toBe(true)
+    const checkpoint = session.snapshotEvents().find(event =>
+      event.type === 'user/message' && (event.data.source as { kind?: string }).kind === 'compact-checkpoint')
+    expect(checkpoint).toBeDefined()
+    const text = checkpoint!.type === 'user/message'
+      ? checkpoint!.data.content.filter(block => block.type === 'text').map(block => block.text).join('')
+      : ''
+    expect(text).toContain('second user message')
+    expect(text).toContain('Open objectives: ship the fold feature.')
+    expect(text).not.toContain('first user message stays visible')
+  })
+
+  it('preserves workspace instructions and ignores generated user-role notices', async () => {
+    const session = Session.create(SessionId('compress-preserve-sources'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'pinned first user' },
+      { kind: 'assistant', text: 'old assistant body to fold away' },
+    ])
+    session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'generated fold reminder that must not be preserved' }],
+      source: { kind: 'context-fold' } as never,
+    }), { surfaceOp: 'append' })
+    session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'repo rule: never publish without maintainer review' }],
+      source: { kind: 'agent-instructions' } as never,
+    }), { surfaceOp: 'append' })
+    addTurn(session, 2, [
+      { kind: 'assistant', text: 'second old assistant body to fold away' },
+      { kind: 'user', text: 'recent user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
+    const { call } = await mounted()
+    const value = valueOf(await call(session, { summary: SUMMARY }))
+    expect(value.ok).toBe(true)
+    const checkpoint = session.snapshotEvents().find(event =>
+      event.type === 'user/message' && (event.data.source as { kind?: string }).kind === 'compact-checkpoint')
+    expect(checkpoint).toBeDefined()
+    const text = checkpoint!.type === 'user/message'
+      ? checkpoint!.data.content.filter(block => block.type === 'text').map(block => block.text).join('')
+      : ''
+    expect(text).toContain('repo rule: never publish without maintainer review')
+    expect(text).not.toContain('generated fold reminder that must not be preserved')
+  })
+
+  it('carries preserved user messages through a later fold', async () => {
+    const session = Session.create(SessionId('compress-refold-preserve'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'pinned request' },
+      { kind: 'assistant', text: 'old assistant answer with plenty of body text to fold' },
+      { kind: 'user', text: 'KEEP: never release without maintainer review' },
+      { kind: 'assistant', text: 'more old assistant answer body to fold away' },
+      { kind: 'user', text: 'recent request' },
+      { kind: 'assistant', text: 'recent answer' },
+    ])
+    const { call } = await mounted()
+    expect(valueOf(await call(session, { summary: SUMMARY })).ok).toBe(true)
+    addTurn(session, 2, [
+      { kind: 'user', text: 'NEW: include the Windows test package' },
+      { kind: 'assistant', text: 'new assistant answer with enough body text to fold' },
+      { kind: 'user', text: 'latest request' },
+      { kind: 'assistant', text: 'latest answer' },
+    ])
+    const second = valueOf(await call(session, { summary: 'Open objectives: ship the Windows test build.\n- Decision: second fold' }))
+    expect(second.ok).toBe(true)
+    const checkpoints = session.snapshotEvents().filter(event =>
+      event.type === 'user/message' && (event.data.source as { kind?: string }).kind === 'compact-checkpoint')
+    const last = checkpoints.at(-1)
+    expect(last).toBeDefined()
+    const text = last!.type === 'user/message'
+      ? last!.data.content.filter(block => block.type === 'text').map(block => block.text).join('')
+      : ''
+    expect(text).toContain('KEEP: never release without maintainer review')
+    expect(text).toContain('NEW: include the Windows test package')
   })
 
   it('returns guidance when the foldable range is under the minimum', async () => {

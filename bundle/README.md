@@ -287,6 +287,13 @@ longer refuse while queued next-turn input waits: the resumed turn claims the
 parked prompt. Pending submissions and next-step steering still suppress
 Continue.
 
+Context Fold's `compress` now carries every folded human user message and
+workspace-instruction message verbatim in a deterministic preserved-context
+block ahead of the model's summary, and carries that block through later folds;
+a summary without an `Open objectives:` line is refused before the log changes.
+Assistant/tool facts still rely on the model's summary for the active view and
+remain recoverable through `decompress` and `search_context`.
+
 ## Files-tab mentions, clearer errors, and a quieter browser (2.4.55, testing build)
 
 The Files tab's **Reference in chat** now inserts a separating space when

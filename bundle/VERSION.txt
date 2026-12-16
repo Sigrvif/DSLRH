@@ -20,6 +20,13 @@ Fork changes on top of upstream 0.2.2-alpha.2:
                       prompt. Pending submissions and next-step steering
                       still suppress Continue.
 
+                      Context Fold's compress now carries every folded
+                      human user message and workspace-instruction
+                      message verbatim ahead of the model's summary,
+                      carries that block through later folds, and
+                      refuses a summary without an Open objectives:
+                      line before changing the log.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.55 (2026-12-16, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

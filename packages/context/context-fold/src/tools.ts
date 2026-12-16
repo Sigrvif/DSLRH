@@ -91,6 +91,73 @@ function gateValue(error: FoldError): CompressValue {
   }
 }
 
+/** Markers delimiting the deterministic user-instruction carry-forward in a fold. */
+const PRESERVED_OPEN = '<!-- context-fold:preserved-context:start -->'
+const PRESERVED_CLOSE = '<!-- context-fold:preserved-context:end -->'
+
+function textOf(content: readonly ContentBlock[]): string {
+  return content
+    .map(block => (typeof (block as { text?: unknown }).text === 'string' ? (block as { text: string }).text : ''))
+    .join('')
+}
+
+function extractPreservedContext(content: readonly ContentBlock[]): string | undefined {
+  const text = textOf(content)
+  const start = text.indexOf(PRESERVED_OPEN)
+  const end = text.indexOf(PRESERVED_CLOSE, start + PRESERVED_OPEN.length)
+  if (start < 0 || end < 0) return undefined
+  const inner = text.slice(start + PRESERVED_OPEN.length, end).trim()
+  return inner === '' ? undefined : inner
+}
+
+/**
+ * Human user messages and workspace instructions covered by a fold are durable
+ * constraints: preserve them verbatim beside the model's summary, and carry a
+ * previous fold's preserved block forward when that checkpoint is folded again.
+ */
+function preservedContext(events: readonly SessionEvent[], shadowedSeqs: readonly number[]): string[] {
+  const parts: string[] = []
+  const seen = new Set<string>()
+  for (const seq of shadowedSeqs) {
+    const event = events[seq]
+    if (event?.type !== 'user/message') continue
+    const message = messageOf(event)
+    if (message === undefined) continue
+    const kind = (message.source as { kind?: unknown }).kind
+    if (kind === 'compact-checkpoint') {
+      const inherited = extractPreservedContext(message.content)
+      if (inherited !== undefined && !seen.has(inherited)) {
+        seen.add(inherited)
+        parts.push(inherited)
+      }
+      continue
+    }
+    if (kind !== 'user' && kind !== 'agent-instructions') continue
+    const text = textOf(message.content).trim()
+    if (text === '') continue
+    const label = kind === 'user' ? 'user message' : 'workspace instructions'
+    const part = `[${label} seq ${String(seq)}]\n${text}`
+    if (seen.has(part)) continue
+    seen.add(part)
+    parts.push(part)
+  }
+  return parts
+}
+
+function composeFoldSummary(preserved: readonly string[], summary: string): string {
+  if (preserved.length === 0) return summary
+  return `${PRESERVED_OPEN}\nPreserved verbatim from folded history (durable constraints and requests; keep these on later folds):\n\n${preserved.join('\n\n')}\n${PRESERVED_CLOSE}\n\n${summary}`
+}
+
+function hasOpenObjectives(summary: string): boolean {
+  const lines = summary.split(/\r?\n/u)
+  const index = lines.findIndex(line => line.trimStart().startsWith('Open objectives:'))
+  if (index < 0) return false
+  const line = lines[index] ?? ''
+  const after = line.slice(line.indexOf(':') + 1).trim()
+  return after !== '' || lines.slice(index + 1).some(rest => rest.trim() !== '')
+}
+
 /** The decompress tool's canonical value. */
 export interface DecompressValue {
   ok: boolean
@@ -316,39 +383,57 @@ function compressTool(ctx: Context, config: ResolvedFoldConfig): ToolDefinition 
           hint: 'Rewrite the summary as a durable record: file paths with line numbers, commands, ids, decisions, verbatim user quotes labeled as history, and an Open objectives carry-forward line.',
         }
       }
+      if (!hasOpenObjectives(text)) {
+        return {
+          ok: false,
+          reason: 'summary has no "Open objectives:" line - nothing was folded',
+          hint: 'End the summary with an "Open objectives:" line naming what remains to be done, then call compress again.',
+        }
+      }
       let plan: FoldPlan
       try {
         // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-        plan = planFold(session.snapshotEvents(), {
+        const events = session.snapshotEvents()
+        plan = planFold(events, {
           keepLast: args.keepLast ?? config.keepLast,
           minFoldChars: config.minFoldChars,
         })
+        const summaryText = composeFoldSummary(preservedContext(events, plan.shadowedSeqs), text)
+        return await appendCompressResult(session, plan, summaryText, ctx)
       } catch (error) {
         if (error instanceof FoldError) return gateValue(error)
         throw error
       }
-      const route = session.requestHeader()?.config
-      const summaryTokens = estimateMessage(createUserMessage({
-        content: [{ type: 'text', text }],
-        source: { kind: 'user' },
-      }))
-      const summaryBlocks: ContentBlock[] = [{ type: 'text', text }]
-      const { checkpointSeq } = appendFold(session, plan, summaryBlocks, {
-        summaryTokens,
-        provider: route?.provider ?? 'unknown',
-        model: route?.model ?? 'unknown',
-      })
-      const usage = usageLine(await foldUsage(ctx, session))
-      return {
-        ok: true,
-        folded: plan.shadowedSeqs.length,
-        savedTokens: Math.max(0, plan.foldedTokens - summaryTokens),
-        checkpointSeq: Number(checkpointSeq),
-        foldId: plan.foldId.slice(0, 8),
-        usage,
-      }
     },
   })
+}
+
+async function appendCompressResult(
+  session: Session,
+  plan: FoldPlan,
+  summaryText: string,
+  ctx: Context,
+): Promise<CompressValue> {
+  const route = session.requestHeader()?.config
+  const summaryTokens = estimateMessage(createUserMessage({
+    content: [{ type: 'text', text: summaryText }],
+    source: { kind: 'user' },
+  }))
+  const summaryBlocks: ContentBlock[] = [{ type: 'text', text: summaryText }]
+  const { checkpointSeq } = appendFold(session, plan, summaryBlocks, {
+    summaryTokens,
+    provider: route?.provider ?? 'unknown',
+    model: route?.model ?? 'unknown',
+  })
+  const usage = usageLine(await foldUsage(ctx, session))
+  return {
+    ok: true,
+    folded: plan.shadowedSeqs.length,
+    savedTokens: Math.max(0, plan.foldedTokens - summaryTokens),
+    checkpointSeq: Number(checkpointSeq),
+    foldId: plan.foldId.slice(0, 8),
+    usage,
+  }
 }
 
 /**
