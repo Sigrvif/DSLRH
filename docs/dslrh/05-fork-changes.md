@@ -99,6 +99,10 @@ While the WebDriver BiDi port is up, Firefox paints a red diagonal-stripe backgr
 
 Shell inspection (`cat`, `sed`, any command) does not satisfy `fs-observation-policy`; only the `read` tool records an observation. The rejection said `file has not been read`, which read as false when the file had just been inspected through the shell, and a multi-file patch repeated the same full diagnostic per operation. `FS_NOT_OBSERVED` now normalizes to `cannot modify "<path>": not read with the read tool — read it, then retry`; the single-operation wording is not longer than before. When every refusal is an unread non-move target, `apply_patch` names the read-tool requirement once per operation and states the shared remedy once — `Read them with the read tool first (shell output does not count), then retry.` — so a multi-file rejection no longer repeats the path and remedy per operation; single-operation errors keep the full per-path diagnostic.
 
+## The Linux bundle's npm/npx shims run the bundled Node (after 2.4.55)
+
+The Linux base tree's `node/bin/{npm,npx,corepack}` arrive as empty files: upstream Node ships them as symlinks, and the 7z payload cannot carry links. The launcher puts `node/bin` on `PATH`, so a bare `npx` silently resolved to a system Node — or failed on a machine without one — even though the bundle's npm payload sits in `node/lib/node_modules/npm`. `assemble-trees.sh` now rewrites each empty shim as a wrapper that executes the bundle's own `node` with the bundled npm/corepack CLI, and `verify-trees.sh` runs `npm --version` and `npx --version` with only `node/bin` on `PATH`. No system Node is consulted.
+
 ## Context-tab edits survive a restart (2.4.40)
 
 The 2.4.39 upgrade run found that a Context-tab edit of an assistant message or a tool result — and a restore of either — stored a replacement the session-format reader refused once the turn had closed: the session listed fine, but the next read from disk (resuming after a restart) failed with "stored log is corrupt". The write side and the read side disagreed about who checks a replacement's lifecycle.

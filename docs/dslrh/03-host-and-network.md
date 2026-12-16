@@ -75,7 +75,7 @@ Enforced: http(s) only; no credentials in URLs; URL ≤2048 chars; redirects onl
 ## Guards that do exist
 
 - Loopback-only server bind; one-time token; HMAC cookies; uniform 401 otherwise; `--trusted-host` is explicit.
-- Shell child environments scrubbed of secret-looking and `DSH_*` variables; MCP server child processes (2.4.14) get the same scrub plus the server's own `env` block, and the bundled `node/bin` is on the harness's `PATH` (launchers export it), so bare `npx` commands resolve offline.
+- Shell child environments scrubbed of secret-looking and `DSH_*` variables; MCP server child processes (2.4.14) get the same scrub plus the server's own `env` block, and the bundled `node/bin` is on the harness's `PATH` (launchers export it) with `npm`/`npx` shims that execute that bundled Node directly, so bare `npx` commands resolve offline without a system Node install.
 - Credential store file locked to 0600, written atomically, watched for external edits.
 - Tools execute in-process with schema validation; no tool runs at boot.
 - Sessions validate their preset loudly at creation (a broken plugin fails the session, never silently skips).

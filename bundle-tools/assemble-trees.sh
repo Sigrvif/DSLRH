@@ -61,6 +61,26 @@ patch_librewolf_cfg() {
     || printf 'defaultPref("toolkit.legacyUserProfileCustomizations.stylesheets", true); // fork(local-test): load the profile userChrome.css that quiets the remote-control stripe\n' >> "$1"
 }
 
+# fork(local-test): the upstream Node distribution ships bin/npm, bin/npx and
+# bin/corepack as symlinks. The 7z base tree cannot carry symlinks, so those
+# entries arrive as empty non-executable files; the launcher's PATH then
+# silently resolves a bare npx to a system Node, or fails on a machine without
+# one. Rewrite them as wrappers that execute the bundle's own node explicitly:
+# npx-based MCP servers must never depend on a system Node install.
+repair_node_cli_shims() {
+  local bin="$1" pair name js
+  [ -x "$bin/node" ] || return 0
+  for pair in npm:npm/bin/npm-cli.js npx:npm/bin/npx-cli.js corepack:corepack/dist/corepack.js; do
+    name="${pair%%:*}"
+    js="${pair#*:}"
+    [ -f "$bin/../lib/node_modules/$js" ] || continue
+    if [ ! -s "$bin/$name" ] || [ ! -x "$bin/$name" ]; then
+      printf '#!/bin/sh\ncase "$0" in\n  */*) here=${0%%/*} ;;\n  *) here=$(command -v -- "$0") || exit 127; here=${here%%/*} ;;\nesac\nexec "$here/node" "$here/../lib/node_modules/%s" "$@"\n' "$js" > "$bin/$name"
+      chmod 755 "$bin/$name"
+    fi
+  done
+}
+
 assemble() {
   local platform="$1" stage="$2" base="$3" f
   [ -d "$base/node" ] && [ -d "$base/browser" ] && [ -d "$base/examples" ] \
@@ -92,6 +112,7 @@ assemble() {
   rm -rf "$stage/docs"; cp -a "$REPO/docs" "$stage/docs"
 
   if [ "$platform" = linux ]; then
+    repair_node_cli_shims "$stage/node/bin"
     for f in dsh dsh-gui; do
       cp "$REPO/bundle/launchers/$f" "$stage/$f"
       chmod +x "$stage/$f"

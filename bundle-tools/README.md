@@ -200,7 +200,10 @@ next `assemble-trees.sh` carries it into both trees.
   LibreWolf 162.0-1 and the SLR example patch. `assemble-trees.sh` overlays
   `gui-launcher.js` from the repository and applies the one-line
   `librewolf.cfg` change; the Linux base already carries both, the pristine
-  Windows base carries neither.
+  Windows base carries neither. On Linux it also restores the bundled
+  `node/bin/{npm,npx,corepack}` shims (the 7z payload carries empty
+  placeholders where upstream Node has symlinks), so an npx-based MCP server
+  runs the bundle's Node rather than a system install.
 - The win32 natives come from the previous Windows tree
   (`$OUT/DSLRH-Windows/app/node_modules`). Re-fetch the win32 artifact for
   any native dependency that bumped versions upstream; `swap-win32-natives.sh`

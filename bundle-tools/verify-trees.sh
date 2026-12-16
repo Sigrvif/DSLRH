@@ -71,6 +71,17 @@ esac
 # GUI launcher hands the server.
 exists "deploy entry app/lib/bin.js" app/lib/bin.js
 exists "runtime $NODE" "$NODE"
+if [ "$PLATFORM" = linux ]; then
+  for shim in npm npx; do
+    if [ -x "$TREE/node/bin/$shim" ] \
+      && version="$(env -i PATH="$TREE/node/bin" "$TREE/node/bin/$shim" --version 2>/dev/null)" \
+      && [ -n "$version" ]; then
+      pass "node/bin/$shim runs the bundled Node ($version)"
+    else
+      fail "node/bin/$shim is missing, non-executable, or does not run the bundled Node"
+    fi
+  done
+fi
 exists "browser launcher browser/gui-launcher.js" browser/gui-launcher.js
 exists "bundled browser $BROWSER_BIN" "$BROWSER_BIN"
 contains "gui-launcher.js accepts the deploy entry app/lib/bin.js" \
