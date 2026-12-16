@@ -227,4 +227,26 @@ describe('previewFromEvents', () => {
     expect(preview.rows.every(row => row.editedFrom === undefined)).toBe(true)
     expect(preview.rows.every(row => row.folded === undefined)).toBe(true)
   })
+
+  it('projects a compressed checkpoint as its summary without the preserved-context block', () => {
+    const session = conversation()
+    const userSeq = session.surface.nodes[0]!
+    const assistantSeq = session.surface.nodes[1]!
+    const preserved = '<!-- context-fold:preserved-context:start -->\nPreserved verbatim\n<!-- context-fold:preserved-context:end -->'
+    session.append('user/message', createUserMessage({
+      content: [
+        { type: 'text', text: 'Checkpoint preamble.\n\n<compacted-summary>' },
+        { type: 'text', text: `${preserved}\n\n- the user asked a question\n- the answer was given` },
+        { type: 'text', text: '</compacted-summary>' },
+      ],
+      source: compactCheckpointSource(CompactionId('fold-preserved')),
+    }), {
+      surfaceOp: { op: 'replace', startSeq: userSeq, endSeq: assistantSeq },
+      sourceEventSeqs: [userSeq, assistantSeq],
+    } as never)
+    const row = previewFromEvents('preview', session.snapshotEvents()).rows.at(-1)
+    expect(row?.checkpoint).toBe(true)
+    expect(row?.text).toBe('- the user asked a question\n- the answer was given')
+    expect((row?.blocks as { text?: string }[])[1]?.text).toContain('Preserved verbatim')
+  })
 })

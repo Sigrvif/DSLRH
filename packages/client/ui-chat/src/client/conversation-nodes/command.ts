@@ -110,8 +110,17 @@ function framedSummaryOf(data: unknown): string | null {
   if (leading?.type !== 'text' || trailing?.type !== 'text') return null
   if (!leading.text.trimEnd().endsWith('<compacted-summary>')) return null
   if (trailing.text.trim() !== '</compacted-summary>') return null
+  // fork(context-editor): the 2.4.56 preserved-context block sits inside the
+  // frame ahead of the summary; the marker previews only the model's summary.
+  const preservedOpen = '<!-- context-fold:preserved-context:start -->'
+  const preservedClose = '<!-- context-fold:preserved-context:end -->'
   const text = content.slice(1, -1)
-    .map(block => block.type === 'text' ? block.text : '')
+    .map((block) => {
+      if (block.type !== 'text') return ''
+      const open = block.text.indexOf(preservedOpen)
+      const close = open === -1 ? -1 : block.text.indexOf(preservedClose, open + preservedOpen.length)
+      return close === -1 ? block.text : block.text.slice(close + preservedClose.length).replace(/^(?:\r?\n)+/u, '')
+    })
     .filter(part => part !== '')
     .join('\n')
   return text.trim() === '' ? null : text

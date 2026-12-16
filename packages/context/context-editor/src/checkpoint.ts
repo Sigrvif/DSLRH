@@ -28,6 +28,36 @@ const CHECKPOINT_PREAMBLE =
 
 export { SUMMARY_OPEN_TAG, SUMMARY_CLOSE_TAG, CHECKPOINT_PREAMBLE }
 
+// fork(context-editor): Context Fold 2.4.56 prepends a deterministic
+// preserved-context block to the model-written summary inside the frame.
+const PRESERVED_OPEN = '<!-- context-fold:preserved-context:start -->'
+const PRESERVED_CLOSE = '<!-- context-fold:preserved-context:end -->'
+
+/** One checkpoint text block split into its preserved prefix and model summary. */
+export interface PreservedContextSplit {
+  /** Text through the closing marker, kept verbatim when the summary is edited. */
+  preserved: string
+  /** Model-written summary text after the preserved-context separator. */
+  summary: string
+}
+
+/**
+ * Split a preserved-context prefix from the model summary that follows it.
+ * @param text - one checkpoint content block's text.
+ * @returns the preserved prefix and remaining summary, or undefined when the block carries no preserved-context markers.
+ */
+export function splitPreservedContext(text: string): PreservedContextSplit | undefined {
+  const open = text.indexOf(PRESERVED_OPEN)
+  if (open === -1) return undefined
+  const close = text.indexOf(PRESERVED_CLOSE, open + PRESERVED_OPEN.length)
+  if (close === -1) return undefined
+  const end = close + PRESERVED_CLOSE.length
+  return {
+    preserved: text.slice(0, end),
+    summary: text.slice(end).replace(/^(?:\r?\n)+/u, ''),
+  }
+}
+
 /** The structural blocks of one framed checkpoint, split around the summary. */
 export interface CheckpointFrame {
   /** The block before the summary: the preamble closing with the open tag. */
@@ -71,7 +101,11 @@ export function checkpointFrameOf(content: readonly ContentBlock[]): CheckpointF
 export function checkpointSummaryText(content: readonly ContentBlock[]): string | undefined {
   if (checkpointFrameOf(content) === undefined) return undefined
   return content.slice(1, -1)
-    .map(block => block.type === 'text' || block.type === 'reasoning' ? block.text : '')
+    .map((block) => {
+      if (block.type !== 'text' && block.type !== 'reasoning') return ''
+      const split = splitPreservedContext(block.text)
+      return split === undefined ? block.text : split.summary
+    })
     .filter(text => text !== '')
     .join('\n')
 }

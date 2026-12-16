@@ -10,9 +10,12 @@ rem
 rem Usage:
 rem   dsh-gui.cmd                   open the dsh Web UI in a window
 rem   dsh-gui.cmd --port 8080       serve on another port
+rem   dsh-gui.cmd --instance test --port 8081
+rem                                 named test instance (browser-profiles\test)
 rem
 rem Environment: same as dsh.cmd (DSH_HOME, DSH_TELEMETRY_DISABLED), plus
-rem DSH_GUI_BROWSER to substitute the browser executable (testing).
+rem DSH_GUI_BROWSER to substitute the browser executable (testing) and
+rem DSH_GUI_INSTANCE as the fallback for --instance.
 setlocal
 set "HERE=%~dp0"
 rem SLR Runtime ignores API keys, but dsh requires one on every provider:

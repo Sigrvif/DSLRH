@@ -107,7 +107,11 @@ export class ConfigEditor extends Service {
           if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
           before = '[]\n'
         }
-        const document = parseDocument(before, {
+        // fork(config-editor): Windows PowerShell writes a UTF-8 BOM that the
+        // parser rejects even though profile loading accepts it; parse the
+        // stripped text and normalize the write, keeping the original for rollback.
+        const parseText = before.charCodeAt(0) === 0xFEFF ? before.slice(1) : before
+        const document = parseDocument(parseText, {
           customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value: string) => value }],
         })
         if (document.errors[0] !== undefined) throw document.errors[0]

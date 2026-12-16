@@ -122,12 +122,20 @@ function ContextPane({ sessionId, api, labels, preview, reload }: {
   }
 
   const restore = (row: ContextRow): void => {
+    const checkpoint = row.checkpoint === true
     const cited = row.editedFrom ?? row.excludes ?? [row.seq]
-    const startSeq = cited[0] ?? row.seq
+    const startSeq = checkpoint ? row.seq : (cited[0] ?? row.seq)
     const endSeq = cited.at(-1) ?? startSeq
     run(async () => {
       try {
-        await api.restoreRange({ sessionId: sessionId as never, startSeq, endSeq })
+        // fork(context-editor): a fresh checkpoint row can lack editedFrom when
+        // it folded an earlier checkpoint; expandCheckpoint restores the whole
+        // fold through the compaction protocol and leaves Re-fold on the group.
+        if (checkpoint) {
+          await api.expandCheckpoint({ sessionId: sessionId as never, checkpointSeq: row.seq })
+        } else {
+          await api.restoreRange({ sessionId: sessionId as never, startSeq, endSeq })
+        }
       } catch (error) {
         const code = (error as { code?: string }).code
         if (code === 'context-editor/requires-branch' && window.confirm(labels('confirm.branch'))) {
@@ -399,7 +407,7 @@ function ContextPane({ sessionId, api, labels, preview, reload }: {
                 {row.refoldFrom !== undefined && refoldGroups.get(row.refoldFrom)?.firstSeq === row.seq
                   ? <button type="button" disabled={busy} data-testid={`refold-${String(row.seq)}`} onClick={() => { refold(row) }}>{labels('action.refold')}</button>
                   : null}
-                {row.excluded || row.editedFrom !== undefined
+                {row.excluded || row.editedFrom !== undefined || row.checkpoint === true
                   ? <button type="button" disabled={busy} data-testid={`restore-${String(row.seq)}`} onClick={() => { restore(row) }}>{labels('action.restore')}</button>
                   : (
                     <>

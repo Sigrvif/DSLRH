@@ -19,6 +19,7 @@ PORT="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0))
 STUB="$SCRATCH/stub-browser.sh"
 SERVER_PATTERN="$TREE/app/lib/bin.js web --no-open --port $PORT"
 export STUB_ARGS="$SCRATCH/browser-args.txt" STUB_CODE="$SCRATCH/browser-http.txt"
+DECOY_PID=""
 
 failures=0
 pass() { echo "PASS  $1"; }
@@ -26,6 +27,7 @@ fail() { echo "FAIL  $1"; failures=$((failures + 1)); }
 cleanup() {
   # Only a server this run started: the pattern carries this run's port.
   for pid in $(pgrep -f -- "$SERVER_PATTERN" || true); do kill "$pid" 2>/dev/null || true; done
+  if [ -n "$DECOY_PID" ]; then kill "$DECOY_PID" 2>/dev/null || true; fi
   rm -rf "$SCRATCH"
 }
 trap cleanup EXIT
@@ -64,6 +66,63 @@ else pass "the launcher logged no error"; fi
 sleep 1
 if pgrep -f -- "$SERVER_PATTERN" > /dev/null; then fail "the server outlived the launcher"
 else pass "the server stopped with the launcher"; fi
+
+# ---- a busy port owned by another DSH_HOME is left alone ---------------
+# A second launch on the same port must not stop a live server belonging to
+# another home or bundle (the in-harness development hazard); it fails with
+# the port-in-use message instead.
+DECOY_PORT="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+cp -a "$TREE/dsh-home" "$SCRATCH/decoy-home"
+DSH_HOME="$SCRATCH/decoy-home" DSH_TELEMETRY_DISABLED=1 SLR_RUNTIME_API_KEY=slr-local \
+  DSH_BUNDLED_SKILL_DIR="$TREE/app/node_modules/@deepseek-ai/dsh-superpowers-skills/skills" \
+  "$TREE/node/bin/node" "$TREE/app/lib/bin.js" web --no-open --port "$DECOY_PORT" \
+  > "$SCRATCH/decoy.out" 2>&1 &
+DECOY_PID=$!
+for _ in $(seq 1 100); do
+  if grep -q "dsh web: http://127.0.0.1:$DECOY_PORT/" "$SCRATCH/decoy.out" 2>/dev/null; then break; fi
+  sleep 0.2
+done
+if grep -q "dsh web: http://127.0.0.1:$DECOY_PORT/" "$SCRATCH/decoy.out" 2>/dev/null \
+  && kill -0 "$DECOY_PID" 2>/dev/null; then
+  pass "a second-instance server is live on the busy port"
+  set +e
+  DSH_HOME="$SCRATCH/home" DSH_GUI_BROWSER="$STUB" STUB_JAR="$SCRATCH/cookies.txt" \
+    timeout 30 "$TREE/dsh-gui" --port "$DECOY_PORT" > "$SCRATCH/conflict.out" 2>&1
+  conflict_status=$?
+  set -e
+  if [ "$conflict_status" -ne 0 ] && grep -q "Port $DECOY_PORT is already in use" "$SCRATCH/conflict.out"; then
+    pass "the launcher refuses a busy port owned by another DSH_HOME"
+  else
+    fail "the busy-port launch did not fail with the port-in-use message (status $conflict_status)"
+  fi
+  if kill -0 "$DECOY_PID" 2>/dev/null; then pass "the other DSH_HOME's server was not stopped"
+  else fail "the busy-port launch stopped another DSH_HOME's server"; fi
+else
+  fail "the decoy server did not start on port $DECOY_PORT"
+fi
+kill "$DECOY_PID" 2>/dev/null || true
+wait "$DECOY_PID" 2>/dev/null || true
+DECOY_PID=""
+
+# ---- named test instance gets its own profile ---------------------------
+INSTANCE_PORT="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+cp -a "$TREE/dsh-home" "$SCRATCH/home-instance"
+set +e
+DSH_HOME="$SCRATCH/home-instance" DSH_GUI_BROWSER="$STUB" \
+  STUB_ARGS="$SCRATCH/instance-args.txt" STUB_CODE="$SCRATCH/instance-http.txt" \
+  STUB_JAR="$SCRATCH/instance-cookies.txt" \
+  timeout 120 "$TREE/dsh-gui" --instance smoke --port "$INSTANCE_PORT" \
+  > "$SCRATCH/launcher-instance.out" 2>&1
+instance_status=$?
+set -e
+if [ "$instance_status" -eq 0 ]; then pass "--instance launches and exits cleanly"
+else fail "--instance exited with status $instance_status"; fi
+if grep -Fx -- "$SCRATCH/home-instance/browser-profiles/smoke" "$SCRATCH/instance-args.txt" > /dev/null 2>&1; then
+  pass "--instance uses the named browser profile"
+else fail "--instance did not pass browser-profiles/smoke as the browser profile"; fi
+if grep -q "\[instance smoke\]" "$SCRATCH/home-instance/gui.log" 2>/dev/null; then
+  pass "--instance marks its log and server command line"
+else fail "--instance did not mark gui.log"; fi
 
 # ---- settings land where they take effect ------------------------------
 # dsh reads dsh-home/cordis.patch.yml (the TOP of the home) as a layer that

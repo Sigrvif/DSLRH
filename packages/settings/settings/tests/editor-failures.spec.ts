@@ -1,6 +1,6 @@
 /** File failures between validation and commit must not persist partial edits. */
 import * as fs from 'node:fs/promises'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { configurationFixture } from './configuration-fixture.ts'
 
@@ -31,4 +31,15 @@ it('creates a patch removed between validation and reading the document', async 
   vi.mocked(fs.readFile).mockRejectedValueOnce(Object.assign(new Error('removed'), { code: 'ENOENT' }))
   await ctx.configEditor.edit(entry, raw => ({ ...raw, count: 6 }))
   expect(readFileSync(profile.patchPath, 'utf8')).toContain('count: 6')
+})
+
+it('edits a profile patch carrying a UTF-8 BOM and drops the marker on write', async () => {
+  const { ctx, profile } = await configurationFixture({ hmr: false })
+  const entry = ctx.configEditor.entries().find(row => row.options.id === 'first')!
+  const before = readFileSync(profile.patchPath, 'utf8')
+  writeFileSync(profile.patchPath, `\uFEFF${before}`)
+  await expect(ctx.configEditor.edit(entry, raw => ({ ...raw, count: 6 }))).resolves.toBeUndefined()
+  const after = readFileSync(profile.patchPath, 'utf8')
+  expect(after.charCodeAt(0)).not.toBe(0xFEFF)
+  expect(after).toContain('count: 6')
 })

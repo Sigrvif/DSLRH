@@ -107,7 +107,7 @@ describe('ContextView', () => {
     const api = {
       ...mockApi(Promise.resolve(base)),
       editMessage: (args: { text: string }) => { calls.push(args); return Promise.resolve({ preview: base, pending: 0 }) },
-      restoreRange: (args: { startSeq: number }) => { calls.push(args); return Promise.resolve({ preview: base, pending: 0 }) },
+      expandCheckpoint: (args: { checkpointSeq: number }) => { calls.push(args); return Promise.resolve({ preview: base, pending: 0 }) },
       listRequests: () => Promise.resolve({ entries: [], hasMore: false, captureDegraded: false }),
       getOverrides: () => Promise.resolve({ record: null, inheritedByForks: false }),
     } satisfies ContextEditorApi
@@ -126,8 +126,30 @@ describe('ContextView', () => {
     expect(screen.getByText('Restore original')).toBeDefined()
     fireEvent.click(screen.getByText('Restore original'))
     await waitFor(() => { expect(calls).toHaveLength(2) })
-    expect(calls[1]).toMatchObject({ startSeq: 1, endSeq: 2 })
+    expect(calls[1]).toMatchObject({ checkpointSeq: 2 })
     confirm.mockRestore()
+  })
+
+  it('restores a chained checkpoint row that carries no editedFrom', async () => {
+    rendered = true
+    const calls: unknown[] = []
+    const checkpointRow = {
+      seq: 9, role: 'user' as const, text: 'second fold summary', blocks: [], excluded: false,
+      checkpoint: true, estimateTokens: 12,
+    }
+    const base: ContextPreview = { sessionId: 'ctx-view', rows: [checkpointRow], totalTokens: 12, config: {} }
+    const api = {
+      ...mockApi(Promise.resolve(base)),
+      expandCheckpoint: (args: { checkpointSeq: number }) => { calls.push(args); return Promise.resolve({ preview: base, pending: 0 }) },
+      restoreRange: () => { throw new Error('unused') },
+      listRequests: () => Promise.resolve({ entries: [], hasMore: false, captureDegraded: false }),
+      getOverrides: () => Promise.resolve({ record: null, inheritedByForks: false }),
+    } satisfies ContextEditorApi
+    render(<ContextView sessionId="ctx-view" api={api} labels={labelsOf(en)} />)
+    await waitFor(() => { expect(screen.getByText('second fold summary')).toBeDefined() })
+    fireEvent.click(screen.getByText('Restore original'))
+    await waitFor(() => { expect(calls).toHaveLength(1) })
+    expect(calls[0]).toMatchObject({ checkpointSeq: 9 })
   })
 
   it('renders folded originals dimmed without affordances beneath their checkpoint', async () => {

@@ -12,7 +12,8 @@
 | `.credentials.yaml` | Stored API keys + the browser-session grant (0600, atomic writes) |
 | `.anonymous-user-id` | Random UUID used only if telemetry is ever enabled |
 | `attachments/v1/`, `cache/attachments/` | Content-addressed image/file bytes referenced from sessions |
-| `browser-profile/` | The GUI browser's own profile — dismissed popups, drafts; **no dsh settings** |
+| `browser-profile/` | The default GUI browser's own profile — dismissed popups, drafts; **no dsh settings** |
+| `browser-profiles/<instance>/` | The named `dsh-gui --instance <instance>` browser profile (same contents as `browser-profile/`) |
 | `gui.log`, `gui.pid` | GUI diagnostics; pid used to stop a stale server holding the port |
 | `.env` | Optional user-level env layer (keys etc.; cannot set `DSH_*`/`PATH`/proxy vars) |
 
@@ -67,6 +68,7 @@ One switch is hand-edit only: the `tool-fs` row's `applyPatch` (2.4.39). It has 
 | `SLR_RUNTIME_API_KEY` | Placeholder key for the SLR preset (`slr-local`, set by launchers) |
 | `DEEPSEEK_API_KEY` / `DEEPSEEK_BASE_URL` | Official DeepSeek route + search, if used |
 | `DSH_GUI_BROWSER` | Substitute browser executable for the GUI (testing) |
+| `DSH_GUI_INSTANCE` | Named GUI instance fallback for `--instance <name>` (sets `browser-profiles/<name>` and tags the server command line) |
 | `HTTP(S)_PROXY` / `NO_PROXY` / `ALL_PROXY` | Standard proxy env, honored for all outbound requests |
 
 Exported **into** agent shells: `DSH_HOME`, `DSH_SHELL`, `DSH_SESSION_ID`, `DSH_PROFILE`, `DSH_PROFILE_DIR`, `DSH_WEB_URL` (secret-looking names are scrubbed out).
@@ -78,9 +80,12 @@ Exported **into** agent shells: `DSH_HOME`, `DSH_SHELL`, `DSH_SESSION_ID`, `DSH_
 ./dsh web --no-open        # no browser
 ./dsh web --port 8080 --host <ip> --trusted-host <name>
 ./dsh-gui                  # web UI in the bundled LibreWolf
+./dsh-gui --port 3081 --instance test   # separate test instance: own browser profile, same home
 ./dsh --profile headless "task…"   # one-shot session, prints answer, exits
 ./dsh plugin --profile web add …   # pnpm passthrough (needs network)
 ./dsh --version / --help / --dump-config
 ```
 
 `--profile` picks/creates a profile under `$DSH_HOME/profiles`; `--patch` adds an overlay patch; first unrecognized token goes to the app command.
+
+`dsh-gui --instance <name>` (1–32 letters, digits, dot, dash, or underscore) is launcher-only and stripped before dsh sees the arguments. It selects `browser-profiles/<name>` and tags both `gui.log` and the server's Node `--title`/command line with `[dslrh home=<DSH_HOME> instance=<name>]`; use a free `--port` and a separate `DSH_HOME` (or at least the named profile) for test instances. A `dsh-gui` start only stops a stale server whose command line matches this bundle, target port, and `DSH_HOME`; a port held by another instance makes the launch fail with `Port <port> is already in use` instead of stopping that instance.

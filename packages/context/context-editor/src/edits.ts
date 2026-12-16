@@ -11,7 +11,7 @@ import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, Message } from '@deepseek-ai/dsh-llm'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import { checkpointFrameOf } from './checkpoint.ts'
+import { checkpointFrameOf, splitPreservedContext, type CheckpointFrame } from './checkpoint.ts'
 import { messageOf } from './projection.ts'
 
 const TEXTUAL = new Set(['text', 'reasoning'])
@@ -74,6 +74,34 @@ function stripEditedSignature(source: Message['source'], blockIndex: number, con
   } as Message['source']
 }
 
+/**
+ * Rewrap a whole-row checkpoint edit: replace the model summary, keep the
+ * frame and any preserved-context block verbatim.
+ * @param content - stored checkpoint content blocks.
+ * @param frame - its leading and trailing frame blocks.
+ * @param text - replacement model summary.
+ * @returns replacement content with the same structural frame.
+ */
+function editedCheckpointContent(content: readonly ContentBlock[], frame: CheckpointFrame, text: string): ContentBlock[] {
+  let summaryWritten = false
+  const middle: ContentBlock[] = []
+  for (const block of content.slice(1, -1)) {
+    if (block.type !== 'text') continue
+    const split = splitPreservedContext(block.text)
+    if (split === undefined) continue
+    if (split.summary === '') {
+      middle.push(block)
+      continue
+    }
+    if (!summaryWritten) {
+      middle.push({ ...block, text: `${split.preserved}\n\n${text}` })
+      summaryWritten = true
+    }
+  }
+  if (!summaryWritten) middle.push({ type: 'text', text })
+  return [...frame.leading, ...middle, ...frame.trailing]
+}
+
 function replacementFor(
   target: SessionEvent,
   sessionId: SessionId,
@@ -90,12 +118,14 @@ function replacementFor(
   // structural, and flattening them would strip the checkpoint contract the
   // model reads), and the two frame blocks refuse block edits outright.
   const frame = checkpointFrameOf(message.content)
+  const editBlock = edit.blockIndex === undefined ? undefined : message.content[edit.blockIndex]
+  const preservesContext = editBlock?.type === 'text' && splitPreservedContext(editBlock.text) !== undefined
   if (frame !== undefined && edit.blockIndex !== undefined
-    && (edit.blockIndex === 0 || edit.blockIndex === message.content.length - 1)) {
+    && (edit.blockIndex === 0 || edit.blockIndex === message.content.length - 1 || preservesContext)) {
     throw new RemoteError('context-editor/bad-range', `block ${String(edit.blockIndex)} carries the checkpoint framing and is not text-editable`, { sessionId, blockIndex: edit.blockIndex })
   }
   const content = frame !== undefined && edit.blockIndex === undefined
-    ? [...frame.leading, { type: 'text', text: edit.text } as ContentBlock, ...frame.trailing]
+    ? editedCheckpointContent(message.content, frame, edit.text)
     : editContent(message, edit.text, edit.blockIndex)
   const source = edit.blockIndex === undefined
     ? message.source

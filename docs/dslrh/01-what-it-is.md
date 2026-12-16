@@ -7,7 +7,7 @@ DSLRH is a self-contained local build of a **fork of DeepSeek Harness 0.2.2-alph
 | Piece | What it is |
 |---|---|
 | `dsh` / `dsh.cmd` | Launcher. Sets the environment (see [04](04-data-and-settings.md)), then runs the `web` command. Without arguments it starts the Web UI and opens the **system** browser; `--no-open` skips the browser. |
-| `dsh-gui` / `dsh-gui.cmd` | GUI launcher. Starts the same server with browser-opening off, then opens the UI in the **bundled LibreWolf** with its own profile (`-no-remote`). Closing the window stops the server. |
+| `dsh-gui` / `dsh-gui.cmd` | GUI launcher. Starts the same server with browser-opening off, then opens the UI in the **bundled LibreWolf** with its own profile (`-no-remote`). Closing the window stops the server. `--instance <name>` selects a distinct test browser profile and tags the server command line. |
 | `node/` | Node.js v24.22.1 runtime (official build). |
 | `app/` | The harness: a Cordis plugin tree in `app/node_modules` — several hundred `@deepseek-ai/*` packages. Only the ones mounted by the composition (below) are active; the rest is inert code carried for dependency closure. |
 | `dsh-home/` | All data: profiles, settings, sessions, storages, credentials. Layout in [04](04-data-and-settings.md). |

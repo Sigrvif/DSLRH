@@ -1,3 +1,33 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.57 (2026-12-16, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Windows round fixes: BOM settings, fold actions, safe
+  instances (2.4.57, testing)
+                      A UTF-8 BOM on the profile patch no longer
+                      rejects settings saves: ConfigEditor strips it
+                      before parsing and writes the document
+                      without it (a failure still restores the
+                      original bytes), so the MCP Servers broker
+                      switch saves again. Compressed Context-tab
+                      checkpoints always offer Restore original
+                      and call expand-checkpoint, so a fold covering
+                      an earlier checkpoint can be restored and
+                      re-folded; their preview and edit draft show
+                      only the model summary while saved edits keep
+                      the preserved-context block verbatim. dsh-gui
+                      accepts --instance <name> (or
+                      DSH_GUI_INSTANCE): the browser profile moves
+                      to browser-profiles/<name>, the log and server
+                      command line carry the instance and DSH_HOME,
+                      and stale-server cleanup only stops a server
+                      of the same bundle, port, and home instead of
+                      any matching process; a busy port owned by
+                      another instance fails as port-in-use. The MCP
+                      definitions path is documented as the single
+                      file storages/mcp_servers.json.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.56 (2026-12-16, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

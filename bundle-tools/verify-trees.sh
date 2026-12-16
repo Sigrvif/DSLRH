@@ -86,6 +86,12 @@ exists "browser launcher browser/gui-launcher.js" browser/gui-launcher.js
 exists "bundled browser $BROWSER_BIN" "$BROWSER_BIN"
 contains "gui-launcher.js accepts the deploy entry app/lib/bin.js" \
   browser/gui-launcher.js "path.join(bundleRoot, 'app', 'lib', 'bin.js')"
+contains "gui-launcher.js supports named test instances" \
+  browser/gui-launcher.js "browser-profiles"
+contains "gui-launcher.js scopes stale cleanup to its own home" \
+  browser/gui-launcher.js "pidMatchesHome"
+contains "gui-launcher.js tags server command lines with home and instance" \
+  browser/gui-launcher.js "[dslrh home="
 if [ -f "$REPO/bundle/browser/gui-launcher.js" ]; then
   if cmp -s "$REPO/bundle/browser/gui-launcher.js" "$TREE/browser/gui-launcher.js"; then
     pass "gui-launcher.js is the repository copy (bundle/browser/gui-launcher.js)"

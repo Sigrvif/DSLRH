@@ -10,9 +10,12 @@
 # Usage:
 #   ./dsh-gui                     open the dsh Web UI in a window
 #   ./dsh-gui --port 8080         serve on another port
+#   ./dsh-gui --instance test --port 8081
+#                                 named test instance (browser-profiles/test)
 #
 # Environment: same as ./dsh (DSH_HOME, DSH_TELEMETRY_DISABLED), plus
-# DSH_GUI_BROWSER to substitute the browser executable (testing).
+# DSH_GUI_BROWSER to substitute the browser executable (testing) and
+# DSH_GUI_INSTANCE as the fallback for --instance.
 set -e
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # SLR Runtime ignores API keys, but dsh requires one on every provider:

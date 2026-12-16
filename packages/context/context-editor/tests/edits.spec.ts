@@ -292,6 +292,38 @@ describe('editMessage over compaction checkpoints', () => {
     expect(content?.[1]?.text).toBe('patched summary')
     expect(content).toHaveLength(3)
   })
+
+  it('keeps the preserved-context block when editing the summary of a compressed checkpoint', async () => {
+    const { ctx } = await mounted()
+    const session = ctx.sessions.create(SessionId('checkpoint-preserved-edit'))
+    toolConversation(session)
+    const [start, middle, end] = session.surface.nodes
+    const preserved = '<!-- context-fold:preserved-context:start -->\nPreserved verbatim\n<!-- context-fold:preserved-context:end -->'
+    session.append('user/message', createUserMessage({
+      content: [
+        { type: 'text', text: 'Auto checkpoint preamble.\n\n<compacted-summary>' },
+        { type: 'text', text: `${preserved}\n\nsummary of the earlier span` },
+        { type: 'text', text: '</compacted-summary>' },
+      ],
+      source: compactCheckpointSource(CompactionId('ck-preserved')),
+    }), {
+      surfaceOp: { op: 'replace', startSeq: start!, endSeq: end! },
+      sourceEventSeqs: [start!, middle!, end!],
+    } as never)
+    const checkpointSeq = Number(session.surface.nodes.at(-1))
+    // The projected row and edit draft carry the summary alone.
+    expect(previewFromEvents('checkpoint-preserved-edit', session.snapshotEvents()).rows.at(-1)?.text)
+      .toBe('summary of the earlier span')
+    await editMessage(ctx, SessionId('checkpoint-preserved-edit'), checkpointSeq, { text: 'edited summary' })
+    const replacement = session.eventAt(SessionSeq(Number(session.surface.nodes.at(-1))))
+    const content = (replacement?.data as { content?: { type: string; text?: string }[] }).content
+    expect(content?.[1]?.text).toBe(`${preserved}\n\nedited summary`)
+    expect(previewFromEvents('checkpoint-preserved-edit', session.snapshotEvents()).rows.at(-1)?.text)
+      .toBe('edited summary')
+    // The preserved block is structural, like the frame tags.
+    await expect(editMessage(ctx, SessionId('checkpoint-preserved-edit'), Number(replacement?.seq), { text: 'x', blockIndex: 1 }))
+      .rejects.toThrow(/bad-range|framing/u)
+  })
 })
 
 describe('excludeFrom', () => {

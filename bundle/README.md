@@ -274,6 +274,24 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Windows round fixes: BOM settings, fold actions, and named instances (2.4.57, testing build)
+
+The Windows 2.4.56 test pass found two functional gaps and one
+development hazard. A UTF-8 BOM on the profile patch no longer rejects
+settings saves: the config editor strips it before parsing and writes the
+patch normalized, so the MCP Servers broker switch saves again. Compressed
+Context-tab checkpoints now always show **Restore original** (using the
+checkpoint expansion path, so rows restored from a fold that covered an
+earlier checkpoint can be re-folded), and their summary/edit draft excludes
+the preserved-context block while saving preserves it verbatim. `dsh-gui`
+accepts `--instance <name>` (or `DSH_GUI_INSTANCE`) for a separate test
+instance: its browser profile lives under `browser-profiles/<name>`, its
+server command line and log carry the instance and `DSH_HOME`, and stale
+server cleanup only stops a server of the same bundle, port, and home --
+a busy port owned by another instance fails as port-in-use instead of
+stopping the working harness. The MCP definitions path is documented as
+the single file `storages/mcp_servers.json`.
+
 ## Queued prompts after Stop reach the dock and Continue (2.4.56, testing build)
 
 Sending a prompt and pressing Stop before the turn claimed it left the message
@@ -508,7 +526,7 @@ The bundled Node.js (including `npx`) is on `PATH` inside dsh, so
 the MCP client spawns server processes through `cross-spawn`, which
 resolves `npx` to its `npx.cmd` shim automatically. Each server has a
 tool-call timeout (default 60 s) and auto-reconnects after a crash.
-Definitions persist in `dsh-home/storages/mcp_servers/` and survive
+Definitions persist in `dsh-home/storages/mcp_servers.json` and survive
 restarts; a failed spawn is shown per server and never blocks the others.
 
 Servers can also be configured by hand in
@@ -536,6 +554,7 @@ Details: `docs/02-model-surface.md` (model surface), `docs/03-host-and-network.m
 ```sh
 cd DSLRH-Linux
 ./dsh-gui                # Linux; on Windows run dsh-gui.cmd instead
+./dsh-gui --instance test --port 3081   # named test instance (browser-profiles/test)
 ```
 
 `dsh-gui` starts the dsh server with browser-opening disabled and opens the
@@ -556,9 +575,15 @@ distribution); a `Sandbox ... clone() failure` warning on exotic kernels is
 harmless (the browser falls back and continues).
 
 The GUI writes a diagnostic log to `dsh-home/gui.log`. If a previous GUI
-run was killed hard and its server still holds port 3080, the next start
-finds and stops it automatically (via `dsh-home/gui.pid`, falling back to a
-process scan), like SLR Runtime's `--stop`. To check the browser by itself:
+run from the same `DSH_HOME`, bundle, and port was killed hard and its
+server still holds that port, the next start finds and stops it
+automatically (via `dsh-home/gui.pid`, with a process scan that still
+proves bundle, port, and home), like SLR Runtime's `--stop`. A port held
+by another instance is left alone and reported as `Port <port> is already
+in use`. For a separate test instance, pass `--instance <name>` (or set
+`DSH_GUI_INSTANCE`) and a free `--port`; the instance gets
+`browser-profiles/<name>` for its browser profile and is tagged in
+`gui.log` and the server command line. To check the browser by itself:
 `DSH_GUI_BROWSER="librewolf --headless --screenshot /tmp/ui.png" ./dsh-gui`
 renders the UI to a PNG and exits.
 
