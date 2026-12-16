@@ -25,6 +25,27 @@ it('inserts text beside an existing reference and undoes only that insertion', a
   } finally { input.dispose() }
 })
 
+// fork(context-editor): Reference in chat inserts plain `@path` text through
+// InputActions.insertText(), which needs a token boundary after adjacent text.
+it('separates an inserted @mention from adjacent non-whitespace text', () => {
+  const input = shell()
+  try {
+    input.setDraft('See report.')
+    const atEnd = { start: 'See report.'.length, end: 'See report.'.length, draftRev: input.state.getSnapshot().draftRev }
+    expect(input.actions.insertText('@report.md ', atEnd)).toBe(true)
+    expect(input.state.getSnapshot().draft).toBe('See report. @report.md ')
+
+    input.setDraft('See ')
+    const afterSpace = { start: 'See '.length, end: 'See '.length, draftRev: input.state.getSnapshot().draftRev }
+    expect(input.actions.insertText('@report.md ', afterSpace)).toBe(true)
+    expect(input.state.getSnapshot().draft).toBe('See @report.md ')
+
+    input.setDraft('next')
+    expect(input.actions.insertText('@report.md ', { start: 0, end: 0, draftRev: input.state.getSnapshot().draftRev })).toBe(true)
+    expect(input.state.getSnapshot().draft).toBe('@report.md next')
+  } finally { input.dispose() }
+})
+
 it('refuses results captured before a user edit or after editor disposal', () => {
   const input = shell()
   input.setDraft('before')

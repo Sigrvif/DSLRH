@@ -300,7 +300,15 @@ export class DraftEditorRuntime {
   insertAsyncText(span: DetectSpan, text: string): boolean {
     let applied = false
     const clean = text.replace(REFERENCE_PLACEHOLDER_RE, '')
-    this.applyEdit(() => { applied = $replaceDetectSpanWithText(span, clean) }, PASTE_TAG)
+    this.applyEdit(() => {
+      // fork(context-editor): a plain-text @mention (the Files tab's Reference
+      // in chat) must start at a token boundary, so separate it from adjacent
+      // non-whitespace the same way insertFileReferences separates chips.
+      const projection = $projectComposer(key => this.occurrenceIdOf(key))
+      const before = projection.detectText.slice(0, span.start)
+      const insert = clean.startsWith('@') && before !== '' && !/\s$/u.test(before) ? ` ${clean}` : clean
+      applied = $replaceDetectSpanWithText(span, insert)
+    }, PASTE_TAG)
     return applied
   }
 

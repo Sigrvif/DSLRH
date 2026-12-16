@@ -262,6 +262,8 @@ export interface InputActions {
   captureInsertion(): TokenSpan
   /**
    * Insert asynchronous text without replacing subsequent edits or reference chips.
+   * fork(context-editor): a leading `@` mention is separated from preceding
+   * non-whitespace by one space so the mention stays one token.
    * @param text - plain text to insert in one undo step.
    * @param span - captured selection and draft revision.
    * @returns false when the draft changed or submission locked the editor.
