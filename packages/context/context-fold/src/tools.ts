@@ -18,18 +18,22 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { appendFold, deriveFoldRecords, FoldError, messageOf, planFold } from './fold.ts'
 import type { FoldPlan, FoldRecord } from './fold.ts'
+import { renderFoldMessage } from './render.ts'
 import { searchContext } from './search.ts'
 import type { SearchHit } from './search.ts'
-import { foldUsage, renderStatus, usageLine } from './status.ts'
+import { foldLedgerLine, foldUsage, renderStatus, usageLine } from './status.ts'
 import type { FoldUsage } from './status.ts'
 import {
   COMPRESS_DESCRIPTION,
   COMPRESS_KEEP_LAST_PARAMETER_DESCRIPTION,
+  COMPRESS_START_SEQ_PARAMETER_DESCRIPTION,
+  COMPRESS_END_SEQ_PARAMETER_DESCRIPTION,
   COMPRESS_SUMMARY_PARAMETER_DESCRIPTION,
   DECOMPRESS_DESCRIPTION,
   SEARCH_CONTEXT_DESCRIPTION,
   ACP_STATUS_DESCRIPTION,
 } from './prompts.ts'
+import { PRESERVED_OPEN, PRESERVED_CLOSE, headingRest, summaryPreview } from './summary.ts'
 
 /** Every fold knob, resolved from plugin config (Task 8) or constructed directly in tests. */
 export interface ResolvedFoldConfig {
@@ -88,16 +92,19 @@ function gateValue(error: FoldError): CompressValue {
       hint: 'Wait until more consumed history exists, or lower the protected tail with keepLast, then try again; acp_status shows current usage.',
     }
   }
+  if (error.code === 'fold/bad-range') {
+    return {
+      ok: false,
+      reason: error.message,
+      hint: 'Use either startSeq and endSeq (current visible message seqs in surface order, without protected messages or split tool pairs) or keepLast, not both; omit both to use keepLast. search_context hits and acp_status show fold seqs.',
+    }
+  }
   return {
     ok: false,
     reason: error.message,
     hint: 'Nothing older than the protected tail is foldable yet; call acp_status to see usage and what can be folded.',
   }
 }
-
-/** Markers delimiting the deterministic user-instruction carry-forward in a fold. */
-const PRESERVED_OPEN = '<!-- context-fold:preserved-context:start -->'
-const PRESERVED_CLOSE = '<!-- context-fold:preserved-context:end -->'
 
 function textOf(content: readonly ContentBlock[]): string {
   return content
@@ -153,13 +160,40 @@ function composeFoldSummary(preserved: readonly string[], summary: string): stri
   return `${PRESERVED_OPEN}\nPreserved verbatim from folded history (durable constraints and requests; keep these on later folds):\n\n${preserved.join('\n\n')}\n${PRESERVED_CLOSE}\n\n${summary}`
 }
 
-function hasOpenObjectives(summary: string): boolean {
+const REQUIRED_SUMMARY_SECTIONS = [
+  'Topic',
+  'Decisions and constraints',
+  'Files and line numbers',
+  'Commands and ids',
+  'Open questions and dead ends',
+  'Open objectives',
+] as const
+
+const SUMMARY_SHAPE_HINT =
+  'Use the required shape (all lines may carry an optional markdown heading prefix): '
+  + 'Topic: <one-line subject>, Decisions and constraints:, Files and line numbers:, '
+  + 'Commands and ids:, Open questions and dead ends:, Open objectives: <what remains>; then call compress again.'
+
+/** Validate the structured summary shape; returns the refusal reason when a section is missing or empty. */
+function summaryShapeProblem(summary: string): string | undefined {
   const lines = summary.split(/\r?\n/u)
-  const index = lines.findIndex(line => line.trimStart().startsWith('Open objectives:'))
-  if (index < 0) return false
-  const line = lines[index] ?? ''
-  const after = line.slice(line.indexOf(':') + 1).trim()
-  return after !== '' || lines.slice(index + 1).some(rest => rest.trim() !== '')
+  for (const label of REQUIRED_SUMMARY_SECTIONS) {
+    const index = lines.findIndex(line => headingRest(line, label) !== undefined)
+    if (index < 0) {
+      if (label === 'Open objectives') return 'summary has no "Open objectives:" line - nothing was folded'
+      return `summary is missing the required "${label}:" section - nothing was folded`
+    }
+    const rest = headingRest(lines[index] ?? '', label)
+    if (label === 'Topic' && (rest ?? '') === '') {
+      return 'summary needs a non-empty "Topic:" line - nothing was folded'
+    }
+    if (label === 'Open objectives' && (rest ?? '') === '') {
+      const hasCarryForward = lines.slice(index + 1).some(line =>
+        line.trim() !== '' && REQUIRED_SUMMARY_SECTIONS.every(section => headingRest(line, section) === undefined))
+      if (!hasCarryForward) return 'summary has no "Open objectives:" carry-forward content - nothing was folded'
+    }
+  }
+  return undefined
 }
 
 /** The decompress tool's canonical value. */
@@ -168,6 +202,9 @@ export interface DecompressValue {
   foldId?: string
   messageCount?: number
   content?: string
+  offset?: number
+  totalChars?: number
+  nextOffset?: number
   reason?: string
   hint?: string
 }
@@ -176,23 +213,14 @@ export interface DecompressValue {
 function renderFoldOriginals(
   events: readonly SessionEvent[],
   record: FoldRecord,
-  cap: number,
-): { content: string; truncated: boolean } {
+): string {
   const lines: string[] = []
   for (const seq of record.shadowedSeqs) {
     const message = messageOf(events[Number(seq)])
     if (message === undefined) continue
-    const text = message.content
-      .map(block => (typeof (block as { text?: unknown }).text === 'string' ? (block as { text: string }).text : ''))
-      .join('')
-    lines.push(`[${message.role}] ${text}`)
+    lines.push(renderFoldMessage(message))
   }
-  const full = lines.join('\n')
-  if (full.length <= cap) return { content: full, truncated: false }
-  return {
-    content: `${full.slice(0, cap)}\n\n[fold ${record.foldId.slice(0, 8)} truncated at ${String(cap)} chars - use search_context to find specific content within the fold]`,
-    truncated: true,
-  }
+  return lines.join('\n')
 }
 
 function decompressTool(config: ResolvedFoldConfig): ToolDefinition {
@@ -201,6 +229,7 @@ function decompressTool(config: ResolvedFoldConfig): ToolDefinition {
     description: DECOMPRESS_DESCRIPTION,
     parameters: {
       foldId: { type: 'string', description: 'Fold id from acp_status or a compress receipt (short form works); omit for the newest fold.' },
+      offset: { type: 'integer', description: 'Character offset into the originals to start reading from; omit to start at 0.' },
     },
     output: {
       schema: {
@@ -210,17 +239,26 @@ function decompressTool(config: ResolvedFoldConfig): ToolDefinition {
           foldId: { type: 'string' },
           messageCount: { type: 'number' },
           content: { type: 'string' },
+          offset: { type: 'number' },
+          totalChars: { type: 'number' },
+          nextOffset: { type: 'number' },
           reason: { type: 'string' },
           hint: { type: 'string' },
         },
         additionalProperties: false,
       },
-      render: (_args: { foldId?: string }, value: DecompressValue): ContentBlock[] => {
+      render: (_args: { foldId?: string; offset?: number }, value: DecompressValue): ContentBlock[] => {
         if (!value.ok) return [{ type: 'text', text: `${value.reason ?? 'decompress was refused'}\n\n${value.hint ?? ''}` }]
-        return [{ type: 'text', text: value.content ?? '' }]
+        const body = value.content ?? ''
+        if (value.nextOffset === undefined) return [{ type: 'text', text: body }]
+        const start = value.offset ?? 0
+        return [{
+          type: 'text',
+          text: `${body}\n\n[fold ${value.foldId ?? '?'} originals chars ${String(start)}..${String(value.nextOffset)} of ${String(value.totalChars ?? '?')}; call decompress with offset ${String(value.nextOffset)} for more, or use search_context for targeted recovery]`,
+        }]
       },
     },
-    execute(args: { foldId?: string }, exec): Promise<DecompressValue> {
+    execute(args: { foldId?: string; offset?: number }, exec): Promise<DecompressValue> {
       const session = exec.agent?.session
       if (session === undefined) {
         return Promise.reject(new Error('context-fold decompress: no agent session on the execution context; decompress runs only inside an agent turn'))
@@ -248,12 +286,33 @@ function decompressTool(config: ResolvedFoldConfig): ToolDefinition {
         }
         target = candidates[0] as FoldRecord
       }
-      const { content } = renderFoldOriginals(events, target, config.decompressCapChars)
+      const offset = args.offset ?? 0
+      if (!Number.isSafeInteger(offset) || offset < 0) {
+        return Promise.resolve({
+          ok: false,
+          reason: `offset must be a non-negative integer (got ${String(offset)})`,
+          hint: 'Omit offset to read from the start, or pass a non-negative character offset from a previous decompress result.',
+        })
+      }
+      const full = renderFoldOriginals(events, target)
+      const totalChars = full.length
+      if (offset > 0 && offset >= totalChars) {
+        return Promise.resolve({
+          ok: false,
+          reason: `offset ${String(offset)} is at or past the end of fold ${target.foldId.slice(0, 8)} (${String(totalChars)} chars)`,
+          hint: 'Omit offset to read from the start, or pass an offset below totalChars.',
+        })
+      }
+      const content = full.slice(offset, offset + config.decompressCapChars)
+      const nextOffset = offset + content.length < totalChars ? offset + content.length : undefined
       return Promise.resolve({
         ok: true,
         foldId: target.foldId.slice(0, 8),
         messageCount: target.shadowedSeqs.length,
         content,
+        offset,
+        totalChars,
+        ...(nextOffset === undefined ? {} : { nextOffset }),
       })
     },
   })
@@ -295,13 +354,40 @@ function searchContextTool(config: ResolvedFoldConfig): ToolDefinition {
       }
       // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
       const events = session.snapshotEvents()
-      const hits = searchContext(args.query, deriveFoldRecords(events), events, args.limit ?? config.searchLimit)
-      const text = hits.length === 0
-        ? `No matches for '${args.query}'. Try different keywords; folds are searchable by their summaries and their original content.`
-        : hits.map(hit => hit.kind === 'fold'
-          ? `[fold ${hit.foldId ?? '?'}] ${hit.snippet}`
-          : `[message seq ${String(hit.seq)}] ${hit.snippet}`)
-          .join('\n')
+      const records = deriveFoldRecords(events)
+      const limit = Math.max(1, args.limit ?? config.searchLimit)
+      const query = args.query.trim()
+      let hits: SearchHit[]
+      let text: string
+      if (query === '') {
+        if (records.length === 0) {
+          hits = []
+          text = 'No folds yet - nothing to list. Folds appear here after compress creates one.'
+        } else {
+          const shown = records.slice(0, limit)
+          hits = shown.map(record => ({
+            kind: 'fold' as const,
+            foldId: record.foldId.slice(0, 8),
+            seq: record.checkpointSeq,
+            snippet: summaryPreview(record.summaryText),
+            score: 0,
+          }))
+          const lines = [`Folds (${String(records.length)}, oldest first):`, ...shown.map(foldLedgerLine)]
+          const hidden = records.length - shown.length
+          if (hidden > 0) {
+            lines.push(`[${String(hidden)} more fold${hidden === 1 ? '' : 's'} not shown; acp_status shows the full ledger]`)
+          }
+          text = lines.join('\n')
+        }
+      } else {
+        hits = searchContext(args.query, records, events, limit)
+        text = hits.length === 0
+          ? `No matches for '${args.query}'. Try different keywords; folds are searchable by their summaries and their original content.`
+          : hits.map(hit => hit.kind === 'fold'
+            ? `[fold ${hit.foldId ?? '?'}] ${hit.snippet}`
+            : `[message seq ${String(hit.seq)}] ${hit.snippet}`)
+            .join('\n')
+      }
       const value: SearchContextValue = { ok: true, query: args.query, hits, text }
       return Promise.resolve({ ...value, hits: hits as never[] })
     },
@@ -348,6 +434,8 @@ function compressTool(ctx: Context, config: ResolvedFoldConfig): ToolDefinition 
     parameters: {
       summary: { type: 'string', required: true, description: COMPRESS_SUMMARY_PARAMETER_DESCRIPTION },
       keepLast: { type: 'integer', description: COMPRESS_KEEP_LAST_PARAMETER_DESCRIPTION },
+      startSeq: { type: 'integer', description: COMPRESS_START_SEQ_PARAMETER_DESCRIPTION },
+      endSeq: { type: 'integer', description: COMPRESS_END_SEQ_PARAMETER_DESCRIPTION },
     },
     output: {
       schema: {
@@ -374,7 +462,7 @@ function compressTool(ctx: Context, config: ResolvedFoldConfig): ToolDefinition 
         }]
       },
     },
-    async execute(args: { summary: string; keepLast?: number }, exec): Promise<CompressValue> {
+    async execute(args: { summary: string; keepLast?: number; startSeq?: number; endSeq?: number }, exec): Promise<CompressValue> {
       const session: Session | undefined = exec.agent?.session
       if (session === undefined) {
         throw new Error('context-fold compress: no agent session on the execution context; compress runs only inside an agent turn')
@@ -387,21 +475,30 @@ function compressTool(ctx: Context, config: ResolvedFoldConfig): ToolDefinition 
           hint: 'Rewrite the summary as a durable record: file paths with line numbers, commands, ids, decisions, verbatim user quotes labeled as history, and an Open objectives carry-forward line.',
         }
       }
-      if (!hasOpenObjectives(text)) {
+      const shapeProblem = summaryShapeProblem(text)
+      if (shapeProblem !== undefined) {
         return {
           ok: false,
-          reason: 'summary has no "Open objectives:" line - nothing was folded',
-          hint: 'End the summary with an "Open objectives:" line naming what remains to be done, then call compress again.',
+          reason: shapeProblem,
+          hint: SUMMARY_SHAPE_HINT,
         }
       }
       let plan: FoldPlan
       try {
         // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
         const events = session.snapshotEvents()
-        plan = planFold(events, {
-          keepLast: args.keepLast ?? config.keepLast,
-          minFoldChars: config.minFoldChars,
-        })
+        const hasRange = args.startSeq !== undefined || args.endSeq !== undefined
+        plan = planFold(events, hasRange
+          ? {
+            minFoldChars: config.minFoldChars,
+            ...(args.startSeq === undefined ? {} : { startSeq: args.startSeq }),
+            ...(args.endSeq === undefined ? {} : { endSeq: args.endSeq }),
+            ...(args.keepLast === undefined ? {} : { keepLast: args.keepLast }),
+          }
+          : {
+            keepLast: args.keepLast ?? config.keepLast,
+            minFoldChars: config.minFoldChars,
+          })
         const summaryText = composeFoldSummary(preservedContext(events, plan.shadowedSeqs), text)
         return await appendCompressResult(session, plan, summaryText, ctx)
       } catch (error) {
@@ -423,6 +520,13 @@ async function appendCompressResult(
     content: [{ type: 'text', text: summaryText }],
     source: { kind: 'user' },
   }))
+  if (summaryTokens >= plan.foldedTokens) {
+    return {
+      ok: false,
+      reason: `summary is ~${String(summaryTokens)} tokens for ~${String(plan.foldedTokens)} folded tokens - this fold would not save context and nothing was folded`,
+      hint: 'Shorten the summary or fold a larger consumed range, then call compress again.',
+    }
+  }
   const summaryBlocks: ContentBlock[] = [{ type: 'text', text: summaryText }]
   const { checkpointSeq } = appendFold(session, plan, summaryBlocks, {
     summaryTokens,
@@ -433,7 +537,7 @@ async function appendCompressResult(
   return {
     ok: true,
     folded: plan.shadowedSeqs.length,
-    savedTokens: Math.max(0, plan.foldedTokens - summaryTokens),
+    savedTokens: plan.foldedTokens - summaryTokens,
     checkpointSeq: Number(checkpointSeq),
     foldId: plan.foldId.slice(0, 8),
     usage,

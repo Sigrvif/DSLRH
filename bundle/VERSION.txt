@@ -1,3 +1,31 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.60 (2026-12-16, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Categorized, recoverable context folds (2.4.60, testing)
+                      Compress now requires six structured summary
+                      sections (Topic, decisions and constraints,
+                      files and line numbers, commands and ids,
+                      open questions and dead ends, open objectives)
+                      and refuses any fold whose summary would not
+                      save tokens. The acp_status fold ledger shows
+                      topic previews, fold seq spans and message
+                      counts, signed saved/grew token deltas, and
+                      preserved-context labels, and an empty
+                      search_context query lists that ledger so the
+                      model can choose a fold to decompress without
+                      guessing. Recovery is full-fidelity: tool-call
+                      names and raw arguments, reasoning, tool-result
+                      identity, attachment metadata placeholders,
+                      tool additions/removals, and unknown blocks are
+                      rendered instead of dropped, and read-only
+                      decompress pages originals by character offset
+                      with a continuation notice. Compress also
+                      accepts an explicit startSeq/endSeq contiguous
+                      visible range while refusing protected
+                      messages and split tool call/result pairs.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.59 (2026-12-16, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

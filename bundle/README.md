@@ -175,10 +175,14 @@ row.
 
 Alongside the tab, **Context Fold** lets the model itself compress consumed
 conversation into summaries it writes, through four ordinary tools:
-`compress` (fold a consumed range), `decompress` (read the originals back),
-`search_context` (keyword search over summaries and originals), and
-`acp_status` (usage + fold ledger). Folds are reversible, take effect on the
-next model request, survive restarts, and never destroy the original
+`compress` (fold a consumed range — a prefix tail or an explicit
+`startSeq`/`endSeq` range — into a required structured summary that must
+save tokens), `decompress` (read originals back read-only, paged by offset,
+with tool calls and non-text blocks preserved), `search_context` (keyword
+search over summaries and originals; an empty query lists folds with topic
+previews), and `acp_status` (usage + fold ledger with seq spans, signed token
+deltas, and preserved-context labels). Folds are reversible, take effect on
+the next model request, survive restarts, and never destroy the original
 messages. Gentle nudges prompt the model as context grows. Adapted from the
 open-source billion-context project (MIT + attribution) and re-built
 natively on dsh's session log — no proxy involved.
@@ -273,6 +277,29 @@ Plasma box with no installed compositor: such a box already supplies the
 D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
+
+## Categorized, recoverable folds (2.4.60, testing build)
+
+Context Fold's model-written summaries now require six labeled sections —
+`Topic:`, `Decisions and constraints:`, `Files and line numbers:`,
+`Commands and ids:`, `Open questions and dead ends:`, and `Open objectives:`
+— validated before anything is written. `compress` refuses a fold whose
+summary would not shrink the context (no override), and accepts an explicit
+contiguous visible range with `startSeq` and `endSeq` (seqs from
+`search_context` hits or `acp_status`), while refusing ranges that cover the
+protected prefix/first task/skill invocation or split a tool call/result
+pair. The receipt and `acp_status` ledger show the topic preview, fold seq
+span and message count, signed `saved`/`grew` token delta, checkpoint seq,
+and preserved-context labels; an empty `search_context` query lists the
+ledger so the model can pick a fold to decompress without guessing.
+
+`decompress` is read-only and pages originals by character offset at
+`decompressCapChars` with a continuation line for the next page. Recovery no
+longer drops non-text blocks: tool calls keep id, name, and raw arguments;
+reasoning, tool-result identity/error status, image/file metadata
+placeholders, tool additions/removals, and unknown blocks are all rendered,
+and `search_context` indexes that same full-fidelity view. No model-facing
+restore tool was added; true expansion stays a Context Editor action.
 
 ## Window-aware fold reminders (2.4.59, testing build)
 

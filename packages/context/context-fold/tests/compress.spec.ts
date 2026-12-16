@@ -36,7 +36,14 @@ const CONFIG: ResolvedFoldConfig = {
   nudgeUrgentRemainingTokens: 64000,
 }
 
-const SUMMARY = 'Open objectives: ship the fold feature.\n- Decision: folds are model-driven checkpoints\n- File: src/fold.ts:1'
+const SUMMARY = [
+  'Topic: fold feature',
+  'Decisions and constraints: folds are model-driven checkpoints',
+  'Files and line numbers: src/fold.ts:1',
+  'Commands and ids: none',
+  'Open questions and dead ends: none',
+  'Open objectives: ship the fold feature.',
+].join('\n')
 
 async function mounted(config: ResolvedFoldConfig = CONFIG) {
   const ctx = new Context()
@@ -55,6 +62,19 @@ async function mounted(config: ResolvedFoldConfig = CONFIG) {
     ...(session === undefined ? {} : { agent: { session } as unknown as Agent }),
   })
   return { ctx, call, dispose }
+}
+
+function bigSession(id: string): Session {
+  const session = Session.create(SessionId(id))
+  addTurn(session, 1, [
+    { kind: 'user', text: 'first user message stays visible' },
+    { kind: 'assistant', text: 'assistant answer one with enough body text to fold away '.repeat(8) },
+    { kind: 'user', text: 'second user message' },
+    { kind: 'assistant', text: 'assistant answer two with enough body text to fold away '.repeat(8) },
+    { kind: 'user', text: 'recent user message' },
+    { kind: 'assistant', text: 'recent assistant answer' },
+  ])
+  return session
 }
 
 interface CompressValue {
@@ -95,6 +115,7 @@ describe('compress tool', () => {
     expect(events.length).toBe(eventsBefore + 4)
     const records = deriveFoldRecords(events)
     expect(records).toHaveLength(1)
+    expect(value.savedTokens).toBe(records[0]!.foldedTokens - records[0]!.summaryTokens)
     // The surface no longer carries the folded originals.
     const nodes = [...foldSurface(events).nodes]
     for (const record of records) {
@@ -113,20 +134,70 @@ describe('compress tool', () => {
     expect(session.snapshotEvents().length).toBe(eventsBefore)
   })
 
+  it('refuses a fold whose summary does not save tokens before touching the log', async () => {
+    const session = Session.create(SessionId('compress-no-savings'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'assistant', text: 'a' },
+      { kind: 'user', text: 'b' },
+      { kind: 'assistant', text: 'c' },
+      { kind: 'user', text: 'recent user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
+    const eventsBefore = session.snapshotEvents().length
+    const { call } = await mounted()
+    const value = valueOf(await call(session, { summary: SUMMARY }))
+    expect(value.ok).toBe(false)
+    expect(value.reason).toContain('not save')
+    expect(typeof value.hint).toBe('string')
+    expect(session.snapshotEvents().length).toBe(eventsBefore)
+  })
+
   it('rejects a summary without an Open objectives line before touching the log', async () => {
     const session = plainSession('compress-no-objectives')
     const eventsBefore = session.snapshotEvents().length
     const { call } = await mounted()
     const value = valueOf(await call(session, {
-      summary: 'A detailed summary with plenty of characters, commands and paths, but no carry-forward line.',
+      summary: [
+        'Topic: fold feature',
+        'Decisions and constraints: a detailed summary with plenty of characters and paths',
+        'Files and line numbers: src/fold.ts:1',
+        'Commands and ids: none',
+        'Open questions and dead ends: none',
+      ].join('\n'),
     }))
     expect(value.ok).toBe(false)
     expect(value.reason).toContain('Open objectives')
     expect(session.snapshotEvents().length).toBe(eventsBefore)
   })
 
+  it('rejects a summary missing a required section before touching the log', async () => {
+    const session = plainSession('compress-missing-section')
+    const eventsBefore = session.snapshotEvents().length
+    const { call } = await mounted()
+    const value = valueOf(await call(session, {
+      summary: SUMMARY.replace('Commands and ids: none\n', ''),
+    }))
+    expect(value.ok).toBe(false)
+    expect(value.reason).toContain('Commands and ids')
+    expect(typeof value.hint).toBe('string')
+    expect(session.snapshotEvents().length).toBe(eventsBefore)
+  })
+
+  it('rejects a summary without a non-empty Topic line before touching the log', async () => {
+    const session = plainSession('compress-missing-topic')
+    const eventsBefore = session.snapshotEvents().length
+    const { call } = await mounted()
+    const value = valueOf(await call(session, {
+      summary: SUMMARY.replace('Topic: fold feature\n', ''),
+    }))
+    expect(value.ok).toBe(false)
+    expect(value.reason).toContain('Topic')
+    expect(session.snapshotEvents().length).toBe(eventsBefore)
+  })
+
   it('carries folded human user messages verbatim in the checkpoint', async () => {
-    const session = plainSession('compress-preserve-user')
+    const session = bigSession('compress-preserve-user')
     const { call } = await mounted()
     const value = valueOf(await call(session, { summary: SUMMARY }))
     expect(value.ok).toBe(true)
@@ -145,7 +216,7 @@ describe('compress tool', () => {
     const session = Session.create(SessionId('compress-preserve-sources'))
     addTurn(session, 1, [
       { kind: 'user', text: 'pinned first user' },
-      { kind: 'assistant', text: 'old assistant body to fold away' },
+      { kind: 'assistant', text: 'old assistant body to fold away '.repeat(12) },
     ])
     session.append('user/message', createUserMessage({
       content: [{ type: 'text', text: 'generated fold reminder that must not be preserved' }],
@@ -156,7 +227,7 @@ describe('compress tool', () => {
       source: { kind: 'agent-instructions' } as never,
     }), { surfaceOp: 'append' })
     addTurn(session, 2, [
-      { kind: 'assistant', text: 'second old assistant body to fold away' },
+      { kind: 'assistant', text: 'second old assistant body to fold away '.repeat(12) },
       { kind: 'user', text: 'recent user message' },
       { kind: 'assistant', text: 'recent assistant answer' },
     ])
@@ -177,9 +248,9 @@ describe('compress tool', () => {
     const session = Session.create(SessionId('compress-refold-preserve'))
     addTurn(session, 1, [
       { kind: 'user', text: 'pinned request' },
-      { kind: 'assistant', text: 'old assistant answer with plenty of body text to fold' },
+      { kind: 'assistant', text: 'old assistant answer with plenty of body text to fold '.repeat(20) },
       { kind: 'user', text: 'KEEP: never release without maintainer review' },
-      { kind: 'assistant', text: 'more old assistant answer body to fold away' },
+      { kind: 'assistant', text: 'more old assistant answer body to fold away '.repeat(20) },
       { kind: 'user', text: 'recent request' },
       { kind: 'assistant', text: 'recent answer' },
     ])
@@ -187,11 +258,20 @@ describe('compress tool', () => {
     expect(valueOf(await call(session, { summary: SUMMARY })).ok).toBe(true)
     addTurn(session, 2, [
       { kind: 'user', text: 'NEW: include the Windows test package' },
-      { kind: 'assistant', text: 'new assistant answer with enough body text to fold' },
+      { kind: 'assistant', text: 'new assistant answer with enough body text to fold '.repeat(20) },
       { kind: 'user', text: 'latest request' },
       { kind: 'assistant', text: 'latest answer' },
     ])
-    const second = valueOf(await call(session, { summary: 'Open objectives: ship the Windows test build.\n- Decision: second fold' }))
+    const second = valueOf(await call(session, {
+      summary: [
+        'Topic: Windows test build',
+        'Decisions and constraints: second fold',
+        'Files and line numbers: none',
+        'Commands and ids: none',
+        'Open questions and dead ends: none',
+        'Open objectives: ship the Windows test build.',
+      ].join('\n'),
+    }))
     expect(second.ok).toBe(true)
     const checkpoints = session.snapshotEvents().filter(event =>
       event.type === 'user/message' && (event.data.source as { kind?: string }).kind === 'compact-checkpoint')
@@ -227,12 +307,12 @@ describe('compress tool', () => {
   })
 
   it('renders a markdown confirmation carrying the saved tokens', async () => {
-    const session = plainSession('compress-render')
+    const session = bigSession('compress-render')
     const { ctx, call } = await mounted()
-    await call(session, { summary: SUMMARY })
+    const result = await call(session, { summary: SUMMARY })
+    const value = valueOf(result)
     const definition = [...ctx.tools.definitions()].find(tool => tool.name === 'compress')
     expect(definition).toBeDefined()
-    const value = valueOf(await call(session, { summary: `${SUMMARY} second fold with more text` }))
     const content = definition!.output.render({ summary: SUMMARY }, value as never)
     const text = JSON.stringify(content)
     expect(value.ok).toBe(true)
@@ -241,12 +321,67 @@ describe('compress tool', () => {
     expect(text).toContain('decompress')
   })
 
+  it('folds an explicit startSeq/endSeq range while leaving older and newer messages visible', async () => {
+    const session = Session.create(SessionId('compress-range'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'assistant', text: 'older assistant answer '.repeat(20) },
+      { kind: 'user', text: 'second user message' },
+      { kind: 'assistant', text: 'second big answer '.repeat(30) },
+      { kind: 'user', text: 'third user message' },
+      { kind: 'assistant', text: 'third big answer '.repeat(30) },
+      { kind: 'user', text: 'recent user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
+    const nodes = [...foldSurface(session.snapshotEvents()).nodes]
+    const { call } = await mounted()
+    const value = valueOf(await call(session, {
+      summary: SUMMARY,
+      startSeq: Number(nodes[2]),
+      endSeq: Number(nodes[5]),
+    }))
+    expect(value.ok).toBe(true)
+    expect(value.folded).toBe(4)
+    const after = [...foldSurface(session.snapshotEvents()).nodes]
+    expect(after).toContain(nodes[1])
+    expect(after).toContain(nodes[6])
+    expect(after).toContain(nodes[7])
+    for (const seq of nodes.slice(2, 6)) expect(after).not.toContain(seq)
+  })
+
+  it('refuses incomplete, keepLast-combined, and protected explicit ranges without writing', async () => {
+    const session = bigSession('compress-range-refusals')
+    const eventsBefore = session.snapshotEvents().length
+    const nodes = [...foldSurface(session.snapshotEvents()).nodes]
+    const { call } = await mounted()
+    const incomplete = valueOf(await call(session, { summary: SUMMARY, startSeq: Number(nodes[2]) }))
+    expect(incomplete.ok).toBe(false)
+    expect(incomplete.reason).toContain('startSeq and endSeq')
+    const combined = valueOf(await call(session, {
+      summary: SUMMARY,
+      keepLast: 2,
+      startSeq: Number(nodes[2]),
+      endSeq: Number(nodes[4]),
+    }))
+    expect(combined.ok).toBe(false)
+    expect(combined.reason).toContain('keepLast')
+    const protectedRange = valueOf(await call(session, {
+      summary: SUMMARY,
+      startSeq: Number(nodes[0]),
+      endSeq: Number(nodes[2]),
+    }))
+    expect(protectedRange.ok).toBe(false)
+    expect((protectedRange.reason ?? '').toLowerCase()).toContain('protected')
+    expect(typeof protectedRange.hint).toBe('string')
+    expect(session.snapshotEvents().length).toBe(eventsBefore)
+  })
+
   it('keeps the description byte-stable (cache anchor)', async () => {
     const { ctx } = await mounted()
     const definition = [...ctx.tools.definitions()].find(tool => tool.name === 'compress')
     expect(definition?.description).toBe(COMPRESS_DESCRIPTION)
     expect(COMPRESS_DESCRIPTION).toMatchInlineSnapshot(
-      '"Fold consumed conversation history into a compact summary to free context. Call this when older conversation is no longer needed verbatim - compress by need, not by percentage. Write the summary yourself: preserve full file paths with line numbers, commands, ids, verbatim user quotes labeled as history, decisions, and an Open objectives carry-forward line; drop dead-end exploration but keep its lesson in one line. The summary replaces everything older than the protected recent tail (keepLast); the first user message stays visible. Folding is reversible: decompress restores the originals and search_context finds them. One compress call per batch; make it count."',
+      '"Fold consumed conversation history into a compact structured summary to free context. Call this when older conversation is no longer needed verbatim - compress by need, not by percentage. Write the summary yourself with these required lines: Topic: <one-line subject>, Decisions and constraints:, Files and line numbers:, Commands and ids:, Open questions and dead ends:, and Open objectives: <what remains>. Preserve full file paths with line numbers, commands, ids, decisions, and verbatim user quotes labeled as history; drop dead-end exploration but keep its lesson in one line. By default the summary replaces everything older than the protected recent tail (keepLast) and keeps the first user message visible; pass startSeq and endSeq instead to fold an explicit contiguous visible range (seqs from search_context hits or acp_status fold ranges). A fold whose summary would not save tokens is refused. Folding is reversible: decompress reads originals back into the tool result (read-only) and search_context finds them; an empty search_context query lists the fold ledger. One compress call per batch; make it count."',
     )
   })
 })

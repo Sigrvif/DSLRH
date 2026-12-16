@@ -7,6 +7,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { deriveFoldRecords } from './fold.ts'
 import type { FoldRecord } from './fold.ts'
+import { formattedPreservedLabels, summaryPreview } from './summary.ts'
 import type { ResolvedFoldConfig } from './tools.ts'
 
 /** Tier thresholds shared by nudges and `acp_status`. */
@@ -104,6 +105,32 @@ export function usageLine(usage: FoldUsage): string {
 }
 
 /**
+ * One ledger line describing a fold's span, token delta, checkpoint, topic, and preserved labels.
+ * @param record - fold record derived from the log.
+ * @returns a single markdown-ish bullet line.
+ */
+export function foldLedgerLine(record: FoldRecord): string {
+  const count = record.shadowedSeqs.length
+  const first = record.shadowedSeqs[0]
+  const last = record.shadowedSeqs[count - 1]
+  const span = count === 0 || first === undefined || last === undefined
+    ? 'seqs none (0 msgs)'
+    : `seqs ${String(Number(first))}..${String(Number(last))} (${String(count)} msgs)`
+  const delta = record.foldedTokens - record.summaryTokens
+  const deltaText = delta >= 0 ? `saved ~${formatCount(delta)}` : `grew ~${formatCount(-delta)}`
+  const parts = [
+    `- ${record.foldId.slice(0, 8)}`,
+    span,
+    `folded ~${formatCount(record.foldedTokens)} -> summary ~${formatCount(record.summaryTokens)} (${deltaText})`,
+    `checkpoint seq ${String(Number(record.checkpointSeq))}`,
+    `topic: ${summaryPreview(record.summaryText)}`,
+  ]
+  const preserved = formattedPreservedLabels(record.summaryText)
+  if (preserved !== undefined) parts.push(`preserved: ${preserved}`)
+  return parts.join('  ')
+}
+
+/**
  * Render the full status report: usage line, fold ledger oldest-first, and
  * guidance from the same headroom-aware tiers as the fold nudges.
  * @param usage - from {@link foldUsage}.
@@ -117,7 +144,7 @@ export function renderStatus(usage: FoldUsage, config: FoldReminderPolicy): stri
   } else {
     lines.push(`Folds: ${String(usage.foldCount)} (folded ~${formatCount(usage.foldedTokens)} tokens)`)
     for (const record of usage.records) {
-      lines.push(`- ${record.foldId.slice(0, 8)}  folded ~${formatCount(record.foldedTokens)} -> summary ~${formatCount(record.summaryTokens)}  (checkpoint seq ${String(Number(record.checkpointSeq))})`)
+      lines.push(foldLedgerLine(record))
     }
   }
   const pressureTokens = usage.pressureTokens

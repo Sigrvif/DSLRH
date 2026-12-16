@@ -11,9 +11,11 @@
  */
 
 import type { SessionEvent, SessionSeq } from '@deepseek-ai/dsh-session'
+import type { Message } from '@deepseek-ai/dsh-llm'
 import { foldSurface } from '@deepseek-ai/dsh-session'
 import type { FoldRecord } from './fold.ts'
 import { messageOf } from './fold.ts'
+import { renderContentBlocks } from './render.ts'
 
 /** One scored search result. */
 export interface SearchHit {
@@ -47,12 +49,13 @@ function snippetAround(text: string, term: string): string {
   return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`
 }
 
-/** The text blocks of a message, joined. */
-function textOf(message: { content: readonly unknown[] } | undefined): string {
+/** All content blocks of a message rendered faithfully for indexing, preserving tool-result identity. */
+function textOf(message: Message | undefined): string {
   if (message === undefined) return ''
-  return message.content
-    .map(block => (typeof (block as { text?: unknown }).text === 'string' ? (block as { text: string }).text : ''))
-    .join('')
+  const body = renderContentBlocks(message.content)
+  if (message.role !== 'tool') return body
+  const label = `[tool result call=${String(message.toolCallId)}${message.isError === true ? ' error' : ''}]`
+  return body === '' ? label : `${label} ${body}`
 }
 
 /**

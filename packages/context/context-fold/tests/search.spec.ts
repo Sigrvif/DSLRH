@@ -61,6 +61,43 @@ describe('searchContext', () => {
     expect(hits.some(hit => hit.kind === 'message' && hit.snippet.includes('recent assistant answer'))).toBe(true)
   })
 
+  it('indexes tool-call names and arguments inside folded originals', () => {
+    const session = Session.create(SessionId('search-tool-call'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'call', callId: 'c1', text: 'calling read', arguments: '{"path":"src/SEARCH-ARGS.ts"}' },
+      { kind: 'result', callId: 'c1', text: 'tool output' },
+      { kind: 'user', text: 'second user message' },
+      { kind: 'assistant', text: 'assistant answer two with enough body text to fold' },
+      { kind: 'user', text: 'recent user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
+    folded(session, 'Open objectives: summary without the argument codeword')
+    const hits = searchOf(session, 'search-args')
+    expect(hits.length).toBeGreaterThan(0)
+    expect(hits[0]!.kind).toBe('fold')
+    expect(hits[0]!.snippet.toLowerCase()).toContain('search-args')
+    expect(hits[0]!.snippet.toLowerCase()).toContain('tool-call')
+  })
+
+  it('indexes tool-result call identity and error status inside folded originals', () => {
+    const session = Session.create(SessionId('search-tool-result-metadata'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'call', callId: 'c1', text: 'calling read' },
+      { kind: 'result', callId: 'c1', text: 'boom', isError: true },
+      { kind: 'user', text: 'second user message' },
+      { kind: 'assistant', text: 'assistant answer two with enough body text to fold' },
+      { kind: 'user', text: 'recent user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
+    folded(session, 'Open objectives: summary without the result metadata')
+    const hits = searchOf(session, 'error')
+    expect(hits.length).toBeGreaterThan(0)
+    expect(hits[0]!.kind).toBe('fold')
+    expect(hits[0]!.snippet.toLowerCase()).toContain('tool result call=c1 error')
+  })
+
   it('respects the limit and reports no hits for unrelated queries', () => {
     const session = plainSession('search-limit')
     folded(session, 'Open objectives: wire the QUASAR telemetry export')
@@ -138,5 +175,79 @@ describe('search_context tool', () => {
     const value = result.value as unknown as { ok: boolean; text: string }
     expect(value.ok).toBe(true)
     expect(value.text.toLowerCase()).toContain('no matches')
+  })
+
+  it('lists the fold ledger with previews for an empty query and caps at the limit', async () => {
+    const session = Session.create(SessionId('search-tool-list'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'assistant', text: 'assistant answer one with enough body text to fold' },
+      { kind: 'user', text: 'second user message' },
+      { kind: 'assistant', text: 'assistant answer two with enough body text to fold' },
+      { kind: 'user', text: 'recent user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
+    folded(session, 'Topic: first ledger fold\nDecisions and constraints: one\nOpen objectives: first fold')
+    addTurn(session, 2, [
+      { kind: 'user', text: 'new turn user message' },
+      { kind: 'assistant', text: 'new turn assistant answer with enough body text to fold' },
+      { kind: 'user', text: 'latest user message' },
+      { kind: 'assistant', text: 'latest assistant answer' },
+    ])
+    folded(session, 'Topic: second ledger fold\nDecisions and constraints: two\nOpen objectives: second fold')
+    const ctx = new Context()
+    contexts.push(ctx)
+    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolExecutor)
+    await ctx.plugin(SessionProjections)
+    await ctx.plugin(SandboxPolicy, { mode: 'danger-full-access' })
+    registerFoldTools(ctx, CONFIG)
+    const call = (query: string, limit?: number) => executeToolFixture(ctx, {
+      name: 'search_context',
+      arguments: limit === undefined ? { query } : { query, limit },
+      callId: ToolCallId('search-call'),
+      signal: new AbortController().signal,
+      agent: { session } as never,
+    })
+    const all = await call('   ')
+    if (all.isError) throw new Error(`search_context failed: ${JSON.stringify(all.content)}`)
+    const allValue = all.value as { ok?: boolean; hits?: SearchHit[]; text?: string }
+    expect(allValue.ok).toBe(true)
+    expect(allValue.hits ?? []).toHaveLength(2)
+    const allText = allValue.text ?? ''
+    expect(allText).toContain('first ledger fold')
+    expect(allText).toContain('second ledger fold')
+    expect(allText.indexOf('first ledger fold')).toBeLessThan(allText.indexOf('second ledger fold'))
+    const limited = await call('', 1)
+    if (limited.isError) throw new Error(`search_context failed: ${JSON.stringify(limited.content)}`)
+    const limitedValue = limited.value as { ok?: boolean; hits?: SearchHit[]; text?: string }
+    expect(limitedValue.hits ?? []).toHaveLength(1)
+    const limitedText = limitedValue.text ?? ''
+    expect(limitedText).toContain('1 more fold')
+    expect(limitedText).not.toContain('second ledger fold')
+  })
+
+  it('answers friendly guidance for an empty query when there are no folds', async () => {
+    const session = plainSession('search-tool-empty-list')
+    const ctx = new Context()
+    contexts.push(ctx)
+    await ctx.plugin(SystemPrompt)
+    await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolExecutor)
+    await ctx.plugin(SessionProjections)
+    await ctx.plugin(SandboxPolicy, { mode: 'danger-full-access' })
+    registerFoldTools(ctx, CONFIG)
+    const result = await executeToolFixture(ctx, {
+      name: 'search_context',
+      arguments: { query: '' },
+      callId: ToolCallId('search-call'),
+      signal: new AbortController().signal,
+      agent: { session } as never,
+    })
+    if (result.isError) throw new Error(`search_context failed: ${JSON.stringify(result.content)}`)
+    const value = result.value as { ok?: boolean; text?: string }
+    expect(value.ok).toBe(true)
+    expect((value.text ?? '').toLowerCase()).toContain('no folds yet')
   })
 })

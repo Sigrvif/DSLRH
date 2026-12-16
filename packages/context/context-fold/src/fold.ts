@@ -68,7 +68,7 @@ function textChars(message: Message): number {
 /** Hard refusal from fold planning. */
 export class FoldError extends Error {
   constructor(
-    readonly code: 'fold/nothing-foldable' | 'fold/too-small',
+    readonly code: 'fold/nothing-foldable' | 'fold/too-small' | 'fold/bad-range',
     message: string,
     readonly detail?: Record<string, unknown>,
   ) {
@@ -94,20 +94,224 @@ function callBlocks(message: Message): ToolCallShape[] {
     .map(block => ({ type: block.type, id: String(block.id) }))
 }
 
+/** Options for {@link planFold}. */
+export interface FoldPlanOptions {
+  /** Prefix-plan tail protection; omit when supplying an explicit range. */
+  keepLast?: number
+  /** Minimum foldable-range character count before the plan is accepted. */
+  minFoldChars: number
+  /** First visible message seq of an explicit contiguous range, inclusive. */
+  startSeq?: number
+  /** Last visible message seq of an explicit contiguous range, inclusive. */
+  endSeq?: number
+}
+
+function sourceKindAt(events: readonly SessionEvent[], seq: SessionSeq | undefined): unknown {
+  return (eventAt(events, seq)?.data as { source?: { kind?: unknown } } | undefined)?.source?.kind
+}
+
+function protectedIndices(events: readonly SessionEvent[], nodes: readonly SessionSeq[]): Set<number> {
+  const protectedSet = new Set<number>()
+  let index = 0
+  while (index < nodes.length) {
+    const role = messageOf(eventAt(events, nodes[index]))?.role
+    if (role !== 'system' && role !== 'developer') break
+    protectedSet.add(index)
+    index += 1
+  }
+  if (index < nodes.length && messageOf(eventAt(events, nodes[index]))?.role === 'user') {
+    protectedSet.add(index)
+  }
+  nodes.forEach((seq, nodeIndex) => {
+    if (sourceKindAt(events, seq) === 'skill-invocation') protectedSet.add(nodeIndex)
+  })
+  return protectedSet
+}
+
+function protectedLabel(events: readonly SessionEvent[], nodes: readonly SessionSeq[], index: number): string {
+  const seq = nodes[index]
+  if (sourceKindAt(events, seq) === 'skill-invocation') return 'skill invocation'
+  const role = messageOf(eventAt(events, seq))?.role
+  if (role === 'system' || role === 'developer') return `${role} prefix`
+  return 'first user task'
+}
+
+function validateRangePairs(
+  events: readonly SessionEvent[],
+  nodes: readonly SessionSeq[],
+  startIdx: number,
+  endIdx: number,
+): void {
+  const callIndexByCallId = new Map<string, number>()
+  const resultIndexByCallId = new Map<string, number>()
+  nodes.forEach((seq, index) => {
+    const message = messageOf(eventAt(events, seq))
+    if (message === undefined) return
+    if (message.role === 'assistant') {
+      for (const call of callBlocks(message)) {
+        if (!callIndexByCallId.has(call.id)) callIndexByCallId.set(call.id, index)
+      }
+    } else if (message.role === 'tool') {
+      resultIndexByCallId.set(String(message.toolCallId), index)
+    }
+  })
+  for (let index = startIdx; index <= endIdx; index += 1) {
+    const seq = nodes[index]
+    const message = messageOf(eventAt(events, seq))
+    if (message === undefined) continue
+    if (message.role === 'assistant') {
+      for (const call of callBlocks(message)) {
+        const resultIdx = resultIndexByCallId.get(call.id)
+        if (resultIdx === undefined) {
+          throw new FoldError(
+            'fold/bad-range',
+            `range includes pending tool call ${call.id} at seq ${String(Number(seq))} with no result; cannot fold it`,
+            { callId: call.id, seq: Number(seq) },
+          )
+        }
+        if (resultIdx < startIdx || resultIdx > endIdx) {
+          throw new FoldError(
+            'fold/bad-range',
+            `range splits tool call/result pair ${call.id} (call seq ${String(Number(seq))}, result seq ${String(Number(nodes[resultIdx]))}); include both or neither`,
+            { callId: call.id, callSeq: Number(seq), resultSeq: Number(nodes[resultIdx]) },
+          )
+        }
+      }
+    } else if (message.role === 'tool') {
+      const callId = String(message.toolCallId)
+      const callIdx = callIndexByCallId.get(callId)
+      if (callIdx === undefined) {
+        throw new FoldError(
+          'fold/bad-range',
+          `range includes tool result ${callId} at seq ${String(Number(seq))} without its visible call; include both or neither`,
+          { callId, resultSeq: Number(seq) },
+        )
+      }
+      if (callIdx < startIdx || callIdx > endIdx) {
+        throw new FoldError(
+          'fold/bad-range',
+          `range splits tool call/result pair ${callId} (call seq ${String(Number(nodes[callIdx]))}, result seq ${String(Number(seq))}); include both or neither`,
+          { callId, callSeq: Number(nodes[callIdx]), resultSeq: Number(seq) },
+        )
+      }
+    }
+  }
+}
+
+function rangeIndex(nodes: readonly SessionSeq[], value: number, label: string): number {
+  if (!Number.isSafeInteger(value)) {
+    throw new FoldError('fold/bad-range', `${label} must be a visible message seq (got ${String(value)})`, { [label]: value })
+  }
+  const index = nodes.findIndex(seq => Number(seq) === value)
+  if (index < 0) {
+    throw new FoldError('fold/bad-range', `${label} ${String(value)} is not a current visible message seq`, { [label]: value })
+  }
+  return index
+}
+
+function buildPlan(
+  events: readonly SessionEvent[],
+  nodes: readonly SessionSeq[],
+  startIdx: number,
+  endIdx: number,
+  minFoldChars: number,
+): FoldPlan {
+  const windowSeqs = nodes.slice(startIdx, endIdx + 1)
+  // Window endpoints are node-ORDER bounds; after earlier replacements a
+  // node's seq can exceed a later node's, so the skip scan spans the seq span.
+  const startSeq = windowSeqs[0] as SessionSeq
+  const endSeq = windowSeqs[windowSeqs.length - 1] as SessionSeq
+  const nodeSet = new Set(nodes.map(Number))
+  const skipped: string[] = []
+  for (let seq = Math.min(Number(startSeq), Number(endSeq)); seq <= Math.max(Number(startSeq), Number(endSeq)); seq += 1) {
+    if (!nodeSet.has(seq)) skipped.push(`seq ${String(seq)} is not a visible surface node (protocol event or already shadowed)`)
+  }
+  const messages = windowSeqs
+    .map(seq => messageOf(eventAt(events, seq)))
+    .filter((message): message is Message => message !== undefined)
+  if (messages.length === 0) throw new FoldError('fold/nothing-foldable', 'the selected range covers no messages')
+  const chars = messages.reduce((sum, message) => sum + textChars(message), 0)
+  if (chars < minFoldChars) {
+    throw new FoldError(
+      'fold/too-small',
+      `foldable range is ${String(chars)} chars, under the configured minimum of ${String(minFoldChars)}`,
+      { chars },
+    )
+  }
+  const foldedTokens = messages.reduce((sum, message) => sum + estimateMessage(message), 0)
+  return {
+    foldId: randomUUID(),
+    startSeq,
+    endSeq,
+    shadowedSeqs: [...windowSeqs],
+    foldedTokens,
+    skipped,
+  }
+}
+
+function planExplicitRange(
+  events: readonly SessionEvent[],
+  nodes: readonly SessionSeq[],
+  options: FoldPlanOptions,
+): FoldPlan {
+  const startSeq = options.startSeq as number
+  const endSeq = options.endSeq as number
+  const startIdx = rangeIndex(nodes, startSeq, 'startSeq')
+  const endIdx = rangeIndex(nodes, endSeq, 'endSeq')
+  if (startIdx > endIdx) {
+    throw new FoldError(
+      'fold/bad-range',
+      `startSeq ${String(startSeq)} comes after endSeq ${String(endSeq)} in the visible surface`,
+      { startSeq, endSeq },
+    )
+  }
+  const protectedSet = protectedIndices(events, nodes)
+  for (let index = startIdx; index <= endIdx; index += 1) {
+    if (!protectedSet.has(index)) continue
+    const seq = Number(nodes[index])
+    throw new FoldError(
+      'fold/bad-range',
+      `range covers protected message seq ${String(seq)} (${protectedLabel(events, nodes, index)}); adjust startSeq/endSeq`,
+      { seq },
+    )
+  }
+  validateRangePairs(events, nodes, startIdx, endIdx)
+  return buildPlan(events, nodes, startIdx, endIdx, options.minFoldChars)
+}
+
 /**
  * Plan a prefix fold over the visible surface: everything older than the last
  * `keepLast` visible messages, minus the pinned first user message, adjusted
  * so no tool call/result pair is split and no pending call is folded.
+ * Supplying `startSeq` and `endSeq` instead folds that explicit contiguous
+ * visible range, refusing protected messages and split tool pairs.
  * @param events - complete session log in seq order.
- * @param options - keepLast tail to protect (clamped ≥ 1) and minFoldChars gate.
+ * @param options - prefix tail protection or explicit range, plus the minFoldChars gate.
  * @returns the fold plan; throws {@link FoldError} on hard refusals.
  */
 export function planFold(
   events: readonly SessionEvent[],
-  options: { keepLast: number; minFoldChars: number },
+  options: FoldPlanOptions,
 ): FoldPlan {
+  const hasRange = options.startSeq !== undefined || options.endSeq !== undefined
+  if (hasRange) {
+    if (options.startSeq === undefined || options.endSeq === undefined) {
+      throw new FoldError('fold/bad-range', 'startSeq and endSeq must be provided together', {
+        startSeq: options.startSeq,
+        endSeq: options.endSeq,
+      })
+    }
+    if (options.keepLast !== undefined) {
+      throw new FoldError('fold/bad-range', 'startSeq/endSeq cannot be combined with keepLast; use one or the other', {
+        startSeq: options.startSeq,
+        endSeq: options.endSeq,
+        keepLast: options.keepLast,
+      })
+    }
+  }
   const { nodes } = foldSurface(events)
-  const keepLast = Math.max(1, options.keepLast)
+  if (hasRange) return planExplicitRange(events, nodes, options)
+  const keepLast = Math.max(1, options.keepLast ?? 8)
   const nothingFoldable = (): FoldError => new FoldError(
     'fold/nothing-foldable',
     `no foldable messages: ${String(nodes.length)} visible, keepLast ${String(keepLast)}`,
@@ -177,38 +381,7 @@ export function planFold(
     }
   }
   if (endIdx < startIdx) throw nothingFoldable()
-
-  const windowSeqs = nodes.slice(startIdx, endIdx + 1)
-  // Window endpoints are node-ORDER bounds; after earlier replacements a
-  // node's seq can exceed a later node's, so the skip scan spans the seq span.
-  const startSeq = windowSeqs[0] as SessionSeq
-  const endSeq = windowSeqs[windowSeqs.length - 1] as SessionSeq
-  const nodeSet = new Set(nodes.map(Number))
-  const skipped: string[] = []
-  for (let seq = Math.min(Number(startSeq), Number(endSeq)); seq <= Math.max(Number(startSeq), Number(endSeq)); seq += 1) {
-    if (!nodeSet.has(seq)) skipped.push(`seq ${String(seq)} is not a visible surface node (protocol event or already shadowed)`)
-  }
-  const messages = windowSeqs
-    .map(seq => messageOf(eventAt(events, seq)))
-    .filter((message): message is Message => message !== undefined)
-  if (messages.length === 0) throw nothingFoldable()
-  const chars = messages.reduce((sum, message) => sum + textChars(message), 0)
-  if (chars < options.minFoldChars) {
-    throw new FoldError(
-      'fold/too-small',
-      `foldable range is ${String(chars)} chars, under the configured minimum of ${String(options.minFoldChars)}`,
-      { chars },
-    )
-  }
-  const foldedTokens = messages.reduce((sum, message) => sum + estimateMessage(message), 0)
-  return {
-    foldId: randomUUID(),
-    startSeq,
-    endSeq,
-    shadowedSeqs: [...windowSeqs],
-    foldedTokens,
-    skipped,
-  }
+  return buildPlan(events, nodes, startIdx, endIdx, options.minFoldChars)
 }
 
 /** The turn currently open at the log tail, or null between turns (format rule: a numbered compaction owner must match the open turn). */

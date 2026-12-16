@@ -221,6 +221,137 @@ describe('planFold', () => {
       .toThrow(expect.objectContaining({ code: 'fold/too-small' }) as never)
   })
 
+  it('plans an explicit middle range without folding older or newer messages', () => {
+    const session = plainSession()
+    const nodes = surfaceSeqs(session)
+    const plan = planFold(session.snapshotEvents(), {
+      minFoldChars: 1,
+      startSeq: Number(nodes[2]),
+      endSeq: Number(nodes[4]),
+    })
+    expect(plan.shadowedSeqs).toEqual(nodes.slice(2, 5))
+    expect(plan.startSeq).toBe(nodes[2])
+    expect(plan.endSeq).toBe(nodes[4])
+    const { checkpointSeq } = appendFold(session, plan, [{ type: 'text', text: 'SUMMARY' }], {
+      summaryTokens: 3,
+      provider: 'p',
+      model: 'm',
+    })
+    const after = surfaceSeqs(session)
+    expect(after).toContain(nodes[0])
+    expect(after).toContain(nodes[1])
+    expect(after).toContain(nodes[5])
+    expect(after).toContain(checkpointSeq)
+    for (const seq of plan.shadowedSeqs) expect(after).not.toContain(seq)
+  })
+
+  it('refuses unknown, reversed, incomplete, or keepLast-combined explicit ranges', () => {
+    const session = plainSession()
+    const nodes = surfaceSeqs(session)
+    const events = session.snapshotEvents()
+    expect(() => planFold(events, { minFoldChars: 1, startSeq: 9999, endSeq: Number(nodes[2]) }))
+      .toThrow(expect.objectContaining({ code: 'fold/bad-range' }) as never)
+    expect(() => planFold(events, { minFoldChars: 1, startSeq: Number(nodes[4]), endSeq: Number(nodes[2]) }))
+      .toThrow(expect.objectContaining({ code: 'fold/bad-range' }) as never)
+    expect(() => planFold(events, { minFoldChars: 1, startSeq: Number(nodes[2]) }))
+      .toThrow(expect.objectContaining({ code: 'fold/bad-range' }) as never)
+    expect(() => planFold(events, {
+      minFoldChars: 1,
+      keepLast: 2,
+      startSeq: Number(nodes[2]),
+      endSeq: Number(nodes[4]),
+    })).toThrow(expect.objectContaining({ code: 'fold/bad-range' }) as never)
+  })
+
+  it('refuses explicit ranges covering the protected prefix, first user task, or a skill invocation', () => {
+    const plain = plainSession()
+    const plainNodes = surfaceSeqs(plain)
+    expect(() => planFold(plain.snapshotEvents(), {
+      minFoldChars: 1,
+      startSeq: Number(plainNodes[0]),
+      endSeq: Number(plainNodes[2]),
+    })).toThrow(expect.objectContaining({ code: 'fold/bad-range' }) as never)
+
+    const systemFirst = Session.create(SessionId('fold-range-system'))
+    systemFirst.append('system/message', { turn: 0, step: 0, message: createSystemMessage('You are a harness agent.') }, { surfaceOp: 'append' })
+    addTurn(systemFirst, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'assistant', text: 'assistant answer with body text' },
+      { kind: 'user', text: 'follow-up user message' },
+    ])
+    const systemNodes = surfaceSeqs(systemFirst)
+    expect(() => planFold(systemFirst.snapshotEvents(), {
+      minFoldChars: 1,
+      startSeq: Number(systemNodes[0]),
+      endSeq: Number(systemNodes[2]),
+    })).toThrow(expect.objectContaining({ code: 'fold/bad-range' }) as never)
+
+    const skill = Session.create(SessionId('fold-range-skill'))
+    addTurn(skill, 1, [{ kind: 'user', text: 'first user message stays visible' }])
+    skill.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: '<skill_content name="brainstorming">…' }],
+      source: { kind: 'skill-invocation', name: 'brainstorming', form: 'instructions' },
+    }), { surfaceOp: 'append' })
+    addTurn(skill, 2, [
+      { kind: 'assistant', text: 'assistant answer with body text' },
+      { kind: 'user', text: 'follow-up user message' },
+    ])
+    const skillNodes = surfaceSeqs(skill)
+    expect(() => planFold(skill.snapshotEvents(), {
+      minFoldChars: 1,
+      startSeq: Number(skillNodes[1]),
+      endSeq: Number(skillNodes[2]),
+    })).toThrow(expect.objectContaining({ code: 'fold/bad-range' }) as never)
+  })
+
+  it('refuses explicit ranges that split a tool call/result pair or include a pending call', () => {
+    const session = Session.create(SessionId('fold-range-pair'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'assistant', text: 'assistant answer one with body text' },
+      { kind: 'call', callId: 'c1' },
+      { kind: 'result', callId: 'c1' },
+      { kind: 'user', text: 'follow-up user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
+    const nodes = surfaceSeqs(session)
+    const callIndex = nodes.findIndex(seq => JSON.stringify(session.snapshotEvents()[seq]?.data).includes('"tool-call"'))
+    const resultIndex = nodes.findIndex(seq => session.snapshotEvents()[seq]?.type === 'tool/result')
+    expect(callIndex).toBeGreaterThanOrEqual(0)
+    expect(resultIndex).toBeGreaterThan(callIndex)
+    expect(() => planFold(session.snapshotEvents(), {
+      minFoldChars: 1,
+      startSeq: Number(nodes[callIndex]),
+      endSeq: Number(nodes[callIndex]),
+    })).toThrow(expect.objectContaining({ code: 'fold/bad-range' }) as never)
+    expect(() => planFold(session.snapshotEvents(), {
+      minFoldChars: 1,
+      startSeq: Number(nodes[resultIndex]),
+      endSeq: Number(nodes[resultIndex]),
+    })).toThrow(expect.objectContaining({ code: 'fold/bad-range' }) as never)
+    const pairPlan = planFold(session.snapshotEvents(), {
+      minFoldChars: 1,
+      startSeq: Number(nodes[callIndex]),
+      endSeq: Number(nodes[resultIndex]),
+    })
+    expect(pairPlan.shadowedSeqs).toEqual(nodes.slice(callIndex, resultIndex + 1))
+
+    const pending = Session.create(SessionId('fold-range-pending'))
+    addTurn(pending, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'assistant', text: 'assistant answer with body text' },
+      { kind: 'call', callId: 'c2' },
+    ], false)
+    const pendingNodes = surfaceSeqs(pending)
+    const pendingCall = pendingNodes.findIndex(seq => JSON.stringify(pending.snapshotEvents()[seq]?.data).includes('"tool-call"'))
+    expect(pendingCall).toBeGreaterThanOrEqual(0)
+    expect(() => planFold(pending.snapshotEvents(), {
+      minFoldChars: 1,
+      startSeq: Number(pendingNodes[pendingCall]),
+      endSeq: Number(pendingNodes[pendingCall]),
+    })).toThrow(expect.objectContaining({ code: 'fold/bad-range' }) as never)
+  })
+
   it('refuses when nothing is foldable', () => {
     const session = Session.create(SessionId('fold-empty'))
     addTurn(session, 1, [

@@ -61,6 +61,9 @@ interface DecompressValue {
   foldId?: string
   messageCount?: number
   content?: string
+  offset?: number
+  totalChars?: number
+  nextOffset?: number
   reason?: string
   hint?: string
 }
@@ -125,15 +128,72 @@ describe('decompress tool', () => {
     expect(value.hint).toContain('acp_status')
   })
 
-  it('truncates oversized originals with a notice naming search_context', async () => {
+  it('pages oversized originals with offsets and a continuation notice', async () => {
     const long = `The codeword is PINEAPPLE. ${'filler text '.repeat(400)}`
     const { session } = foldedSession('decompress-cap', SUMMARY, long)
     const { call } = await mounted({ ...CONFIG, decompressCapChars: 500 })
+    const firstResult = await call(session, {})
+    if (firstResult.isError) throw new Error(`decompress failed: ${JSON.stringify(firstResult.content)}`)
+    const first = valueOf(firstResult)
+    expect(first.ok).toBe(true)
+    expect(first.offset).toBe(0)
+    expect(first.totalChars).toBeGreaterThan(500)
+    expect(first.content!.length).toBeLessThanOrEqual(500)
+    expect(first.nextOffset).toBe(first.content!.length)
+    const firstText = JSON.stringify(firstResult.content)
+    expect(firstText).toContain('search_context')
+    expect(firstText).toContain(`offset ${String(first.nextOffset)}`)
+    let offset = 0
+    let gathered = ''
+    let pages = 0
+    while (true) {
+      const result = await call(session, { offset })
+      if (result.isError) throw new Error(`decompress failed: ${JSON.stringify(result.content)}`)
+      const value = valueOf(result)
+      expect(value.ok).toBe(true)
+      expect(value.offset).toBe(offset)
+      expect(value.content!.length).toBeLessThanOrEqual(500)
+      gathered += value.content ?? ''
+      pages += 1
+      if (value.nextOffset === undefined) break
+      expect(value.nextOffset).toBe(offset + (value.content?.length ?? 0))
+      offset = value.nextOffset
+      expect(pages).toBeLessThan(20)
+    }
+    expect(gathered).toContain('PINEAPPLE')
+    expect(gathered).toContain('filler text')
+  })
+
+  it('refuses negative and past-the-end offsets with guidance', async () => {
+    const { session } = foldedSession('decompress-bad-offset')
+    const { call } = await mounted()
+    const negative = valueOf(await call(session, { offset: -1 }))
+    expect(negative.ok).toBe(false)
+    expect(negative.reason).toContain('offset')
+    const beyond = valueOf(await call(session, { offset: 10_000_000 }))
+    expect(beyond.ok).toBe(false)
+    expect(beyond.reason).toContain('offset')
+  })
+
+  it('recovers tool-call arguments and tool-result identity from originals', async () => {
+    const session = Session.create(SessionId('decompress-tool-call'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'call', callId: 'c1', text: 'calling read', arguments: '{"path":"src/CALL-ARGS.ts"}' },
+      { kind: 'result', callId: 'c1', text: 'result output' },
+      { kind: 'user', text: 'second user message' },
+      { kind: 'assistant', text: 'assistant answer two with enough body text to fold' },
+      { kind: 'user', text: 'recent user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
+    const plan = planFold(session.snapshotEvents(), { keepLast: 2, minFoldChars: 1 })
+    appendFold(session, plan, [{ type: 'text', text: SUMMARY }], { summaryTokens: 8, provider: MODEL, model: MODEL })
+    const { call } = await mounted()
     const value = valueOf(await call(session, {}))
     expect(value.ok).toBe(true)
-    expect(value.content!.length).toBeLessThanOrEqual(700)
-    expect(value.content).toContain('search_context')
-    expect(value.content).toContain('truncated')
+    expect(value.content).toContain('[tool-call id=c1 name=read]')
+    expect(value.content).toContain('{"path":"src/CALL-ARGS.ts"}')
+    expect(value.content).toContain('[tool result call=c1]')
   })
 
   it('answers guidance when the session has no folds yet', async () => {

@@ -25,30 +25,30 @@ export function assistant(text: string) {
   })
 }
 
-export function assistantCall(callId: string, text = 'calling') {
+export function assistantCall(callId: string, text = 'calling', arguments_ = '{}') {
   return createMessage({
     role: 'assistant',
     content: [
       { type: 'text', text },
-      { type: 'tool-call', id: ToolCallId(callId), name: 'read', arguments: '{}' },
+      { type: 'tool-call', id: ToolCallId(callId), name: 'read', arguments: arguments_ },
     ],
     source: { kind: 'model', provider: MODEL, model: MODEL },
   })
 }
 
-export function toolResult(callId: string, text = 'tool output') {
+export function toolResult(callId: string, text = 'tool output', isError = false) {
   return createToolResultMessage({
     callId: ToolCallId(callId),
     content: [{ type: 'text', text }],
-    isError: false,
+    isError,
   })
 }
 
 export type TurnMessage =
   | { kind: 'user'; text: string }
   | { kind: 'assistant'; text: string }
-  | { kind: 'call'; callId: string; text?: string }
-  | { kind: 'result'; callId: string; text?: string }
+  | { kind: 'call'; callId: string; text?: string; arguments?: string }
+  | { kind: 'result'; callId: string; text?: string; isError?: boolean }
 
 export function addTurn(session: Session, turn: number, messages: readonly TurnMessage[], close = true) {
   session.append('turn/start', { turn })
@@ -60,10 +60,19 @@ export function addTurn(session: Session, turn: number, messages: readonly TurnM
     } else if (entry.kind === 'assistant') {
       session.append('assistant/message', { stream: [], turn, step, message: assistant(entry.text) }, { surfaceOp: 'append' })
     } else if (entry.kind === 'call') {
-      session.append('assistant/message', { stream: [], turn, step, message: assistantCall(entry.callId, entry.text ?? 'calling') }, { surfaceOp: 'append' })
-      session.append('tool/call', { turn, step, callId: ToolCallId(entry.callId), name: 'read', arguments: '{}' })
+      session.append('assistant/message', {
+        stream: [],
+        turn,
+        step,
+        message: assistantCall(entry.callId, entry.text ?? 'calling', entry.arguments ?? '{}'),
+      }, { surfaceOp: 'append' })
+      session.append('tool/call', { turn, step, callId: ToolCallId(entry.callId), name: 'read', arguments: entry.arguments ?? '{}' })
     } else {
-      session.append('tool/result', { turn, step, message: toolResult(entry.callId, entry.text ?? 'tool output') }, { surfaceOp: 'append' })
+      session.append('tool/result', {
+        turn,
+        step,
+        message: toolResult(entry.callId, entry.text ?? 'tool output', entry.isError ?? false),
+      }, { surfaceOp: 'append' })
     }
     session.append('step/end', { turn, step })
   }
