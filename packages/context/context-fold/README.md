@@ -45,11 +45,13 @@ Every knob has a documented default; the table shows the ones a composition most
 | `minSummaryChars` | `200` | Minimum summary length a model-written fold must produce. |
 | `decompressCapChars` | `24000` | Character cap on the originals one decompress call may read back. |
 | `searchLimit` | `8` | Maximum hits one `search_context` call may return. |
-| `nudgeGrowthTokens` | `30000` | Context growth in tokens that arms one growth nudge. |
+| `nudgeGrowthRatio` | `0.1` | New tokens since the baseline, as a fraction of the context window, that arms one growth nudge (~26k on 262k; 100k on 1M). |
 | `pressureNudgeRatio` | `0.75` | Visible-context pressure fraction that arms a pressure nudge. |
 | `nudgeAdviseRatio` | `0.4` | Usage fraction below which a fired nudge stays informational (while absolute usage is under `nudgeInfoMaxTokens`). |
 | `nudgeInfoMaxTokens` | `200000` | Absolute usage cap on the informational tier. |
-| `nudgeDemandRatio` | `0.7` | Usage fraction at or above which a nudge demands compression instead of suggesting it. |
+| `nudgeDemandRatio` | `0.7` | Usage fraction at or above which a nudge may demand compression instead of suggesting it. |
+| `nudgeDemandRemainingTokens` | `150000` | Maximum tokens remaining when a demand-tier nudge may fire. |
+| `nudgeUrgentRemainingTokens` | `64000` | Maximum tokens remaining when an urgent-tier nudge may fire. |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-context-fold) is the exhaustive source for every accepted field.
 
@@ -61,7 +63,7 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-`apply` mounts three effects: the static `context:fold` system-prompt section, the four tools, and the pre-step nudge listener. `compress` executes mid-turn: it plans the fold over the current log — protecting the configured recent tail, the pinned system/developer prefix, the first user message, and every skill invocation (the foldable window starts after the last one), and never splitting a tool call/result pair — then appends the checkpoint through the session's own surface-replacement machinery. Before appending, `compress` composes the model's summary with a deterministic verbatim block of the folded human user messages and workspace instructions (and any preserved block inherited from an earlier checkpoint), and refuses a summary that is under `minSummaryChars` or lacks an `Open objectives:` line. Gate refusals (nothing foldable, range too small, summary too short or missing objectives) return guidance values, never thrown errors, so the model can retry. Fold records are derived on demand from checkpoints marked `origin: 'model-fold'`, so no parallel state store exists. The nudge listener reads the token meter's pressure estimate and fires at most one notice per `nudgeGrowthTokens` of new growth or when pressure crosses `pressureNudgeRatio`; a landed fold re-arms the growth baseline, a substantial external shrink re-arms everything, and estimate drift re-arms nothing.
+`apply` mounts three effects: the static `context:fold` system-prompt section, the four tools, and the pre-step nudge listener. `compress` executes mid-turn: it plans the fold over the current log — protecting the configured recent tail, the pinned system/developer prefix, the first user message, and every skill invocation (the foldable window starts after the last one), and never splitting a tool call/result pair — then appends the checkpoint through the session's own surface-replacement machinery. Before appending, `compress` composes the model's summary with a deterministic verbatim block of the folded human user messages and workspace instructions (and any preserved block inherited from an earlier checkpoint), and refuses a summary that is under `minSummaryChars` or lacks an `Open objectives:` line. Gate refusals (nothing foldable, range too small, summary too short or missing objectives) return guidance values, never thrown errors, so the model can retry. Fold records are derived on demand from checkpoints marked `origin: 'model-fold'`, so no parallel state store exists. The nudge listener reads the token meter's pressure estimate and fires at most one notice per `nudgeGrowthRatio` of the window of new growth or when pressure crosses `pressureNudgeRatio`; a landed fold re-arms the growth baseline, a substantial external shrink re-arms everything, and estimate drift re-arms nothing. A reminder needs a known context window: with no window, neither growth nor pressure triggers it.
 
 | Source | Owns |
 |---|---|
@@ -87,7 +89,7 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 
 #### What the model sees
 
-Four tools appear on the session's tool surface — `compress` (a summary plus an optional `keepLast`), `decompress`, `search_context`, and `acp_status` — with descriptions that teach the discipline: compress by need rather than by percentage, one call per batch, keep-verbatim rules for paths, commands, ids, and user quotes. A static system-prompt section named `context:fold` carries the same philosophy on every request. A landed fold shows up as one framed user message — a preamble plus `<compacted-summary>` tags — telling the model the originals remain recoverable through `decompress`; inside the frame, a preserved-context block carries folded human user messages and workspace instructions verbatim ahead of the model's summary. Nudges arrive as short user-role notices whose wording escalates with measured usage, from informational through advisory and demanding to urgent at 90% of the window. `compress` answers with a receipt (fold id, estimated saved tokens, a usage line); refusals come back as guidance text rather than tool errors.
+Four tools appear on the session's tool surface — `compress` (a summary plus an optional `keepLast`), `decompress`, `search_context`, and `acp_status` — with descriptions that teach the discipline: compress by need rather than by percentage, one call per batch, keep-verbatim rules for paths, commands, ids, and user quotes. A static system-prompt section named `context:fold` carries the same philosophy on every request. A landed fold shows up as one framed user message — a preamble plus `<compacted-summary>` tags — telling the model the originals remain recoverable through `decompress`; inside the frame, a preserved-context block carries folded human user messages and workspace instructions verbatim ahead of the model's summary. Nudges arrive as short user-role notices whose wording escalates with measured usage, from informational through advisory and demanding to urgent; the demand and urgent tiers also require remaining tokens to fall under their configured caps, so a large window with ample headroom stays advisory at the same usage ratio. Each notice reports tokens free and names what set the growth baseline (a fold, session start, or a context reduction). `compress` answers with a receipt (fold id, estimated saved tokens, a usage line); refusals come back as guidance text rather than tool errors.
 
 ##### The `context:fold` section text (byte-stable)
 
@@ -121,6 +123,7 @@ The tool descriptions and the section are byte-stable prefix anchors, pinned by 
 - `decompress` reads fold originals through a configured character cap (`decompressCapChars`); longer folds truncate and point at `search_context`.
 - The engine's own compaction is not fold-aware; a checkpoint it writes is ordinary foldable content.
 - Nudge cadence state lives in memory per process, so a restart re-arms the growth clock without re-issuing a notice.
+- Growth and pressure reminders require a known context window; without one, no reminder fires (`acp_status` still reports usage and the fold ledger).
 
 <a id="dev-note"></a>
 ### Dev Note
@@ -128,6 +131,6 @@ The tool descriptions and the section are byte-stable prefix anchors, pinned by 
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-Fork addition (FORK.md §1): behavior adapted from the billion-context corpus (MIT + attribution term); the compression rules and their attribution live in `src/prompts.ts`, and the Plugins settings "Fork additions" tab names the source. The nudge defaults were re-tuned for small local models: one growth nudge per 30000 new tokens (about 11% of a 262k window) where the inherited 50000 read as one reminder and then silence, and the informational tier is additionally capped by `nudgeInfoMaxTokens` so a million-token window still escalates at real token counts. The `<compacted-summary>` framing constants are replicated locally because the upstream compaction constants live in a source-only subpath.
+Fork addition (FORK.md §1): behavior adapted from the billion-context corpus (MIT + attribution term); the compression rules and their attribution live in `src/prompts.ts`, and the Plugins settings "Fork additions" tab names the source. The nudge defaults are window-aware: one growth nudge per 10% of the context window of new tokens (about 26k on a 262k window, 100k on 1M), while demand and urgent wording are additionally gated by remaining-token caps (150k and 64k) so a large window with ample headroom stays advisory and the informational tier is capped by `nudgeInfoMaxTokens`. The `<compacted-summary>` framing constants are replicated locally because the upstream compaction constants live in a source-only subpath.
 
 </details>

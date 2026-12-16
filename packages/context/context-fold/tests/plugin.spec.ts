@@ -62,11 +62,20 @@ describe('context-fold plugin', () => {
       minSummaryChars: 200,
       decompressCapChars: 24000,
       searchLimit: 8,
-      nudgeGrowthTokens: 30000,
+      nudgeGrowthRatio: 0.1,
       pressureNudgeRatio: 0.75,
       nudgeAdviseRatio: 0.4,
       nudgeInfoMaxTokens: 200000,
       nudgeDemandRatio: 0.7,
+      nudgeDemandRemainingTokens: 150000,
+      nudgeUrgentRemainingTokens: 64000,
     })
+  })
+
+  it('rejects invalid nudge thresholds', () => {
+    expect(() => resolveConfig({ nudgeGrowthRatio: 0 })).toThrow(/nudgeGrowthRatio/u)
+    expect(() => resolveConfig({ pressureNudgeRatio: 1.1 })).toThrow(/pressureNudgeRatio/u)
+    expect(() => resolveConfig({ nudgeUrgentRemainingTokens: 200000 })).toThrow(/nudgeUrgentRemainingTokens/u)
+    expect(() => resolveConfig({ nudgeDemandRemainingTokens: 0 })).toThrow(/nudgeDemandRemainingTokens/u)
   })
 })

@@ -25,6 +25,7 @@ import type { ContextFormed, UserMessage } from '@deepseek-ai/dsh-llm'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { deriveFoldRecords } from './fold.ts'
+import { reminderTier } from './status.ts'
 import type { ResolvedFoldConfig } from './tools.ts'
 
 declare module '@deepseek-ai/dsh-llm' {
@@ -39,6 +40,8 @@ interface NudgeState {
   /** Pressure at the last fired nudge; absent until the first nudge or after an external-shrink reset. */
   lastNudgePressure: number | undefined
   foldCount: number
+  /** What last set the growth baseline, so the usage sentence never claims a fold that did not happen. */
+  baselineReason: 'start' | 'fold' | 'shrink'
 }
 
 const states = new Map<string, NudgeState>()
@@ -73,6 +76,7 @@ function decide(
     lastPressure: pressureTokens,
     lastNudgePressure: undefined,
     foldCount,
+    baselineReason: 'start',
   }
   if (foldCount !== state.foldCount) {
     // A model fold landed: growth restarts from the folded-down pressure, but
@@ -80,6 +84,7 @@ function decide(
     // fold must not nudge every step.
     state.baseline = pressureTokens
     state.foldCount = foldCount
+    state.baselineReason = 'fold'
   } else if (state.lastPressure - pressureTokens >= EXTERNAL_SHRINK_MIN_TOKENS
     && state.lastPressure - pressureTokens >= state.lastPressure * EXTERNAL_SHRINK_RATIO) {
     // The context shrank substantially with no model fold - engine compaction
@@ -88,58 +93,55 @@ function decide(
     // the module comment); they leave the baseline and the gate alone.
     state.baseline = pressureTokens
     state.lastNudgePressure = undefined
+    state.baselineReason = 'shrink'
   }
   state.lastPressure = pressureTokens
   states.set(id, state)
 
+  if (contextWindow === undefined || contextWindow <= 0) return undefined
   const growth = pressureTokens - state.baseline
-  const ratio = contextWindow === undefined ? undefined : pressureTokens / contextWindow
-  const triggered = growth >= config.nudgeGrowthTokens
-    || (ratio !== undefined && ratio >= config.pressureNudgeRatio)
+  const ratio = pressureTokens / contextWindow
+  const threshold = contextWindow * config.nudgeGrowthRatio
+  const triggered = growth >= threshold || ratio >= config.pressureNudgeRatio
   if (!triggered) return undefined
   if (state.lastNudgePressure !== undefined
-    && pressureTokens - state.lastNudgePressure < config.nudgeGrowthTokens) {
+    && pressureTokens - state.lastNudgePressure < threshold) {
     return undefined
   }
   state.lastNudgePressure = pressureTokens
 
-  const usage = contextWindow === undefined
-    ? `Context has grown by ~${formatTokens(growth)} tokens since the last fold.`
-    : `Context usage: ~${formatTokens(pressureTokens)} of ${formatTokens(contextWindow)} (${Math.floor((pressureTokens / contextWindow) * 100)}%), grown ~${formatTokens(Math.max(0, growth))} since the last fold.`
+  const remaining = Math.max(0, contextWindow - pressureTokens)
+  const baselineLabel = state.baselineReason === 'fold'
+    ? 'since the last fold'
+    : state.baselineReason === 'shrink'
+      ? 'since the last context reduction'
+      : 'since this session began'
+  const usage = `Context usage: ~${formatTokens(pressureTokens)} of ${formatTokens(contextWindow)} (${Math.floor(ratio * 100)}%), ~${formatTokens(remaining)} tokens free, grown ~${formatTokens(Math.max(0, growth))} ${baselineLabel}.`
   return nudgeMessage(
-    `${usage} ${nudgeInstruction(ratio, pressureTokens, config)}`,
-    `context ${ratio === undefined ? 'growth' : 'pressure'} nudge`,
+    `${usage} ${nudgeInstruction(reminderTier(pressureTokens, contextWindow, config), remaining)}`,
+    'context pressure nudge',
   )
 }
 
 /**
- * The reminder's urgency follows the measured usage. A flat "compress now"
- * at 15% of a large window made literal-minded small models fold needlessly
- * early, while the same gentle wording high in the window got ignored — so
- * the wording escalates: informational while the window is mostly free AND
- * the absolute usage is still small (a million-token window must escalate at
- * real token counts, not wait for 40% of itself), advisory once either bound
- * is crossed, demanding past the demand ratio, and urgent near the limit.
+ * The reminder's urgency follows the measured usage and remaining headroom:
+ * informational while the window is mostly free AND absolute usage is small,
+ * advisory with ample headroom, demanding only past the demand ratio AND under
+ * the remaining-token cap, and urgent near the limit AND under the urgent cap.
+ * A million-token window therefore stays advisory at 72% instead of being
+ * pushed to fold fresh context by a small-window ratio alone.
  */
-function nudgeInstruction(ratio: number | undefined, pressureTokens: number, config: ResolvedFoldConfig): string {
-  if (ratio !== undefined && ratio >= 0.9) {
-    return 'Call compress NOW: fold the oldest consumed ranges into a summary you write, keeping the protected tail.'
+function nudgeInstruction(tier: 'informational' | 'advisory' | 'demanding' | 'urgent', remaining: number): string {
+  if (tier === 'urgent') {
+    return `Call compress NOW: fold the oldest consumed ranges you no longer need verbatim, keeping the protected tail (one compress call per batch) — only ~${formatTokens(remaining)} tokens remain in the window. acp_status shows details.`
   }
-  if (ratio !== undefined && ratio >= config.nudgeDemandRatio) {
-    return 'Compress now, before producing more output: call compress on the oldest '
-      + 'consumed ranges (one compress call per batch). Do not postpone folding — '
-      + 'waiting makes the eventual cleanup lossier. acp_status shows details.'
+  if (tier === 'demanding') {
+    return `Compress the oldest consumed ranges you no longer need verbatim now (one compress call per batch). Only ~${formatTokens(remaining)} tokens remain in the window. acp_status shows details.`
   }
-  const informational = ratio !== undefined
-    && ratio < config.nudgeAdviseRatio
-    && pressureTokens < config.nudgeInfoMaxTokens
-  if (informational) {
-    return 'Context is accumulating; no action is needed yet. When it builds up, '
-      + 'you can call compress to fold consumed ranges into summaries you write — '
-      + 'the originals stay readable via decompress. acp_status shows details.'
+  if (tier === 'informational') {
+    return 'Context is accumulating; no action is needed yet. When older messages are no longer needed verbatim, you can call compress to fold them into a summary you write — the originals stay readable via decompress. acp_status shows details.'
   }
-  return 'Consider calling compress now: fold the oldest consumed ranges into a '
-    + 'summary you write (one compress call per batch). acp_status shows details.'
+  return 'Consider calling compress on older consumed ranges once you no longer need them verbatim (one compress call per batch). acp_status shows details.'
 }
 
 /**

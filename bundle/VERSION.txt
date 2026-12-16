@@ -1,3 +1,25 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.59 (2026-12-16, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Window-aware fold reminders (2.4.59, testing)
+                      The fixed 30k-token growth trigger is replaced
+                      by nudgeGrowthRatio (10% of the window:
+                      ~26k on 262k, 100k on 1M). Demand and urgent
+                      wording now require remaining-token caps
+                      (nudgeDemandRemainingTokens 150k,
+                      nudgeUrgentRemainingTokens 64k), so a 1M
+                      session at 72% stays advisory while a 262k
+                      session still becomes demanding around 70%.
+                      Each reminder reports tokens free, names the
+                      real baseline cause (last fold, session start,
+                      or context reduction), asks to fold only when
+                      details are no longer needed verbatim, and
+                      acp_status uses the same tiers. With an
+                      unknown window no growth or pressure reminder
+                      fires.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.58 (2026-12-16, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

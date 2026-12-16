@@ -44,28 +44,44 @@ const USAGE: FoldUsage = {
   records: [RECORD_A, RECORD_B],
 }
 
+const STATUS_POLICY = {
+  nudgeAdviseRatio: 0.4,
+  nudgeInfoMaxTokens: 200000,
+  nudgeDemandRatio: 0.7,
+  nudgeDemandRemainingTokens: 150000,
+  nudgeUrgentRemainingTokens: 64000,
+}
+
 describe('renderStatus', () => {
   it('formats usage, the fold ledger oldest-first, and healthy guidance', () => {
-    const text = renderStatus(USAGE, 0.75)
+    const text = renderStatus(USAGE, STATUS_POLICY)
     expect(text).toContain('12,000')
     expect(text).toContain('131,072')
+    expect(text).toContain('119,072 tokens free')
     expect(text).toContain('aaaaaaaa')
     expect(text.indexOf('aaaaaaaa')).toBeLessThan(text.indexOf('bbbbbbbb'))
     expect(text).toContain('healthy')
   })
 
   it('reports an idle ledger and an unknown window honestly', () => {
-    const text = renderStatus({ pressureTokens: 500, contextWindow: undefined, foldCount: 0, foldedTokens: 0, records: [] }, 0.75)
+    const text = renderStatus({ pressureTokens: 500, contextWindow: undefined, foldCount: 0, foldedTokens: 0, records: [] }, STATUS_POLICY)
     expect(text).toContain('No folds yet')
     expect(text).toContain('unknown')
   })
 
   it('flips to compress guidance at the pressure ratio and escalates wording near the limit', () => {
-    const filling = renderStatus({ ...USAGE, pressureTokens: 100000, contextWindow: 131072 }, 0.75)
+    const filling = renderStatus({ ...USAGE, pressureTokens: 100000, contextWindow: 131072 }, STATUS_POLICY)
     expect(filling).toContain('compress')
-    const critical = renderStatus({ ...USAGE, pressureTokens: 128000, contextWindow: 131072 }, 0.75)
+    const critical = renderStatus({ ...USAGE, pressureTokens: 128000, contextWindow: 131072 }, STATUS_POLICY)
     expect(critical.toLowerCase()).toContain('now')
     expect(critical).not.toContain('healthy')
+  })
+
+  it('keeps a large window healthy at 72% when plenty of headroom remains', () => {
+    const text = renderStatus({ ...USAGE, pressureTokens: 720000, contextWindow: 1000000 }, STATUS_POLICY)
+    expect(text).toContain('280,000 tokens free')
+    expect(text).toContain('healthy')
+    expect(text).not.toContain('NOW')
   })
 })
 
@@ -123,11 +139,13 @@ const CONFIG: ResolvedFoldConfig = {
   minSummaryChars: 20,
   decompressCapChars: 24000,
   searchLimit: 8,
-  nudgeGrowthTokens: 50000,
+  nudgeGrowthRatio: 0.1,
   pressureNudgeRatio: 0.75,
   nudgeAdviseRatio: 0.4,
   nudgeInfoMaxTokens: 200000,
   nudgeDemandRatio: 0.7,
+  nudgeDemandRemainingTokens: 150000,
+  nudgeUrgentRemainingTokens: 64000,
 }
 
 async function mounted() {

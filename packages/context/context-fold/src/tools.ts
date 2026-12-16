@@ -45,8 +45,8 @@ export interface ResolvedFoldConfig {
   decompressCapChars: number
   /** Maximum hits one search_context call may return. */
   searchLimit: number
-  /** Context growth in tokens that arms one growth nudge. */
-  nudgeGrowthTokens: number
+  /** Context growth as a fraction of the window that arms one growth nudge. */
+  nudgeGrowthRatio: number
   /** Visible-context pressure fraction that arms a pressure nudge. */
   pressureNudgeRatio: number
   /**
@@ -62,6 +62,10 @@ export interface ResolvedFoldConfig {
    * instead of suggesting it; past 0.9 the wording turns urgent.
    */
   nudgeDemandRatio: number
+  /** Maximum tokens remaining when a demand-tier nudge may fire. */
+  nudgeDemandRemainingTokens: number
+  /** Maximum tokens remaining when an urgent-tier nudge may fire. */
+  nudgeUrgentRemainingTokens: number
 }
 
 /** The compress tool's canonical value: a fold receipt or gate guidance. */
@@ -332,7 +336,7 @@ function acpStatusTool(ctx: Context, config: ResolvedFoldConfig): ToolDefinition
         throw new Error('context-fold acp_status: no agent session on the execution context; status runs only inside an agent turn')
       }
       const usage: FoldUsage = await foldUsage(ctx, session)
-      return { ok: true, text: renderStatus(usage, config.pressureNudgeRatio) }
+      return { ok: true, text: renderStatus(usage, config) }
     },
   })
 }

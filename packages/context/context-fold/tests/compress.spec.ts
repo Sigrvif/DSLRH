@@ -27,11 +27,13 @@ const CONFIG: ResolvedFoldConfig = {
   minSummaryChars: 20,
   decompressCapChars: 24000,
   searchLimit: 8,
-  nudgeGrowthTokens: 50000,
+  nudgeGrowthRatio: 0.1,
   pressureNudgeRatio: 0.75,
   nudgeAdviseRatio: 0.4,
   nudgeInfoMaxTokens: 200000,
   nudgeDemandRatio: 0.7,
+  nudgeDemandRemainingTokens: 150000,
+  nudgeUrgentRemainingTokens: 64000,
 }
 
 const SUMMARY = 'Open objectives: ship the fold feature.\n- Decision: folds are model-driven checkpoints\n- File: src/fold.ts:1'

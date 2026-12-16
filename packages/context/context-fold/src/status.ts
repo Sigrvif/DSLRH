@@ -7,6 +7,32 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Session } from '@deepseek-ai/dsh-session'
 import { deriveFoldRecords } from './fold.ts'
 import type { FoldRecord } from './fold.ts'
+import type { ResolvedFoldConfig } from './tools.ts'
+
+/** Tier thresholds shared by nudges and `acp_status`. */
+export type FoldReminderPolicy = Pick<ResolvedFoldConfig,
+  'nudgeAdviseRatio' | 'nudgeInfoMaxTokens' | 'nudgeDemandRatio'
+  | 'nudgeDemandRemainingTokens' | 'nudgeUrgentRemainingTokens'>
+
+/**
+ * Which reminder tier applies to a measured pressure.
+ * @param pressureTokens - projected visible context tokens.
+ * @param contextWindow - model context window.
+ * @param config - tier thresholds from the fold configuration.
+ * @returns informational, advisory, demanding, or urgent.
+ */
+export function reminderTier(
+  pressureTokens: number,
+  contextWindow: number,
+  config: FoldReminderPolicy,
+): 'informational' | 'advisory' | 'demanding' | 'urgent' {
+  const ratio = pressureTokens / contextWindow
+  const remaining = Math.max(0, contextWindow - pressureTokens)
+  if (ratio < config.nudgeAdviseRatio && pressureTokens < config.nudgeInfoMaxTokens) return 'informational'
+  if (ratio >= 0.9 && remaining <= config.nudgeUrgentRemainingTokens) return 'urgent'
+  if (ratio >= config.nudgeDemandRatio && remaining <= config.nudgeDemandRemainingTokens) return 'demanding'
+  return 'advisory'
+}
 
 /** Everything acp_status and nudges report, derived live. */
 export interface FoldUsage {
@@ -71,17 +97,20 @@ export function usageLine(usage: FoldUsage): string {
   const ratio = usage.pressureTokens !== undefined && usage.contextWindow !== undefined
     ? ` (${Math.floor((usage.pressureTokens / usage.contextWindow) * 100)}%)`
     : ''
-  return `Context now: ${used} of ${window}${ratio}`
+  const free = usage.pressureTokens !== undefined && usage.contextWindow !== undefined
+    ? `, ~${formatCount(Math.max(0, usage.contextWindow - usage.pressureTokens))} tokens free`
+    : ''
+  return `Context now: ${used} of ${window}${ratio}${free}`
 }
 
 /**
  * Render the full status report: usage line, fold ledger oldest-first, and
- * guidance that flips at the configured pressure ratio.
+ * guidance from the same headroom-aware tiers as the fold nudges.
  * @param usage - from {@link foldUsage}.
- * @param pressureNudgeRatio - ratio at which guidance turns to compress advice.
+ * @param config - tier thresholds from the fold configuration.
  * @returns markdown-ish plain text for the acp_status tool result.
  */
-export function renderStatus(usage: FoldUsage, pressureNudgeRatio: number): string {
+export function renderStatus(usage: FoldUsage, config: FoldReminderPolicy): string {
   const lines: string[] = [usageLine(usage)]
   if (usage.records.length === 0) {
     lines.push('No folds yet.')
@@ -91,17 +120,20 @@ export function renderStatus(usage: FoldUsage, pressureNudgeRatio: number): stri
       lines.push(`- ${record.foldId.slice(0, 8)}  folded ~${formatCount(record.foldedTokens)} -> summary ~${formatCount(record.summaryTokens)}  (checkpoint seq ${String(Number(record.checkpointSeq))})`)
     }
   }
-  const ratio = usage.pressureTokens !== undefined && usage.contextWindow !== undefined
-    ? usage.pressureTokens / usage.contextWindow
-    : undefined
-  if (ratio === undefined) {
+  const pressureTokens = usage.pressureTokens
+  const contextWindow = usage.contextWindow
+  if (pressureTokens === undefined || contextWindow === undefined || contextWindow <= 0) {
     lines.push('Guidance: window size unknown; fold by need, not by percentage.')
-  } else if (ratio >= 0.9) {
-    lines.push('Guidance: context is nearly full - call compress NOW on the oldest consumed ranges; keep the protected tail.')
-  } else if (ratio >= pressureNudgeRatio) {
-    lines.push('Guidance: context is filling - call compress on consumed ranges before it gets tight.')
   } else {
-    lines.push('Guidance: healthy - keep folding by need, not by percentage.')
+    const remaining = Math.max(0, contextWindow - pressureTokens)
+    const tier = reminderTier(pressureTokens, contextWindow, config)
+    if (tier === 'urgent') {
+      lines.push(`Guidance: context is nearly full (~${formatCount(remaining)} tokens free) - call compress NOW on the oldest consumed ranges; keep the protected tail.`)
+    } else if (tier === 'demanding') {
+      lines.push(`Guidance: context is filling (~${formatCount(remaining)} tokens free) - call compress on the oldest consumed ranges you no longer need verbatim.`)
+    } else {
+      lines.push('Guidance: healthy - fold older consumed ranges when you no longer need them verbatim.')
+    }
   }
   return lines.join('\n')
 }

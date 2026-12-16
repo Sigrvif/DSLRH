@@ -897,8 +897,8 @@ export interface ResolvedFoldConfig {
   decompressCapChars: number
   /** Maximum hits one search_context call may return. */
   searchLimit: number
-  /** Context growth in tokens that arms one growth nudge. */
-  nudgeGrowthTokens: number
+  /** Context growth as a fraction of the window that arms one growth nudge. */
+  nudgeGrowthRatio: number
   /** Visible-context pressure fraction that arms a pressure nudge. */
   pressureNudgeRatio: number
   /**
@@ -914,6 +914,10 @@ export interface ResolvedFoldConfig {
    * instead of suggesting it; past 0.9 the wording turns urgent.
    */
   nudgeDemandRatio: number
+  /** Maximum tokens remaining when a demand-tier nudge may fire. */
+  nudgeDemandRemainingTokens: number
+  /** Maximum tokens remaining when an urgent-tier nudge may fire. */
+  nudgeUrgentRemainingTokens: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-context-fold -->

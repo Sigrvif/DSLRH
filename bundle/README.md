@@ -274,6 +274,23 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Window-aware fold reminders (2.4.59, testing build)
+
+The fold reminder cadence and wording were tuned for 262k small-model
+windows: a fixed 30k-token growth trigger is ~11% of that window but only
+~3% of a 1M window, and a 1M session at 72% with ample headroom still got
+“Compress now… waiting makes the eventual cleanup lossier.” `nudgeGrowthTokens`
+is replaced by `nudgeGrowthRatio` (default **10% of the context window** —
+about 26k on 262k and 100k on 1M). Demand and urgent wording now require
+both their usage ratio and a remaining-token cap
+(`nudgeDemandRemainingTokens` 150k, `nudgeUrgentRemainingTokens` 64k), so a
+1M window stays advisory at 72% while a 262k window still becomes demanding
+around 70%. Each notice reports tokens free and names what set the baseline
+(last fold, session start, or a substantial context reduction), and asks to
+fold consumed ranges once details are no longer needed verbatim.
+`acp_status` uses the same tiers and reports the tokens-free figure; when the
+context window is unknown no growth or pressure reminder fires.
+
 ## Restore original expands mid-history folds (2.4.58, testing build)
 
 The Windows 2.4.57 pass confirmed the BOM broker fix, named

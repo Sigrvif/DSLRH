@@ -21,23 +21,25 @@ const CONFIG: ResolvedFoldConfig = {
   minSummaryChars: 20,
   decompressCapChars: 24000,
   searchLimit: 8,
-  nudgeGrowthTokens: 50000,
+  nudgeGrowthRatio: 0.1,
   pressureNudgeRatio: 0.75,
   nudgeAdviseRatio: 0.4,
   nudgeInfoMaxTokens: 200000,
   nudgeDemandRatio: 0.7,
+  nudgeDemandRemainingTokens: 150000,
+  nudgeUrgentRemainingTokens: 64000,
 }
 
 const SIGNAL = new AbortController().signal
 
 let pressure = 0
-let window = 100000
+let window: number | undefined = 100000
 
-async function mounted() {
+async function mounted(contextWindow: number | null = 100000) {
   const ctx = new Context()
   contexts.push(ctx)
   pressure = 0
-  window = 100000
+  window = contextWindow ?? undefined
   ctx.provide('tokenMeter', {
     contextPressure: () => ({ pressureTokens: pressure, contextWindow: window }),
   } as unknown as TokenMeter)
@@ -57,25 +59,28 @@ function nudges(decision: PreStepDecision): number {
 }
 
 describe('installNudge', () => {
-  it('stays silent below the growth threshold', async () => {
+  it('uses a window-relative growth threshold', async () => {
     const { step } = await mounted()
+    window = 1000000
     const session = plainSession('nudge-quiet')
     await step(session)
-    pressure = 30000
+    pressure = 99999
     expect(nudges(await step(session))).toBe(0)
+    pressure = 100000
+    expect(nudges(await step(session))).toBe(1)
   })
 
   it('nudges once when growth crosses the threshold, not again without new growth', async () => {
     const { step } = await mounted()
     const session = plainSession('nudge-growth')
     await step(session)
-    pressure = 60000
+    pressure = 15000
     const decision = await step(session)
     expect(nudges(decision)).toBe(1)
     const text = JSON.stringify(decision.kind === 'enter' ? decision.messages : [])
     expect(text).toContain('compress')
     expect(nudges(await step(session))).toBe(0)
-    pressure = 65000
+    pressure = 20000
     expect(nudges(await step(session))).toBe(0)
   })
 
@@ -83,9 +88,11 @@ describe('installNudge', () => {
     const { step } = await mounted()
     const session = plainSession('nudge-rearm')
     await step(session)
-    pressure = 60000
+    pressure = 15000
     await step(session)
-    pressure = 115000
+    pressure = 24999
+    expect(nudges(await step(session))).toBe(0)
+    pressure = 25000
     expect(nudges(await step(session))).toBe(1)
   })
 
@@ -95,7 +102,9 @@ describe('installNudge', () => {
     pressure = 80000
     const fillingDecision = await step(filling)
     expect(nudges(fillingDecision)).toBe(1)
-    expect(JSON.stringify(fillingDecision.kind === 'enter' ? fillingDecision.messages : [])).not.toContain('NOW')
+    const fillingText = JSON.stringify(fillingDecision.kind === 'enter' ? fillingDecision.messages : [])
+    expect(fillingText).not.toContain('NOW')
+    expect(fillingText).toContain('tokens remain in the window')
 
     const critical = plainSession('nudge-critical')
     pressure = 92000
@@ -128,17 +137,53 @@ describe('installNudge', () => {
     pressure = 160000
     const adviseDecision = await step(advise)
     const adviseText = JSON.stringify(adviseDecision.kind === 'enter' ? adviseDecision.messages : [])
-    expect(adviseText).toContain('Consider calling compress now')
+    expect(adviseText).toContain('Consider calling compress on older consumed ranges once you no longer need them verbatim')
 
-    // 80%: demanding - imperative, with a named consequence for ignoring it.
+    // 80%: demanding - imperative, naming the remaining headroom.
     const demand = plainSession('nudge-tier-demand')
     pressure = 2000
     await step(demand)
     pressure = 240000
     const demandDecision = await step(demand)
     const demandText = JSON.stringify(demandDecision.kind === 'enter' ? demandDecision.messages : [])
-    expect(demandText).toContain('Compress now, before producing more output')
-    expect(demandText).toContain('Do not postpone folding')
+    expect(demandText).toContain('Compress the oldest consumed ranges you no longer need verbatim now')
+    expect(demandText).toContain('tokens remain in the window')
+    expect(demandText).not.toContain('Do not postpone folding')
+  })
+
+  it('keeps a million-token window advisory at 72% and gates demand on headroom', async () => {
+    const { step } = await mounted()
+    window = 1000000
+    const advisory = plainSession('nudge-large-advisory')
+    await step(advisory)
+    pressure = 720000
+    const advisoryDecision = await step(advisory)
+    expect(nudges(advisoryDecision)).toBe(1)
+    const advisoryText = JSON.stringify(advisoryDecision.kind === 'enter' ? advisoryDecision.messages : [])
+    expect(advisoryText).toContain('Consider calling compress')
+    expect(advisoryText).not.toContain('Compress the oldest consumed ranges')
+    expect(advisoryText).toContain('280,000 tokens free')
+
+    const demand = plainSession('nudge-large-demand')
+    pressure = 0
+    await step(demand)
+    pressure = 850000
+    const demandDecision = await step(demand)
+    expect(nudges(demandDecision)).toBe(1)
+    const demandText = JSON.stringify(demandDecision.kind === 'enter' ? demandDecision.messages : [])
+    expect(demandText).toContain('Compress the oldest consumed ranges you no longer need verbatim now')
+    expect(demandText).toContain('150,000 tokens remain in the window')
+    expect(demandText).not.toContain('NOW')
+
+    const urgent = plainSession('nudge-large-urgent')
+    pressure = 0
+    await step(urgent)
+    pressure = 936000
+    const urgentDecision = await step(urgent)
+    expect(nudges(urgentDecision)).toBe(1)
+    const urgentText = JSON.stringify(urgentDecision.kind === 'enter' ? urgentDecision.messages : [])
+    expect(urgentText).toContain('NOW')
+    expect(urgentText).toContain('64,000 tokens remain in the window')
   })
 
   it('stops being informational on absolute token count, not just ratio', async () => {
@@ -153,7 +198,7 @@ describe('installNudge', () => {
     pressure = 250000
     const decision = await step(large)
     const text = JSON.stringify(decision.kind === 'enter' ? decision.messages : [])
-    expect(text).toContain('Consider calling compress now')
+    expect(text).toContain('Consider calling compress on older consumed ranges once you no longer need them verbatim')
     expect(text).not.toContain('no action is needed yet')
   })
 
@@ -170,7 +215,34 @@ describe('installNudge', () => {
     expect(nudges(await step(session))).toBe(0)
     // Growth accrues from the new baseline.
     pressure = 115000
-    expect(nudges(await step(session))).toBe(1)
+    const decision = await step(session)
+    expect(nudges(decision)).toBe(1)
+    const text = JSON.stringify(decision.kind === 'enter' ? decision.messages : [])
+    expect(text).toContain('since the last fold')
+  })
+
+  it('names session start and external-shrink baselines honestly', async () => {
+    const { step } = await mounted()
+    const started = plainSession('nudge-baseline-start')
+    await step(started)
+    pressure = 15000
+    const startDecision = await step(started)
+    const startText = JSON.stringify(startDecision.kind === 'enter' ? startDecision.messages : [])
+    expect(startText).toContain('since this session began')
+    expect(startText).not.toContain('since the last fold')
+
+    const shrunk = plainSession('nudge-baseline-shrink')
+    pressure = 0
+    await step(shrunk)
+    pressure = 60000
+    await step(shrunk)
+    pressure = 30000
+    await step(shrunk)
+    pressure = 60000
+    const shrinkDecision = await step(shrunk)
+    expect(nudges(shrinkDecision)).toBe(1)
+    const shrinkText = JSON.stringify(shrinkDecision.kind === 'enter' ? shrinkDecision.messages : [])
+    expect(shrinkText).toContain('since the last context reduction')
   })
 
   it('does not re-nudge on the ratio path without new growth after a fold', async () => {
@@ -233,5 +305,13 @@ describe('installNudge', () => {
       () => Promise.resolve({ kind: 'enter' as const, messages: [] as UserMessage[] }),
     )
     expect(nudges(decision)).toBe(0)
+  })
+
+  it('does not nudge on growth when the window is unknown', async () => {
+    const { step } = await mounted(null)
+    const session = plainSession('nudge-unknown-window')
+    await step(session)
+    pressure = 500000
+    expect(nudges(await step(session))).toBe(0)
   })
 })
