@@ -23,7 +23,7 @@
  */
 
 import { INVALID_CREDENTIAL_CODE, LlmError, normalizeApiKey } from '@deepseek-ai/dsh-llm'
-import type { LlmDiscoveredModel, LlmModelDiscoveryOperation } from '@deepseek-ai/dsh-llm'
+import type { LlmDiscoveredModel, LlmModelDiscoveryOperation, ModelModality } from '@deepseek-ai/dsh-llm'
 import { attributionHeaders } from '@deepseek-ai/dsh-llm'
 import { catalogModels } from './catalog.ts'
 
@@ -68,6 +68,15 @@ interface ListingTopProvider {
   max_completion_tokens?: unknown
 }
 
+/** Input modalities reported by OpenRouter/SLR-style architectures or models.dev-style entries. */
+interface ListingArchitecture {
+  input_modalities?: unknown
+}
+
+interface ListingModalities {
+  input?: unknown
+}
+
 /** One entry of a supported `GET /models` reply. */
 interface ListingEntry {
   id?: unknown
@@ -85,6 +94,9 @@ interface ListingEntry {
   maxTokens?: unknown
   limit?: ListingLimit | null
   top_provider?: ListingTopProvider | null
+  architecture?: ListingArchitecture | null
+  modalities?: ListingModalities | null
+  input_modalities?: unknown
 }
 
 /** A positive integer field of a listing entry, or `undefined` when absent or unusable. */
@@ -99,6 +111,26 @@ function capacity(...candidates: readonly unknown[]): number | undefined {
 function label(...candidates: readonly unknown[]): string | undefined {
   for (const candidate of candidates) {
     if (typeof candidate === 'string' && candidate.length > 0) return candidate
+  }
+  return undefined
+}
+
+/**
+ * The supported input modalities a listing entry discloses, or undefined when
+ * it declares none. Gateways spell the field differently; SLR Runtime and
+ * OpenRouter use `architecture.input_modalities`, models.dev uses
+ * `modalities.input`, and some OpenAI-compatible servers expose a top-level
+ * `input_modalities`.
+ */
+function inputModalities(...candidates: readonly unknown[]): ModelModality[] | undefined {
+  for (const candidate of candidates) {
+    if (!Array.isArray(candidate)) continue
+    const found: ModelModality[] = []
+    for (const value of candidate) {
+      if (typeof value !== 'string' || (value !== 'text' && value !== 'image')) continue
+      if (!found.includes(value)) found.push(value)
+    }
+    if (found.length > 0) return found
   }
   return undefined
 }
@@ -219,11 +251,19 @@ function readListing(body: unknown): LlmDiscoveredModel[] {
       entry?.limit?.output,
       entry?.top_provider?.max_completion_tokens,
     )
+    // fork(slr-runtime): adopt listing-declared input modalities so fetched
+    // SLR Runtime vision models pre-check Image instead of needing a manual fix.
+    const modalities = inputModalities(
+      entry?.architecture?.input_modalities,
+      entry?.modalities?.input,
+      entry?.input_modalities,
+    )
     models.push({
       id,
       name,
       ...contextWindow === undefined ? {} : { contextWindow },
       ...maxTokens === undefined ? {} : { maxTokens },
+      ...modalities === undefined ? {} : { inputModalities: modalities },
     })
   }
   return models

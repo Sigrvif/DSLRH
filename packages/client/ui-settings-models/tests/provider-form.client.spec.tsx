@@ -1183,6 +1183,37 @@ describe('hand-declared providers', () => {
     expect(screen.getByLabelText<HTMLSelectElement>(en.customApi).value).toBe('')
   })
 
+  it('lets a stored SLR Runtime model declare reasoning levels without probing a catalog', async () => {
+    const discover = vi.fn(() => Promise.resolve(ok([])))
+    const { mutate } = await mountSection({
+      discover,
+      providers: {
+        'slr-runtime': {
+          api: 'openai-completions',
+          baseURL: 'http://127.0.0.1:1234/v1',
+          apiKeyEnv: 'SLR_RUNTIME_API_KEY',
+          models: [{ id: 'qwen.gguf' }],
+        },
+      },
+    })
+    openEditor('slr-runtime')
+    await waitFor(() => { expect(screen.getByText(en.fetchModels)).toBeTruthy() })
+    expect(discover).not.toHaveBeenCalled()
+    expandModel(1)
+    const reasoning = within(screen.getByRole('group', { name: `${en.modelReasoning} 1` }))
+    fireEvent.click(reasoning.getByRole('switch'))
+    fireEvent.click(screen.getByText(en.apply))
+    await waitFor(() => { expect(mutate).toHaveBeenCalled() })
+    expect(firstMutate(mutate).ops).toEqual([{
+      op: 'set',
+      path: ['providers', 'slr-runtime', 'models'],
+      value: [{
+        id: 'qwen.gguf',
+        reasoningEfforts: { off: null, low: 'low', medium: 'medium', high: 'high' },
+      }],
+    }])
+  })
+
   it.each([
     ['blocks a hand-declared route', true],
     ['leaves a catalog route to the adapter', false],

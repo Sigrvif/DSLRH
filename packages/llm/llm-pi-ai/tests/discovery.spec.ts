@@ -143,6 +143,58 @@ describe('draft-provider model discovery', () => {
     expect(server.headers[0]?.['user-agent']).toBe(userAgent())
   })
 
+  it('reads SLR Runtime architecture.input_modalities into discovered input types', async () => {
+    const server = await listingServer({
+      body: JSON.stringify({
+        object: 'list',
+        data: [
+          {
+            id: 'vision.gguf',
+            object: 'model',
+            owned_by: 'slrcpp',
+            context_length: 262_144,
+            context_window: 262_144,
+            max_output_tokens: 262_144,
+            status: { value: 'loaded' },
+            architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] },
+          },
+          {
+            id: 'text.gguf',
+            object: 'model',
+            owned_by: 'slrcpp',
+            context_length: 8192,
+            context_window: 8192,
+            max_output_tokens: 8192,
+            status: { value: 'unloaded' },
+            architecture: { input_modalities: ['text'], output_modalities: ['text'] },
+          },
+        ],
+      }),
+    })
+    const ctx = await harness()
+
+    await expect(ctx.llm.discoverModels('llm-pi-ai', {
+      provider: 'slr-runtime',
+      baseURL: `${server.url}/v1`,
+      api: 'openai-completions',
+    })).resolves.toEqual([
+      {
+        id: 'vision.gguf',
+        name: 'vision.gguf',
+        contextWindow: 262_144,
+        maxTokens: 262_144,
+        inputModalities: ['text', 'image'],
+      },
+      {
+        id: 'text.gguf',
+        name: 'text.gguf',
+        contextWindow: 8192,
+        maxTokens: 8192,
+        inputModalities: ['text'],
+      },
+    ])
+  })
+
   it('reads an enriched models map using route ids and nested capacities', async () => {
     const server = await listingServer({
       body: JSON.stringify({
@@ -504,10 +556,27 @@ const RECORDED_LISTINGS = [
     file: 'openrouter-2026-09-02.json',
     api: 'openai-completions',
     models: [
-      { id: 'anthropic/claude-fable-5.1', name: 'Anthropic: Claude Fable 5.1', contextWindow: 1_000_000, maxTokens: 128_000 },
+      {
+        id: 'anthropic/claude-fable-5.1',
+        name: 'Anthropic: Claude Fable 5.1',
+        contextWindow: 1_000_000,
+        maxTokens: 128_000,
+        inputModalities: ['text', 'image'],
+      },
       // The router's own aggregate route reports no completion cap.
-      { id: 'openrouter/auto-beta', name: 'Auto Router (Beta)', contextWindow: 2_000_000 },
-      { id: 'deepseek/deepseek-v4-flash', name: 'DeepSeek: DeepSeek V4 Flash 0423', contextWindow: 1_048_576, maxTokens: 384_000 },
+      {
+        id: 'openrouter/auto-beta',
+        name: 'Auto Router (Beta)',
+        contextWindow: 2_000_000,
+        inputModalities: ['text', 'image'],
+      },
+      {
+        id: 'deepseek/deepseek-v4-flash',
+        name: 'DeepSeek: DeepSeek V4 Flash 0423',
+        contextWindow: 1_048_576,
+        maxTokens: 384_000,
+        inputModalities: ['text'],
+      },
     ],
   },
   {
@@ -515,9 +584,27 @@ const RECORDED_LISTINGS = [
     file: 'models-dev-anthropic-2026-09-02.json',
     api: 'openai-completions',
     models: [
-      { id: 'claude-opus-4-7', name: 'Claude Opus 4.7', contextWindow: 1_000_000, maxTokens: 128_000 },
-      { id: 'claude-fable-5-1', name: 'Claude Fable 5.1', contextWindow: 1_000_000, maxTokens: 128_000 },
-      { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5 (latest)', contextWindow: 200_000, maxTokens: 64_000 },
+      {
+        id: 'claude-opus-4-7',
+        name: 'Claude Opus 4.7',
+        contextWindow: 1_000_000,
+        maxTokens: 128_000,
+        inputModalities: ['text', 'image'],
+      },
+      {
+        id: 'claude-fable-5-1',
+        name: 'Claude Fable 5.1',
+        contextWindow: 1_000_000,
+        maxTokens: 128_000,
+        inputModalities: ['text', 'image'],
+      },
+      {
+        id: 'claude-haiku-4-5',
+        name: 'Claude Haiku 4.5 (latest)',
+        contextWindow: 200_000,
+        maxTokens: 64_000,
+        inputModalities: ['text', 'image'],
+      },
     ],
   },
   {

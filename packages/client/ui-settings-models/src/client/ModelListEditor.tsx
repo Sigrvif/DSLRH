@@ -27,6 +27,7 @@ import type { ModelsOperations } from './operations.ts'
 import type { DeepSeekModelDraft } from './DeepSeekModelsEditor.tsx'
 import type { en } from './locales.ts'
 import { ModelRow } from './ModelRow.tsx'
+import { initialReasoningEfforts } from './ModelReasoningEfforts.tsx'
 import { useModelRows } from './useModelRows.ts'
 import type { CapacityField } from './useModelRows.ts'
 import styles from './ModelsSection.module.css'
@@ -74,11 +75,18 @@ export interface ModelListEditorProps {
   /** Installed provider whose catalog supplies defaults without endpoint I/O. */
   catalogProvider?: string | undefined
   /**
-   * Reasoning levels a hand-declared route's rows may declare in
-   * `reasoningEfforts`, in escalation order; absent or empty shows no
-   * reasoning control, leaving a catalog model's levels to the catalog.
+   * Reasoning levels a hand-declared route's or the SLR Runtime route's rows
+   * may declare in `reasoningEfforts`, in escalation order; absent or empty
+   * shows no reasoning control, leaving a catalog model's levels to the catalog.
    */
   reasoningLevels?: readonly string[] | undefined
+  /**
+   * fork(slr-runtime): SLR Runtime's models are endpoint-discovered with no
+   * installed catalog metadata; fetched rows seed default reasoning levels
+   * (the runtime maps any non-off level to thinking on) and fill missing input
+   * modalities from the listing.
+   */
+  slrRuntime?: boolean | undefined
   /** Route input types for models absent from the installed catalog. */
   defaultInput?: readonly string[] | undefined
   /** Whether the user layer currently owns the whole array; absent on a create. */
@@ -136,13 +144,14 @@ function capacitySpelling(value: number | undefined): string {
 }
 
 /** Adopt a candidate, preserving disclosed capacities and input types. */
-function adopt(candidate: LlmDiscoveredModel): ModelDraft {
+function adopt(candidate: LlmDiscoveredModel, reasoningEfforts?: Record<string, string | null>): ModelDraft {
   return {
     id: candidate.id,
     ...candidate.name === undefined ? {} : { name: candidate.name },
     ...candidate.contextWindow === undefined ? {} : { contextWindow: candidate.contextWindow },
     ...candidate.maxTokens === undefined ? {} : { maxTokens: candidate.maxTokens },
     ...candidate.inputModalities === undefined ? {} : { input: [...candidate.inputModalities] },
+    ...reasoningEfforts === undefined ? {} : { reasoningEfforts: { ...reasoningEfforts } },
   }
 }
 
@@ -257,12 +266,37 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
     const id = textOf(model, 'id')
     if (listed.has(id) && !isPicked(id)) removedRows.add(at)
   })
+  // fork(slr-runtime): the SLR Runtime catalog is empty, so fetched metadata is
+  // the only source for these rows; fill fields an existing row leaves absent.
+  const slrReasoningEfforts = props.slrRuntime === true
+    ? initialReasoningEfforts(props.reasoningLevels ?? [])
+    : undefined
+  const slrDefaultEfforts = slrReasoningEfforts !== undefined && Object.keys(slrReasoningEfforts).length > 0
+    ? slrReasoningEfforts
+    : undefined
+  const candidateById = new Map(activeCandidates.map(candidate => [candidate.id, candidate]))
   // A kept row the user already tuned wins over the provider's own numbers.
-  const keptRows = models.filter((_model, at) => !removedRows.has(at))
+  const keptRows = models
+    .filter((_model, at) => !removedRows.has(at))
+    .map((model) => {
+      if (props.slrRuntime !== true) return model
+      const candidate = candidateById.get(textOf(model, 'id'))
+      const next = { ...model }
+      let changed = false
+      if (next['input'] === undefined && candidate?.inputModalities !== undefined && candidate.inputModalities.length > 0) {
+        next['input'] = [...candidate.inputModalities]
+        changed = true
+      }
+      if (next['reasoningEfforts'] === undefined && slrDefaultEfforts !== undefined) {
+        next['reasoningEfforts'] = { ...slrDefaultEfforts }
+        changed = true
+      }
+      return changed ? next : model
+    })
   const keptIds = new Set(keptRows.map(model => textOf(model, 'id')))
   const addedRows = activeCandidates
     .filter(candidate => isPicked(candidate.id) && !keptIds.has(candidate.id))
-    .map(adopt)
+    .map(candidate => adopt(candidate, slrDefaultEfforts))
   // An empty list serves the whole catalog, so emptying a non-empty list
   // would restore every model instead of removing the unchecked ones.
   const emptiesList = models.length > 0 && keptRows.length === 0 && addedRows.length === 0

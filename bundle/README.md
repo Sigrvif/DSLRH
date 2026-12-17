@@ -278,6 +278,31 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## SLR Runtime fetches vision and reasoning metadata (2.4.61, testing build)
+
+Two issues the 2.4.60 Windows round found on the SLR Runtime route:
+
+- **Vision models pre-set Image.** SLR Runtime's `GET /v1/models` reply reports
+  `architecture.input_modalities` (`["text","image"]` for a vision head,
+  `["text"]` otherwise). Model discovery now reads listing-declared input
+  modalities — `architecture.input_modalities` for SLR Runtime and OpenRouter,
+  `modalities.input` for models.dev, and top-level `input_modalities` for some
+  compatible servers — filtered to `text`/`image`, and carries them as
+  `inputModalities`. On the SLR Runtime route a fetch fills a kept row's
+  missing input declaration from that reply while preserving an explicit
+  choice, and newly adopted rows copy the disclosed types.
+- **SLR Runtime model rows expose Reasoning levels again.** The SLR Runtime
+  route has no installed catalog, so the Models editor previously hid its
+  reasoning-level control there and probed the empty installed catalog; since
+  the 2.4.48 Fetch-first preset stored no example model with
+  `reasoningEfforts`, fetched rows carried none and the composer's model
+  picker offered no levels. SLR Runtime model rows now always expose
+  **Reasoning levels** and skip the installed-catalog probe. A fetch seeds
+  `off`, `low`, `medium`, and `high` (Off sends no reasoning effort) on
+  adopted rows and kept rows without a declaration, while explicit
+  declarations stay as edited. On SLR Runtime any non-Off `reasoning_effort`
+  turns thinking on; Off is the default.
+
 ## Categorized, recoverable folds (2.4.60, testing build)
 
 Context Fold's model-written summaries now require six labeled sections —
@@ -678,20 +703,22 @@ Models settings page lists it at the top, pointing at
 `http://127.0.0.1:1234/v1`, with a placeholder API key (`slr-local`, set by
 the launchers — SLR Runtime ignores keys, but dsh always sends one). The
 profile carries **no model list**: the served GGUFs are the runtime's to
-declare. The provider card's editor opens by itself on first start — press
-**Fetch available models** (asks the runtime via `GET /v1/models`, and since
-SLR Translator 3.094 the runtime's effective context comes back with the
-list), pick your model, **Apply**, and the composer's model picker becomes
-the default for new sessions.
-
-Because the model must match what your SLR Runtime actually serves, **the
-preset's editor opens by itself on start**. Adjust the **Model catalog**
-entry — press **Fetch available models** (asks the server via
-`GET /v1/models`) or type the model path/file name by hand — fix the Base
-URL port if you changed it, and **Apply**. The editor stops opening by
-itself once the model differs from the shipped example; the row stays at
+declare. The provider card's editor opens by itself while the model list is
+empty — press **Fetch available models** (asks the runtime via
+`GET /v1/models`; since SLR Translator 3.094 the reply carries each model's
+effective context and declared input modalities under
+`architecture.input_modalities`), pick your model, and **Apply**. Fetched
+rows copy the disclosed context, output cap, and input types (so a vision
+model pre-checks **Image**), and start with reasoning levels off, low, medium,
+and high so the composer's model picker offers them. You can also type the
+model path/file name by hand; fix the Base URL port if you changed it. The
+editor stops opening on start once the list is non-empty; the row stays at
 the top either way, and the composer's model picker selection becomes the
 default for new sessions.
+
+Edit **Reasoning levels** in a model row under **Customized settings → Model
+options** to change the offered levels; SLR Runtime treats any non-Off
+`reasoning_effort` as thinking on.
 
 The preset lives in `dsh-home/profiles/web/cordis.patch.yml` — edit it there
 to change the endpoint or model before first start. DeepSeek is not gone: it

@@ -50,6 +50,9 @@ type EditorLayout = 'deepseek' | 'pi-ai' | 'unknown'
 /** Largest delay Node timers accept — the same ceiling the adapters' schemas enforce. */
 const MAX_IDLE_TIMEOUT_MS = 2_147_483_647
 
+/** fork(slr-runtime): the shipped local runtime's route key (no installed catalog). */
+const SLR_RUNTIME_PROVIDER = 'slr-runtime'
+
 
 
 /** Props of {@link ProviderEditor}. */
@@ -244,6 +247,10 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     : 'streamIdleTimeoutInvalid' as const
   const disabled = props.readOnly || busy
   const layout = layoutOf(namespace.ns)
+  // fork(slr-runtime): the SLR Runtime's models are endpoint-discovered with no
+  // installed catalog metadata, so their rows own reasoning declarations and
+  // do not probe the empty installed catalog.
+  const slrRuntime = layout === 'pi-ai' && props.provider === SLR_RUNTIME_PROVIDER
   const keyRef = refFor(schema, namespace, settingsPath, props.provider)
   // The same schema read the create card makes, so the choices offered here
   // and there cannot drift apart: both come from the adapter's own `Config`.
@@ -283,12 +290,14 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
 
   // The model list is validated by the same per-row checker for both families,
   // so a bad row is named by its position rather than by a blanket message.
-  // Only a hand-declared pi-ai route's rows edit reasoning levels — the one
-  // model list with no installed catalog behind it — so only there are the
-  // levels read and the declarations checked.
+  // Only a hand-declared pi-ai route's rows (and the shipped SLR Runtime,
+  // whose models are also fetched with no installed catalog metadata) edit
+  // reasoning levels, so only there are the levels read and declarations checked.
   const reasoningLevels = useMemo(
-    () => layout === 'pi-ai' && props.declared === true ? reasoningLevelChoices(namespace, schema) : [],
-    [layout, props.declared, namespace, schema],
+    () => layout === 'pi-ai' && (props.declared === true || slrRuntime)
+      ? reasoningLevelChoices(namespace, schema)
+      : [],
+    [layout, props.declared, slrRuntime, namespace, schema],
   )
   const editsReasoning = reasoningLevels.length > 0
   const validateModels = (value: unknown): DeepSeekModelsValidationFailure | ReasoningEffortsFailure | undefined =>
@@ -618,8 +627,9 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
               : (
                 <ModelListEditor
                   {...catalogProps}
-                  catalogProvider={props.declared === true ? undefined : props.provider}
+                  catalogProvider={props.declared === true || slrRuntime ? undefined : props.provider}
                   reasoningLevels={reasoningLevels}
+                  slrRuntime={slrRuntime}
                   defaultInput={Array.isArray(defaultInput) ? defaultInput : undefined}
                   probe={probe}
                   probeBlocked={keyFailure}

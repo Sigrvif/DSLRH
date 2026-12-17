@@ -1,4 +1,4 @@
-/** Reasoning-level declarations for a model on a hand-declared pi-ai route. */
+/** Reasoning-level declarations for a model on a hand-declared pi-ai route or the SLR Runtime route. */
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
@@ -17,6 +17,19 @@ const INITIAL_LEVELS: readonly string[] = ['off', 'low', 'medium', 'high']
 /** The wire value a level sends unless its row says otherwise; `null` is the Off entry that sends nothing. */
 function defaultValue(level: string): string | null {
   return level === 'off' ? null : level
+}
+
+/**
+ * The default levels the Reasoning switch turns on for the schema's offered
+ * levels: Off plus the common OpenAI-compatible trio when the adapter accepts
+ * them. Used by the row switch and by SLR Runtime's fetched-model defaults.
+ * @param levels - levels the adapter schema accepts, in escalation order.
+ * @returns the initial efforts map in display order.
+ */
+export function initialReasoningEfforts(levels: readonly string[]): Record<string, string | null> {
+  return Object.fromEntries(
+    INITIAL_LEVELS.filter(level => levels.includes(level)).map(level => [level, defaultValue(level)]),
+  )
 }
 
 /**
@@ -101,9 +114,10 @@ interface ModelReasoningEffortsProps {
 }
 
 /**
- * Edit the `reasoningEfforts` a hand-declared pi-ai model offers: a switch,
- * then one row per level pairing the level with the value sent for it. Every
- * row is read from the model, so a reused instance shows its new model.
+ * Edit the `reasoningEfforts` a hand-declared pi-ai or SLR Runtime model
+ * offers: a switch, then one row per level pairing the level with the value
+ * sent for it. Every row is read from the model, so a reused instance shows
+ * its new model.
  * @param props - model declaration and row replacement action.
  * @returns the reasoning-level group.
  */
@@ -154,7 +168,7 @@ export function ModelReasoningEfforts({ model, levels, position, disabled, t, on
     ...levels.includes(level) ? [] : [level],
     ...levels.filter(choice => choice === level || !used.includes(choice)),
   ]
-  const initialEntries = INITIAL_LEVELS.filter(level => levels.includes(level)).map(level => [level, defaultValue(level)] as const)
+  const initialEntries = Object.entries(initialReasoningEfforts(levels))
 
   const refused = entries?.some(([level, wire]) => !acceptedValue(level, wire)) === true
   const missingLevel = entries !== undefined && !used.some(level => level !== 'off')

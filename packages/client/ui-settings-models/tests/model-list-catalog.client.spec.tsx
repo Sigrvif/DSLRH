@@ -104,3 +104,39 @@ it('restores inherited image input after a failed catalog read is retried manual
   expect(discover).toHaveBeenCalledTimes(2)
   expect(onChange).not.toHaveBeenCalled()
 })
+
+it('seeds reasoning levels and fills missing input types from an SLR Runtime fetch', async () => {
+  const onChange = vi.fn()
+  const levels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+  render(<ModelListEditor
+    models={[{ id: 'old' }]}
+    onChange={onChange}
+    reasoningLevels={levels}
+    slrRuntime
+    probe={{ settingsNs: 'llm-pi-ai', provider: 'slr-runtime' }}
+    operations={operations(() => Promise.resolve({
+      kind: 'found',
+      models: [
+        { id: 'old', inputModalities: ['text', 'image'] },
+        { id: 'new', inputModalities: ['text', 'image'] },
+      ],
+    }))}
+    disabled={false} t={key => en[key]} onBusyChange={() => {}}
+  />)
+  fireEvent.click(screen.getByRole('button', { name: en.fetchModels }))
+  const picker = await screen.findByRole('dialog', { name: en.fetchTitle })
+  fireEvent.click(within(picker).getByRole('checkbox', { name: 'new' }))
+  fireEvent.click(within(picker).getByRole('button', { name: en.fetchAdopt }))
+  expect(onChange).toHaveBeenCalledWith([
+    {
+      id: 'old',
+      input: ['text', 'image'],
+      reasoningEfforts: { off: null, low: 'low', medium: 'medium', high: 'high' },
+    },
+    {
+      id: 'new',
+      input: ['text', 'image'],
+      reasoningEfforts: { off: null, low: 'low', medium: 'medium', high: 'high' },
+    },
+  ])
+})
