@@ -1,3 +1,21 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.62 (2026-12-17, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  SLR Runtime loaded-model vision fallback (2.4.62, testing)
+                      SLR Runtime's /v1/models only marks vision when
+                      the target GGUF itself declares a vision encoder,
+                      so a text GGUF paired with an external mmproj
+                      still lists text-only. For the slr-runtime route,
+                      model discovery now also queries
+                      GET {apiRoot}/props?model=<id> for candidates
+                      whose listing lacks image and adopts
+                      modalities.vision: true from the loaded model's
+                      props; an unloaded model, missing/malformed
+                      reply, or non-2xx answer leaves the listing's
+                      types unchanged.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.61 (2026-12-17, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

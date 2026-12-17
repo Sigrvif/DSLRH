@@ -278,6 +278,19 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## SLR Runtime loaded-model vision fallback (2.4.62, testing build)
+
+SLR Runtime's `/v1/models` marks a model as vision-capable only when the
+target GGUF's own metadata declares a vision encoder, so a text GGUF paired
+with an external `mmproj` projector can still advertise
+`architecture.input_modalities: ["text"]` while the loaded engine reports
+`modalities.vision: true`. For the SLR Runtime route, model discovery now also
+asks `GET {apiRoot}/props?model=<id>` when the listing lacks `image`; a loaded
+model's `modalities.vision: true` adds **Image** to the fetched candidate.
+An unloaded model, a missing or malformed `/props` reply, or a non-2xx answer
+leaves the listing's types unchanged; the query uses the listing's own headers
+and response-byte bound and runs only on the `slr-runtime` route.
+
 ## SLR Runtime fetches vision and reasoning metadata (2.4.61, testing build)
 
 Two issues the 2.4.60 Windows round found on the SLR Runtime route:
@@ -710,7 +723,9 @@ effective context and declared input modalities under
 `architecture.input_modalities`), pick your model, and **Apply**. Fetched
 rows copy the disclosed context, output cap, and input types (so a vision
 model pre-checks **Image**), and start with reasoning levels off, low, medium,
-and high so the composer's model picker offers them. You can also type the
+and high so the composer's model picker offers them. When the listing reports
+text only for a loaded model whose projector gives it vision, the follow-up
+`/props` check still marks the fetched row as accepting Image. You can also type the
 model path/file name by hand; fix the Base URL port if you changed it. The
 editor stops opening on start once the list is non-empty; the row stays at
 the top either way, and the composer's model picker selection becomes the

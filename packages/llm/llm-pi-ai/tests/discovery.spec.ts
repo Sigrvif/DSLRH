@@ -35,12 +35,25 @@ async function listingServer(behavior: {
   body?: string
   chunks?: string[]
   holdOpenMs?: number
+  props?: (model: string) => { status?: number; body: string }
 }): Promise<ListingServer> {
   const paths: string[] = []
   const headers: IncomingMessage['headers'][] = []
   const server = createServer((request: IncomingMessage, response: ServerResponse) => {
     paths.push(request.url ?? '')
     headers.push(request.headers)
+    if (behavior.props !== undefined) {
+      const requestUrl = new URL(request.url ?? '/', 'http://127.0.0.1')
+      if (requestUrl.pathname === '/props') {
+        const reply = behavior.props(requestUrl.searchParams.get('model') ?? '')
+        response.writeHead(reply.status ?? 200, {
+          'content-type': 'application/json',
+          'content-length': String(Buffer.byteLength(reply.body)),
+        })
+        response.end(reply.body)
+        return
+      }
+    }
     if (behavior.chunks !== undefined) {
       // No declared length: the ceiling has to hold on what is read.
       response.writeHead(behavior.status ?? 200, { 'content-type': 'application/json' })
@@ -126,6 +139,7 @@ describe('draft-provider model discovery', () => {
           { id: 'acme-small' },
         ],
       }),
+      props: () => ({ body: JSON.stringify({ modalities: { vision: false, video: false, audio: false } }) }),
     })
     const ctx = await harness()
 
@@ -192,6 +206,102 @@ describe('draft-provider model discovery', () => {
         maxTokens: 8192,
         inputModalities: ['text'],
       },
+    ])
+    expect(server.paths).toEqual(['/v1/models', '/props?model=text.gguf'])
+  })
+
+  it('reads vision from SLR Runtime /props when the listing reports text only', async () => {
+    const server = await listingServer({
+      body: JSON.stringify({
+        object: 'list',
+        data: [
+          {
+            id: 'qwen.gguf',
+            object: 'model',
+            owned_by: 'slrcpp',
+            context_length: 32_768,
+            context_window: 32_768,
+            max_output_tokens: 32_768,
+            status: { value: 'loaded' },
+            architecture: { input_modalities: ['text'], output_modalities: ['text'] },
+          },
+        ],
+      }),
+      props: id => ({
+        body: JSON.stringify(id === 'qwen.gguf'
+          ? { modalities: { vision: true, video: false, audio: false } }
+          : { modalities: { vision: false, video: false, audio: false } }),
+      }),
+    })
+    const ctx = await harness()
+
+    await expect(ctx.llm.discoverModels('llm-pi-ai', {
+      provider: 'slr-runtime',
+      baseURL: `${server.url}/v1`,
+      api: 'openai-completions',
+      apiKey: 'probe-key',
+    })).resolves.toEqual([
+      {
+        id: 'qwen.gguf',
+        name: 'qwen.gguf',
+        contextWindow: 32_768,
+        maxTokens: 32_768,
+        inputModalities: ['text', 'image'],
+      },
+    ])
+    expect(server.paths).toEqual(['/v1/models', '/props?model=qwen.gguf'])
+    expect(server.headers[1]?.authorization).toBe('Bearer probe-key')
+  })
+
+  it('keeps listing input types when SLR Runtime /props fails or reports no vision', async () => {
+    const server = await listingServer({
+      body: JSON.stringify({
+        object: 'list',
+        data: [
+          {
+            id: 'broken.gguf',
+            object: 'model',
+            owned_by: 'slrcpp',
+            context_length: 8192,
+            architecture: { input_modalities: ['text'], output_modalities: ['text'] },
+          },
+          {
+            id: 'plain.gguf',
+            object: 'model',
+            owned_by: 'slrcpp',
+            context_length: 8192,
+            architecture: { input_modalities: ['text'], output_modalities: ['text'] },
+          },
+        ],
+      }),
+      props: id => id === 'broken.gguf'
+        ? { status: 500, body: '{}' }
+        : { body: JSON.stringify({ modalities: { vision: false, video: false, audio: false } }) },
+    })
+    const ctx = await harness()
+
+    await expect(ctx.llm.discoverModels('llm-pi-ai', {
+      provider: 'slr-runtime',
+      baseURL: `${server.url}/v1`,
+      api: 'openai-completions',
+    })).resolves.toEqual([
+      {
+        id: 'broken.gguf',
+        name: 'broken.gguf',
+        contextWindow: 8192,
+        inputModalities: ['text'],
+      },
+      {
+        id: 'plain.gguf',
+        name: 'plain.gguf',
+        contextWindow: 8192,
+        inputModalities: ['text'],
+      },
+    ])
+    expect(server.paths).toEqual([
+      '/v1/models',
+      '/props?model=broken.gguf',
+      '/props?model=plain.gguf',
     ])
   })
 

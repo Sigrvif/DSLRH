@@ -25,7 +25,7 @@
 import { INVALID_CREDENTIAL_CODE, LlmError, normalizeApiKey } from '@deepseek-ai/dsh-llm'
 import type { LlmDiscoveredModel, LlmModelDiscoveryOperation, ModelModality } from '@deepseek-ai/dsh-llm'
 import { attributionHeaders } from '@deepseek-ai/dsh-llm'
-import { catalogModels } from './catalog.ts'
+import { catalogModels, SLR_RUNTIME_PROVIDER_ID } from './catalog.ts'
 
 /**
  * Protocols whose model listing this module can read. OpenAI protocols use
@@ -75,6 +75,13 @@ interface ListingArchitecture {
 
 interface ListingModalities {
   input?: unknown
+}
+
+/** The engine's own `/props` capability report for a loaded model. */
+interface ListingProps {
+  modalities?: {
+    vision?: unknown
+  } | null
 }
 
 /** One entry of a supported `GET /models` reply. */
@@ -133,6 +140,89 @@ function inputModalities(...candidates: readonly unknown[]): ModelModality[] | u
     if (found.length > 0) return found
   }
   return undefined
+}
+
+/**
+ * Whether a loaded model's `/props` reply reports vision support. llama.cpp's
+ * server answers `modalities: { vision, video, audio }` for a loaded model;
+ * SLR Runtime's front door passes the child's document through unchanged.
+ */
+function propsReportsVision(body: unknown): boolean {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) return false
+  const modalities = (body as ListingProps).modalities
+  if (modalities === null || modalities === undefined || typeof modalities !== 'object' || Array.isArray(modalities)) {
+    return false
+  }
+  return modalities.vision === true
+}
+
+/**
+ * Root-relative `/props` URL for one model, matching the API root the OpenAI
+ * listing lives under: SLR Runtime serves `/props` at the root, not under `/v1`.
+ */
+function propsUrl(baseURL: string, id: string): string {
+  const base = baseURL.replace(/\/+$/, '')
+  const root = base.endsWith('/v1') ? base.slice(0, -3) : base
+  return `${root}/props?model=${encodeURIComponent(id)}`
+}
+
+/**
+ * Read a loaded model's vision capability from `/props`. A model the runtime
+ * has not loaded, an endpoint without `/props`, or a malformed reply leaves
+ * the listing's own declaration untouched.
+ */
+async function fetchPropsVision(url: string, headers: Headers, signal?: AbortSignal): Promise<boolean> {
+  try {
+    const response = await fetch(url, {
+      method: 'GET',
+      headers,
+      ...signal === undefined ? {} : { signal },
+    })
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => { /* best effort */ })
+      return false
+    }
+    const text = await readBounded(response, url)
+    return propsReportsVision(JSON.parse(text))
+  } catch (error: unknown) {
+    if (signal?.aborted) {
+      throw new LlmError('model discovery aborted by caller', 'ABORTED', { cause: error })
+    }
+    return false
+  }
+}
+
+/**
+ * SLR Runtime's `/v1/models` reports vision from the target GGUF's own
+ * metadata only, so a model paired with an external mmproj projector arrives
+ * as text-only even though the loaded child reports vision. Fill Image from
+ * each loaded model's `/props` when the listing did not already disclose it.
+ * Explicit input declarations made by the user stay untouched; this only
+ * enriches the discovery candidate.
+ */
+async function enrichSlrVision(
+  models: readonly LlmDiscoveredModel[],
+  baseURL: string,
+  headers: Headers,
+  signal?: AbortSignal,
+): Promise<LlmDiscoveredModel[]> {
+  const enriched: LlmDiscoveredModel[] = []
+  for (const model of models) {
+    if (model.inputModalities?.includes('image') === true) {
+      enriched.push(model)
+      continue
+    }
+    const vision = await fetchPropsVision(propsUrl(baseURL, model.id), headers, signal)
+    if (!vision) {
+      enriched.push(model)
+      continue
+    }
+    enriched.push({
+      ...model,
+      inputModalities: ['text', 'image'],
+    })
+  }
+  return enriched
 }
 
 /**
@@ -331,6 +421,7 @@ export async function discoverModels(
       'DISCOVERY_FAILED',
     )
   }
+  const baseURL = request.baseURL
   // A draft that has not chosen a protocol yet is asked as OpenAI Chat
   // Completions: it is the shape a gateway is overwhelmingly likely to speak,
   // and the alternative — refusing until the field is filled — would withhold
@@ -344,7 +435,7 @@ export async function discoverModels(
       'DISCOVERY_UNSUPPORTED',
     )
   }
-  const url = listingUrl(request.baseURL, api)
+  const url = listingUrl(baseURL, api)
   // A key typed into the form wins: it may replace the stored key that is
   // failing. The stored profile is asked past the catalog and protocol checks,
   // and its credential resolver remains lazy so a typed key cannot fail over a
@@ -353,17 +444,17 @@ export async function discoverModels(
   const stored = storedProfile?.()
   const supplied = request.apiKey ?? await stored?.resolveApiKey()
   const apiKey = supplied === undefined ? undefined : usableProbeKey(supplied)
+  const headers = new Headers(stored?.headers === undefined ? undefined : Object.entries(stored.headers))
+  headers.set('accept', 'application/json')
+  if (api === 'anthropic-messages') {
+    headers.set('anthropic-version', ANTHROPIC_VERSION)
+    if (apiKey !== undefined) headers.set('x-api-key', apiKey)
+  } else if (apiKey !== undefined) {
+    headers.set('authorization', `Bearer ${apiKey}`)
+  }
+  for (const [name, value] of Object.entries(attributionHeaders())) headers.set(name, value)
   let response: Response
   try {
-    const headers = new Headers(stored?.headers === undefined ? undefined : Object.entries(stored.headers))
-    headers.set('accept', 'application/json')
-    if (api === 'anthropic-messages') {
-      headers.set('anthropic-version', ANTHROPIC_VERSION)
-      if (apiKey !== undefined) headers.set('x-api-key', apiKey)
-    } else if (apiKey !== undefined) {
-      headers.set('authorization', `Bearer ${apiKey}`)
-    }
-    for (const [name, value] of Object.entries(attributionHeaders())) headers.set(name, value)
     response = await fetch(url, {
       method: 'GET',
       headers,
@@ -399,5 +490,7 @@ export async function discoverModels(
   } catch (error: unknown) {
     throw new LlmError(`${url} did not answer with JSON`, 'DISCOVERY_FAILED', { cause: error })
   }
-  return readListing(body)
+  const models = readListing(body)
+  if (request.provider !== SLR_RUNTIME_PROVIDER_ID) return models
+  return enrichSlrVision(models, baseURL, headers, request.signal)
 }
