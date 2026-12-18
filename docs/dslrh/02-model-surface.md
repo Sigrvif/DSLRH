@@ -12,7 +12,7 @@ Everything an LLM session can do, and everything that shapes its requests. The e
 | `job_output` / `job_list` / `job_kill` | Manage background jobs (from `run_in_background` or timed-out commands) | 10 concurrent jobs per owner; `job_output` waits up to 30 s (cap 600 s). A job stays live until every process its command spawned has exited (2.4.30) — `job_kill` reaches those processes even after the command itself returned |
 | `schedule_create` / `schedule_list` / `schedule_update` / `schedule_delete` | Persistent session reminders: deliver a prompt into the same session at a time or cadence | Stored in DSH_HOME (survives restarts); delivery only while the server runs — due tasks fire on the next launch |
 | `skill` | Load a skill's full body from the catalog (below) | Catalog published every step as `<available_skills>` |
-| `get_goal` / `create_goal` / `update_goal` | Drive automatic continuation rounds toward an objective | Creation requires a direct human request; blocked/goal-round caps fence runaway loops |
+| `get_goal` / `create_goal` / `update_goal` | Drive automatic continuation rounds toward an objective | Creation requires a direct human request; blocked/goal-round caps fence runaway loops; automatic rounds wait for progressing subagents and the agent's live background jobs |
 | `todo_write` | Replace the session todo list | Parallel in-progress allowed |
 | `ask_user_question` | Blocking structured questions with options | Untimed in the web UI |
 | `web_search` | DeepSeek's search API (a full auxiliary model request) | Advertised only when a `DEEPSEEK_API_KEY` credential resolves; 60 s; 1–4 queries, ≤8 results |

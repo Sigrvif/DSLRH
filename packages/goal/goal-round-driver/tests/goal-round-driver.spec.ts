@@ -9,6 +9,7 @@ import type { GoalView } from '@deepseek-ai/dsh-goal'
 import { createUserMessage, LlmAdapter, LlmError  } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
+import type { JobEvent, JobEventFilter, JobEvents, JobId, JobRegistry, JobView } from '@deepseek-ai/dsh-jobs'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { UserMessage } from '@deepseek-ai/dsh-session'
 import type { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
@@ -942,6 +943,107 @@ describe('same-session goal driving', () => {
     ctx.provide('subagents', service as SubagentRuntime)
     return { settle, waitForChildren }
   }
+
+  /** Provide a job registry whose owned job stays live until `settle`. */
+  function provideJobs(
+    ctx: Context,
+    owner: SessionId,
+    extra: readonly JobView[] = [],
+  ): { list: ReturnType<typeof vi.fn>; listeners: Set<(event: JobEvent) => void>; settle(): void } {
+    let running = true
+    const listeners = new Set<(event: JobEvent) => void>()
+    const view = (): JobView => ({
+      id: 'job-updater' as JobId,
+      kind: 'bash',
+      label: 'updater',
+      owner,
+      status: running ? 'running' : 'completed',
+      startedAt: 1,
+      ...running ? {} : { finishedAt: 2 },
+      output: { total: 0, earliest: 0 },
+    })
+    const list = vi.fn((caller?: SessionId): JobView[] => caller === owner ? [view(), ...extra] : [])
+    const events: JobEvents = {
+      subscribe: vi.fn((_filter: JobEventFilter, listener: (event: JobEvent) => void): (() => void) => {
+        listeners.add(listener)
+        return () => { listeners.delete(listener) }
+      }),
+    }
+    const service: Pick<JobRegistry, 'list' | 'events'> = { list, events }
+    ctx.provide('jobs', service as JobRegistry)
+    return {
+      list,
+      listeners,
+      settle() {
+        running = false
+        for (const listener of [...listeners]) {
+          listener({ type: 'settled', job: view(), cause: 'producer', awaited: false })
+        }
+      },
+    }
+  }
+
+  it('waits for live owned background jobs before reserving a round', async () => {
+    const test = await harness([textResponse('round one')])
+    const jobs = provideJobs(test.ctx, test.agent.session.id)
+    test.ctx.goals.create(test.agent, { objective: 'wait for the updater', maxGoalRounds: 1 })
+
+    await vi.waitFor(() => { expect(jobs.list).toHaveBeenCalledWith(test.agent.session.id) })
+    expect(jobs.listeners.size).toBe(1)
+    expect(test.adapter.requests).toHaveLength(0)
+
+    jobs.settle()
+    await waitForRequests(test.adapter, 1)
+    await waitForGoal(test.ctx, test.agent, goal => goal?.phase === 'blocked')
+    expect(jobs.listeners.size).toBe(0)
+  })
+
+  it('ignores finished and foreign background jobs', async () => {
+    const test = await harness([textResponse('round one')])
+    const foreign: JobView = {
+      id: 'job-foreign' as JobId,
+      kind: 'bash',
+      label: 'foreign updater',
+      owner: SessionId('foreign-session'),
+      status: 'running',
+      startedAt: 1,
+      output: { total: 0, earliest: 0 },
+    }
+    const jobs = provideJobs(test.ctx, test.agent.session.id, [foreign])
+    jobs.settle()
+    test.ctx.goals.create(test.agent, { objective: 'do not wait for other work', maxGoalRounds: 1 })
+
+    await waitForRequests(test.adapter, 1)
+    expect(jobs.listeners.size).toBe(0)
+  })
+
+  it('runs human work that arrives while background jobs progress before the next round', async () => {
+    const test = await harness([textResponse('human answer'), textResponse('goal answer')])
+    const jobs = provideJobs(test.ctx, test.agent.session.id)
+    test.ctx.goals.create(test.agent, { objective: 'yield to human while the updater runs', maxGoalRounds: 1 })
+    await vi.waitFor(() => { expect(jobs.listeners.size).toBe(1) })
+
+    test.agent.followup(createUserMessage({ content: [{ type: 'text', text: 'human during the wait' }], source: { kind: 'user' } }))
+    await waitForRequests(test.adapter, 1)
+    expect(requestText(test.adapter.requests[0]!)).not.toContain('<goal_round>')
+
+    jobs.settle()
+    await waitForRequests(test.adapter, 2)
+    expect(requestText(test.adapter.requests[1]!)).toContain('<goal_round>')
+  })
+
+  it('lets the driver unload while waiting for background jobs', async () => {
+    const test = await harness([])
+    const jobs = provideJobs(test.ctx, test.agent.session.id)
+    test.ctx.goals.create(test.agent, { objective: 'unload while the updater runs' })
+    await vi.waitFor(() => { expect(jobs.listeners.size).toBe(1) })
+
+    await test.driver.dispose()
+
+    expect(jobs.listeners.size).toBe(0)
+    expect(test.ctx.goals.get(test.agent)).toMatchObject({ roundsStarted: 0 })
+    expect(test.adapter.requests).toHaveLength(0)
+  })
 
   it('reserves a round only after progressing descendants settle', async () => {
     const test = await harness([textResponse('round one')])

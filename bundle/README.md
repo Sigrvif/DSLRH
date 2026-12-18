@@ -278,6 +278,16 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Goal rounds wait for background jobs (2.4.64, testing build)
+
+The goal-round driver used to wake an active goal at every idle point even
+when the model had just started a long-running background job and ended its
+turn to wait for it. Each waiting reply became another goal round and provider
+request. When the jobs service is mounted, the driver now waits for the
+agent's own running or stopping background jobs to settle before reserving the
+next round; finished and foreign jobs do not block, and the job's normal
+completion notice (or the resumed driver) owns the following turn.
+
 ## Directory watches ignore child files (2.4.63, testing build)
 
 Chokidar's directory watch also opened a watch on each direct child file.

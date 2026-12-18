@@ -8,9 +8,11 @@ import { FiberState } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type { GoalMessageSource, GoalRef, GoalView } from '@deepseek-ai/dsh-goal'
+// fork(goal-wait): optional live background-job observation while a goal waits.
+import type { JobRegistry } from '@deepseek-ai/dsh-jobs'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, MessageId, MessageSource } from '@deepseek-ai/dsh-llm'
-import type { Session, SessionEvent, UserMessage } from '@deepseek-ai/dsh-session'
+import type { Session, SessionEvent, SessionId, UserMessage } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-subagent'
 import { renderGoalRoundPrompt } from './prompt.ts'
 
@@ -68,6 +70,42 @@ function goalRef(goal: GoalView): GoalRef {
   return { id: goal.id, revision: goal.revision }
 }
 
+/** Whether an exact agent-owned job is still running or stopping. */
+function hasLiveOwnedJob(jobs: JobRegistry, owner: SessionId): boolean {
+  return jobs.list(owner).some(job => job.owner === owner
+    && (job.status === 'running' || job.status === 'stopping'))
+}
+
+/**
+ * Wait until the agent's own live background jobs settle or the driver
+ * unloads. Subscribing before the recheck closes the settle-before-wait race.
+ * @param jobs - optional background-job registry.
+ * @param owner - exact owning session.
+ * @param signal - driver lifetime; abort ends the wait before another round.
+ * @returns after no owned job is live or the driver is stopping.
+ */
+async function waitForOwnedJobs(jobs: JobRegistry, owner: SessionId, signal: AbortSignal): Promise<void> {
+  while (!signal.aborted) {
+    if (!hasLiveOwnedJob(jobs, owner)) return
+    await new Promise<void>((resolve) => {
+      let unsubscribe = (): void => {}
+      let finished = false
+      const finish = (): void => {
+        if (finished) return
+        finished = true
+        unsubscribe()
+        signal.removeEventListener('abort', finish)
+        resolve()
+      }
+      unsubscribe = jobs.events.subscribe({ owner }, (event) => {
+        if (event.type === 'settled' && event.job.owner === owner) finish()
+      })
+      signal.addEventListener('abort', finish, { once: true })
+      if (!hasLiveOwnedJob(jobs, owner)) finish()
+    })
+  }
+}
+
 /** Human-readable unexpected values for logs. */
 function renderThrown(value: unknown): string {
   return value instanceof Error ? value.message : String(value)
@@ -78,6 +116,8 @@ export function apply(ctx: Context): void {
   const states = new Map<Agent, DriverState>()
   // Releases drivers still joining subagents when the plugin unloads.
   const unloading = Promise.withResolvers<void>()
+  // Releases a driver waiting on live background jobs during teardown.
+  const lifetime = new AbortController()
 
   /** Create state for an exact currently live agent. */
   function stateFor(agent: Agent): DriverState {
@@ -177,6 +217,15 @@ export function apply(ctx: Context): void {
     const subagents = ctx.get('subagents')
     if (subagents !== undefined) {
       await Promise.race([subagents.waitForChildren(agent), unloading.promise])
+      if (!readyAfterCheckpoint(state)) return
+    }
+    // fork(goal-wait): an active goal waits for its own live background jobs to
+    // settle before reserving another round. Otherwise a model that starts an
+    // updater and ends its turn to wait is woken by the driver on every idle
+    // point, repeating a provider request per waiting reply until the job ends.
+    const jobs = ctx.get('jobs')
+    if (jobs !== undefined) {
+      await waitForOwnedJobs(jobs, agent.session.id, lifetime.signal)
       if (!readyAfterCheckpoint(state)) return
     }
     if (goal.roundsStarted >= goal.maxGoalRounds) {
@@ -470,6 +519,7 @@ export function apply(ctx: Context): void {
         }
         if (state.run !== undefined) waits.push(state.run)
       }
+      lifetime.abort()
       await Promise.allSettled(waits)
       states.clear()
     }

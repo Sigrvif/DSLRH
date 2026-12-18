@@ -152,6 +152,10 @@ SLR Runtime's `/v1/models` marks a model as vision-capable only when the target 
 
 Chokidar's directory watch also created per-child file watches. Moving a large file into a watched workspace on Windows made `fs.watch` fail with `EBUSY: resource busy or locked` on the in-progress file, and that error aborted the directory's change stream; the Files pane showed the error indefinitely and never listed the completed file. Directory watches now ignore every child entry and invalidate from the directory watcher's raw OS events, so they never open a handle on a locked child; the follow-up listing shows the finished file. File-target watches keep the filtered parent-directory watch.
 
+## Goal rounds wait for background jobs (2.4.64)
+
+The goal-round driver waited for progressing subagents but not for the agent's own live background jobs. A model that created a goal, started a long updater with `run_in_background`, and ended its turn to wait was immediately woken by another goal round; every waiting reply consumed another provider request until the job finished. When the optional jobs service is loaded, `goal-round-driver` now checks the agent's owned jobs and waits for any `running` or `stopping` job to settle before reserving the next round. Finished and foreign jobs never block; settlement still arrives through the normal completion notice (or resumes the driver when delivery is quiet), and plugin teardown aborts the wait.
+
 ## Context-tab edits survive a restart (2.4.40)
 
 The 2.4.39 upgrade run found that a Context-tab edit of an assistant message or a tool result — and a restore of either — stored a replacement the session-format reader refused once the turn had closed: the session listed fine, but the next read from disk (resuming after a restart) failed with "stored log is corrupt". The write side and the read side disagreed about who checks a replacement's lifecycle.

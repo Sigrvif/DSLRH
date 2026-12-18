@@ -1,3 +1,19 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.64 (2026-12-18, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Goal rounds wait for background jobs (2.4.64, testing)
+                      A goal-round driver active goal used to wake the
+                      model with another round at every idle point while
+                      the model waited for a background job to finish,
+                      spending a provider request per waiting reply. With
+                      the optional jobs service mounted, the driver now
+                      waits for the agent's own running/stopping jobs to
+                      settle before reserving the next round; finished and
+                      foreign jobs never block, normal completion notices
+                      own the wake turn, and teardown aborts the wait.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.63 (2026-12-17, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 
