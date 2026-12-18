@@ -78,13 +78,21 @@ export class LocalFileSystem extends FileSystem {
     const directory = (await this.stat(target, signal))?.type === 'directory'
     signal.throwIfAborted()
     const root = directory ? path : dirname(path)
+    // fork(fs-watch): a directory watch needs only the directory's own OS
+    // events to invalidate it. Letting Chokidar watch each direct child opens
+    // fs.watch on files while they are being written or moved; on Windows a
+    // locked child rejects with EBUSY, aborting the whole subscription and
+    // leaving the Files pane error stuck after the file has finished copying.
+    // Ignore every child in directory mode and invalidate from the directory
+    // watcher's raw events instead; the follow-up listing reads the entry.
     const watcher = watch(root, {
       ignoreInitial: true, depth: 0,
-      ignored: entry => !directory && resolve(entry) !== root && resolve(entry) !== path,
+      ignored: directory
+        ? entry => resolve(entry) !== root
+        : entry => resolve(entry) !== root && resolve(entry) !== path,
     })
-    watcher.on('all', (_event, entry) => {
-      if (directory || resolve(entry) === path) changed()
-    })
+    if (directory) watcher.on('raw', () => { changed() })
+    else watcher.on('all', (_event, entry) => { if (resolve(entry) === path) changed() })
     watcher.on('error', (error) => { changed(error instanceof Error ? error : new Error(String(error))) })
     try {
       await once(watcher, 'ready', { signal })

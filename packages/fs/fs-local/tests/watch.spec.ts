@@ -70,18 +70,22 @@ describe('local filesystem watch', () => {
     expect(h.watcher.closed).toBe(true)
   })
 
-  it('watches a directory itself without filtering its direct entries', async () => {
+  it('watches a directory without watching its children and invalidates from raw directory events', async () => {
     const h = await setup('directory')
     const pending = h.fs.watch(h.target, h.changed, h.controller.signal)
     await h.started
     expect(h.watch.mock.calls[0]![0]).toBe(h.path)
     const ignored = h.watch.mock.calls[0]![1]!.ignored
     if (typeof ignored !== 'function') throw new Error('Expected a target filter')
-    expect(ignored(join(h.path, 'child.txt'))).toBe(false)
+    expect(ignored(h.path)).toBe(false)
+    expect(ignored(join(h.path, 'child.txt'))).toBe(true)
+    expect(ignored(join(h.path, 'child-dir'))).toBe(true)
     h.watcher.emit('ready')
     const close = await pending
-    h.watcher.emit('all', 'change', join(h.path, 'child.txt'))
+    h.watcher.emit('raw', 'rename', 'child.txt', {})
     expect(h.changed).toHaveBeenCalledExactlyOnceWith()
+    h.watcher.emit('raw', 'change', 'child.txt', {})
+    expect(h.changed).toHaveBeenCalledTimes(2)
     await close()
   })
 

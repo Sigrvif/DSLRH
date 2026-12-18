@@ -278,6 +278,17 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Directory watches ignore child files (2.4.63, testing build)
+
+Chokidar's directory watch also opened a watch on each direct child file.
+Moving a large file into a watched workspace on Windows made `fs.watch`
+return `EBUSY: resource busy or locked` for the in-progress file, killing the
+directory's change stream; the Files pane kept that error and never listed the
+finished file. Directory watches now ignore every child entry and invalidate
+from the directory watcher's raw OS events instead, so they never open a
+handle on a locked child; the next listing shows the completed file.
+File-target watches keep the filtered parent-directory watch.
+
 ## SLR Runtime loaded-model vision fallback (2.4.62, testing build)
 
 SLR Runtime's `/v1/models` marks a model as vision-capable only when the

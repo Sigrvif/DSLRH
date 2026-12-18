@@ -1,3 +1,19 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.63 (2026-12-17, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Directory watches ignore child files (2.4.63, testing)
+                      Chokidar's directory watch also opened per-child file
+                      watches; moving a large file into a watched workspace
+                      on Windows made fs.watch fail EBUSY on the in-progress
+                      file, aborting the directory stream and leaving the
+                      Files pane error stuck. Directory watches now ignore
+                      every child entry and invalidate from the directory
+                      watcher's raw OS events, so the completed file appears
+                      on the next listing. File-target watches keep the
+                      filtered parent-directory watch.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.62 (2026-12-17, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 
