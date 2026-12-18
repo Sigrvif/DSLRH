@@ -244,7 +244,6 @@ describe('same-session goal driving', () => {
   it.each([
     ['rate limit', new LlmError('slow down', 'RATE_LIMIT')],
     ['request error', new Error('provider broke')],
-    ['max tokens', maxTokensResponse('unfinished')],
   ] as const)('disarms automatic continuation after a %s', async (_label, response) => {
     const test = await harness([response])
     test.ctx.goals.create(test.agent, { objective: 'stop safely', maxGoalRounds: 8 })
@@ -254,6 +253,21 @@ describe('same-session goal driving', () => {
 
     expect(goal).toMatchObject({ roundsStarted: 1, activation: 'disarmed' })
     expect(test.adapter.requests).toHaveLength(1)
+  })
+
+  it('disarms automatic continuation after the max-tokens continuation chain is exhausted', async () => {
+    // One initial step plus the loop's five capped continuation steps.
+    const responses = Array.from({ length: 6 }, () => maxTokensResponse('unfinished'))
+    const test = await harness(responses)
+    test.ctx.goals.create(test.agent, { objective: 'stop safely', maxGoalRounds: 8 })
+
+    const goal = await waitForGoal(test.ctx, test.agent, current =>
+      current?.phase === 'active' && current.activation === 'disarmed')
+
+    expect(goal).toMatchObject({ roundsStarted: 1, activation: 'disarmed' })
+    expect(test.adapter.requests).toHaveLength(6)
+    const turnEnd = test.agent.session.snapshotEvents().findLast(event => event.type === 'turn/end')
+    expect(turnEnd?.type === 'turn/end' ? turnEnd.data.reason : undefined).toEqual({ kind: 'max-tokens' })
   })
 
   it('maps a downstream step rejection to blocked without entering the round', async () => {
