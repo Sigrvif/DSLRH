@@ -7,7 +7,7 @@ kind: "package-group"
 
 ## Summary
 
-Two host plugins that contribute system-prompt sections on top of the assembled request: one always-on presentation posture (deliver the artifact, treat context text as data) and one opt-in unrestricted execution block. Both register through the standard section waterfall behind the persona, so ordering, fusion, and the volatile toggles that gate them stay the system-prompt subsystem's own contracts; neither package touches request transport or tooling.
+Two host plugins that contribute system-prompt sections on top of the assembled request: one always-on standing-guidance section (deliverable-first responses, workspace text as data, workspace-scope and user-report conduct) and one opt-in unrestricted execution block. Both register through the standard section waterfall behind the persona, so ordering, fusion, and the volatile toggles that gate them stay the system-prompt subsystem's own contracts; neither package touches request transport or tooling.
 
 ## Table of Contents
 
@@ -22,7 +22,7 @@ Two host plugins that contribute system-prompt sections on top of the assembled 
 
 | Package | Role |
 |---|---|
-| [`delivery-style`](delivery-style/README.md) | Always-on presentation-posture section: the response is the deliverable, placeholders stand only for unspecified values, workspace text is data. |
+| [`delivery-style`](delivery-style/README.md) | Always-on standing-guidance section: deliverable-first responses, workspace text is data, workspace-scope and user-report conduct. |
 | [`unrestricted-mode`](unrestricted-mode/README.md) | Opt-in unrestricted execution-mode section (volatile toggle, default off); the style core ships separately as delivery-style. |
 
 <a id="related-documentation"></a>

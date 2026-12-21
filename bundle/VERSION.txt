@@ -1,7 +1,20 @@
-DSLRH (DeepSeek Local Runtime Harness) package 2.4.64 (2026-12-18, testing build)
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.65 (2026-12-21, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 
 Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Context Editor prompt-update fix and system-prompt guidance (2.4.65, testing)
+                      System prompt updates are normal surface replacements,
+                      not Context Editor edits; the tab now shows them as
+                      normal system rows, keeps Edit available on already-
+                      edited rows, and gives an active edit row the full width
+                      with a large default textarea instead of sharing space
+                      with the row buttons. The standing guidance section now
+                      tells the model to work in the session workspace by
+                      default and to take user reports seriously by checking
+                      current code/version/runtime state before blaming the
+                      user. Old sessions receive the updated system prompt
+                      automatically on their next request.
 
   Goal rounds wait for background jobs (2.4.64, testing)
                       A goal-round driver active goal used to wake the

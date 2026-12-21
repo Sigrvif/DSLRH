@@ -47,6 +47,10 @@ function isExcluded(event: SessionEvent): boolean {
   return marker?.mode === 'excluded'
 }
 
+function contextEditMode(event: SessionEvent): string | undefined {
+  return (event.data as { contextEdit?: { mode?: string } }).contextEdit?.mode
+}
+
 function replaceRange(event: SessionEvent): { startSeq: number; endSeq: number } | undefined {
   const op = event.surfaceOp
   return typeof op === 'object' ? { startSeq: Number(op.startSeq), endSeq: Number(op.endSeq) } : undefined
@@ -92,17 +96,26 @@ export function previewFromEvents(sessionId: string, events: readonly SessionEve
     if (event === undefined || message === undefined) continue
     const replaced = isReplacement(event)
     const excluded = isExcluded(event)
+    const editMode = contextEditMode(event)
     // fork(context-editor): a fabricated entry (the Context tab's insert)
     // shows its own badge; its Restore reverts the whole insert.
     const inserted = replaced
-      && (event.data as { contextEdit?: { mode?: string } }).contextEdit?.mode === 'inserted'
+      && editMode === 'inserted'
+    const checkpoint = isCompactCheckpointMessage(message)
+    // A Context Editor edit/insert, a checkpoint, or a content-only tool-result
+    // rewrite carries the edited/restore affordance. A normal system or
+    // developer prompt update is an unmarked replacement and is not an edit.
+    const editReplacement = replaced && (checkpoint || editMode === 'edited' || editMode === 'inserted' || event.type === 'tool/result')
     // The range fallback cites the shadowed SURFACE nodes only. Rows
     // whose cited sources chain into another replacement are restores: their
-    // "originals" were already re-materialized, so no undo is offered.
+    // "originals" were already re-materialized, so no undo is offered. A user
+    // edit of a replacement is not a restore: its cited target is the pre-edit
+    // version to undo.
     const sources = replaced
       ? citedSeqsOf(event).filter(candidate => messageOf(events[candidate] ?? { type: 'turn/start', data: {} } as never) !== undefined)
       : undefined
-    const chainsIntoRestore = sources !== undefined
+    const chainsIntoRestore = !(editMode === 'edited' && !checkpoint)
+      && sources !== undefined
       && sources.some(candidate => isReplacement(events[candidate] ?? { type: 'turn/start', data: {} } as never))
     const citedSeqs = sources !== undefined && sources.length > 0 && !chainsIntoRestore ? sources : undefined
     // The excluded stub shows what it removed: the cited originals' text, read
@@ -119,7 +132,6 @@ export function previewFromEvents(sessionId: string, events: readonly SessionEve
     // tool, the tab's own Condense) reads as its summary alone: the framing
     // boilerplate around it is structural, and the summary is what the tab
     // previews, searches, and edits.
-    const checkpoint = isCompactCheckpointMessage(message)
     const summary = checkpoint ? checkpointSummaryText(message.content) : undefined
     if (checkpoint) {
       // An edited checkpoint is an edit replacement, not a fresh fold: its row
@@ -167,7 +179,9 @@ export function previewFromEvents(sessionId: string, events: readonly SessionEve
       blocks: message.content as unknown as JsonValue[],
       excluded,
       ...(replaced && citedSeqs !== undefined
-        ? excluded ? { excludes: citedSeqs } : { editedFrom: citedSeqs }
+        ? excluded
+          ? { excludes: citedSeqs }
+          : editReplacement ? { editedFrom: citedSeqs } : {}
         : {}),
       ...(inserted ? { inserted: true } : {}),
       ...(summary !== undefined ? { checkpoint: true } : {}),

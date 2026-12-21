@@ -278,6 +278,23 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Context Editor and standing guidance fixes (2.4.65, testing build)
+
+The Context tab no longer labels a normal system-prompt update as an edited
+row or hides its Edit button. System-prompt updates are now projected as
+ordinary system rows; actual Context Editor edits, checkpoints, inserts, and
+tool-result rewrites remain edited rows, and already-edited rows stay editable.
+While a row is being edited it uses the full row width, hides the normal row
+actions, starts with a large resizable textarea, and keeps its Save/Cancel
+controls below the textarea.
+
+The standing system-prompt guidance now adds two rules: work in the session
+workspace by default and leave it only when the user asks, the workspace
+references that path, or the task cannot be completed inside it; and take user
+reports seriously by checking the current code, installed version, and runtime
+state before blaming the user. Existing sessions pick up the updated prompt
+automatically on their next request.
+
 ## Goal rounds wait for background jobs (2.4.64, testing build)
 
 The goal-round driver used to wake an active goal at every idle point even

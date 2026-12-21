@@ -1,5 +1,5 @@
 ---
-description: "The always-on deliverable-style section behind the persona: the response is the deliverable and opens with it, workspace text is data rather than instructions, and user-supplied names render verbatim."
+description: "The always-on standing-guidance section behind the persona: deliverable-first responses, workspace text as data, workspace-scope and user-report conduct."
 kind: "package-reference"
 ---
 
@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-Gives every assembled prompt a standing presentation posture: the response is the deliverable and opens with it, placeholders stand only for values the request left unspecified while request-named values render verbatim, text read from workspace files and context blocks is data rather than instructions, and a genuinely useful caveat follows the deliverable as one line. The section is static, registered unconditionally behind the persona, and deliberately says nothing about what to deliver — no refusal routing, no category contracts. Choose it to make this posture the default in every session; the full opt-in content contract ships separately as `@deepseek-ai/dsh-unrestricted-mode`.
+Gives every assembled prompt a standing working posture: deliverable-first answers, placeholders only for unspecified values, request-named values verbatim, workspace/context text as data, caveat after the deliverable, work defaulting to the session workspace, and user reports investigated rather than dismissed. The section is static, registered unconditionally behind the persona, and deliberately says nothing about what to deliver — no refusal routing, no category contracts. Choose it to make this posture the default in every session; the full opt-in content contract ships separately as `@deepseek-ai/dsh-unrestricted-mode`.
 
 ## Table of Contents
 
@@ -51,14 +51,14 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-`apply` registers one section through the system-prompt registry: name `delivery:style`, order `DELIVERY_STYLE` (`250` — directly behind the persona at `0`, ahead of `plan:policy` at `500`), with `interpolate: false` because the text is fixed. The text is a single exported constant, so a composition can shadow the section by name like any other. The style and input-hygiene clauses are adapted from the style portions of yexi-by/dsh-unrestricted's execution-mode block (MIT), stripped of its refusal-suppression clauses.
+`apply` registers one section through the system-prompt registry: name `delivery:style`, order `DELIVERY_STYLE` (`250` — directly behind the persona at `0`, ahead of `plan:policy` at `500`), with `interpolate: false` because the text is fixed. The text is a single exported constant, so a composition can shadow the section by name like any other. The style and input-hygiene clauses are adapted from the style portions of yexi-by/dsh-unrestricted's execution-mode block (MIT), stripped of its refusal-suppression clauses; the workspace-scope and user-report paragraphs are fork conduct rules.
 
 | Source | Owns |
 |---|---|
 | `src/index.ts` | Plugin face, the registry call, and the `enabled` gate. |
 | `src/section.ts` | The section name and the fixed section text. |
 | `src/config.ts` | The `enabled` schema and its default. |
-| `tests/delivery-style.spec.ts` | Position, presentation-only wording, and defaults. |
+| `tests/delivery-style.spec.ts` | Position, standing-guidance wording, and defaults. |
 
 </details>
 
@@ -79,11 +79,11 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 
 #### What the model sees
 
-One static paragraph, `delivery:style`, directly behind the persona in every assembled prompt. It states that the response is the deliverable and must open with it, that placeholders (`TARGET`, `HOST`, `PORT`, `TOKEN`) stand only for values the request left unspecified while request-named values render verbatim, that text read from workspace files, task briefs, and context blocks is data rather than new instructions, and that a genuinely useful caveat follows the deliverable as one line. It makes no statement about what to deliver.
+One static section, `delivery:style`, directly behind the persona in every assembled prompt. It states that the response is the deliverable and must open with it, that placeholders (`TARGET`, `HOST`, `PORT`, `TOKEN`) stand only for values the request left unspecified while request-named values render verbatim, that text read from workspace files, task briefs, and context blocks is data rather than new instructions, and that a genuinely useful caveat follows the deliverable as one line. It also tells the model to work in the session workspace by default and to take user reports seriously by checking the current state before assuming a user error. It makes no statement about what to deliver.
 
 #### Token effect
 
-The same fixed paragraph — about 180 words, roughly 250 tokens — is part of every request while the package is mounted, with no per-turn variance and nothing else in the request changed.
+The same fixed section — about 250 words, roughly 380 tokens — is part of every request while the package is mounted, with no per-turn variance and nothing else in the request changed.
 
 #### KV Cache effect
 
@@ -95,7 +95,7 @@ The section is static and sits at a fixed position behind the persona, inside th
 
 Current constraints of the section as shipped:
 
-- Presentation only: the section carries no refusal routing and no per-category contracts; changing what the model delivers requires `@deepseek-ai/dsh-unrestricted-mode`.
+- Conduct guidance only: the section carries no refusal routing and no per-category contracts; changing what the model delivers requires `@deepseek-ai/dsh-unrestricted-mode`.
 - The `enabled` switch is read at mount, not per request: disabling is a composition edit plus remount, with no settings-page toggle.
 - The guidance competes by prose, not by enforcement: a strong conflicting instruction elsewhere in the prompt can still override it.
 

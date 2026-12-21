@@ -1,7 +1,7 @@
 /** previewFromEvents: model-visible rows with their source citations, straight over session events. */
 import { describe, expect, it } from 'vitest'
 import { Session, SessionId } from '@deepseek-ai/dsh-session'
-import { createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createAssistantMessage, createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { compactCheckpointSource, CompactionId } from '@deepseek-ai/dsh-compaction'
 import { previewFromEvents } from '../src/projection.ts'
 
@@ -56,12 +56,91 @@ describe('previewFromEvents', () => {
         content: [{ type: 'text', text: 'edited answer' }],
         source: { kind: 'model', provider: 'llm-pi-ai', model: 'm.gguf' },
       } as never),
-    }, { surfaceOp: { op: 'replace', startSeq: assistantSeq, endSeq: assistantSeq }, sourceEventSeqs: [assistantSeq] } as never)
+      contextEdit: { mode: 'edited' },
+    } as never, { surfaceOp: { op: 'replace', startSeq: assistantSeq, endSeq: assistantSeq }, sourceEventSeqs: [assistantSeq] } as never)
     const preview = previewFromEvents('preview', session.snapshotEvents())
     expect(preview.rows).toHaveLength(2)
     expect(preview.rows[1]?.text).toBe('edited answer')
     expect(preview.rows[1]?.editedFrom).toEqual([assistantSeq])
     expect(preview.rows[1]?.excluded).toBe(false)
+  })
+
+  it('does not mark a normal system prompt update as edited', () => {
+    const session = Session.create(SessionId('preview-system-update'))
+    session.append('turn/start', { turn: 1 })
+    const original = session.append('system/message', {
+      turn: 1,
+      step: 1,
+      message: createSystemMessage('old prompt'),
+    }, { surfaceOp: 'append' })
+    session.append('step/start', { turn: 1, step: 1 })
+    session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'hello' }],
+      source: { kind: 'user' },
+    }), { surfaceOp: 'append' })
+    session.append('system/message', {
+      turn: 2,
+      step: 1,
+      message: createSystemMessage('new prompt'),
+    }, {
+      surfaceOp: { op: 'replace', startSeq: original.seq, endSeq: original.seq },
+      sourceEventSeqs: [original.seq],
+    } as never)
+    const row = previewFromEvents('preview-system-update', session.snapshotEvents()).rows[0]
+    expect(row).toMatchObject({ role: 'system', text: 'new prompt' })
+    expect(row?.editedFrom).toBeUndefined()
+  })
+
+  it('keeps the edited marker for a marked system prompt edit', () => {
+    const session = Session.create(SessionId('preview-system-edit'))
+    session.append('turn/start', { turn: 1 })
+    const original = session.append('system/message', {
+      turn: 1,
+      step: 1,
+      message: createSystemMessage('old prompt'),
+    }, { surfaceOp: 'append' })
+    session.append('step/start', { turn: 1, step: 1 })
+    session.append('system/message', {
+      turn: 1,
+      step: 1,
+      message: createSystemMessage('edited prompt'),
+      contextEdit: { mode: 'edited' },
+    } as never, {
+      surfaceOp: { op: 'replace', startSeq: original.seq, endSeq: original.seq },
+      sourceEventSeqs: [original.seq],
+    } as never)
+    const row = previewFromEvents('preview-system-edit', session.snapshotEvents()).rows[0]
+    expect(row).toMatchObject({ role: 'system', text: 'edited prompt', editedFrom: [original.seq] })
+  })
+
+  it('keeps the edited marker when the user edits a system prompt update', () => {
+    const session = Session.create(SessionId('preview-system-update-edit'))
+    session.append('turn/start', { turn: 1 })
+    const original = session.append('system/message', {
+      turn: 1,
+      step: 1,
+      message: createSystemMessage('old prompt'),
+    }, { surfaceOp: 'append' })
+    session.append('step/start', { turn: 1, step: 1 })
+    const updated = session.append('system/message', {
+      turn: 2,
+      step: 1,
+      message: createSystemMessage('updated prompt'),
+    }, {
+      surfaceOp: { op: 'replace', startSeq: original.seq, endSeq: original.seq },
+      sourceEventSeqs: [original.seq],
+    } as never)
+    session.append('system/message', {
+      turn: 2,
+      step: 1,
+      message: createSystemMessage('user edit'),
+      contextEdit: { mode: 'edited' },
+    } as never, {
+      surfaceOp: { op: 'replace', startSeq: updated.seq, endSeq: updated.seq },
+      sourceEventSeqs: [updated.seq],
+    } as never)
+    const row = previewFromEvents('preview-system-update-edit', session.snapshotEvents()).rows[0]
+    expect(row).toMatchObject({ role: 'system', text: 'user edit', editedFrom: [updated.seq] })
   })
 
   it('marks empty context-edit replacements as excluded with the shadowed range', () => {

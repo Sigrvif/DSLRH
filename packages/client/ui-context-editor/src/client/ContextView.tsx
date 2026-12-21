@@ -344,81 +344,100 @@ function ContextPane({ sessionId, api, labels, preview, reload }: {
         </div>
       ) : null}
       <ul className={styles.rows} data-testid="context-rows">
-        {filtered.map(row => (
-          <li
-            key={row.seq}
-            className={row.folded === true ? styles.rowFolded : row.excluded ? styles.rowExcluded : styles.row}
-            data-testid={`context-row-${row.role}`}
-          >
-            {row.folded === true ? null : (
-              <input
-                type="checkbox"
-                aria-label={labels('action.edit')}
-                checked={batch.includes(row.seq)}
-                onChange={() => { toggleBatch(row.seq) }}
-              />
-            )}
-            <span className={styles.role}>{row.role}</span>
-            {editingSeq === row.seq ? (
-              <span className={styles.editing}>
-                <textarea
-                  value={draft}
-                  rows={4}
-                  data-testid={`edit-${String(row.seq)}`}
-                  onChange={(event) => { setDraft(event.target.value) }}
+        {filtered.map((row) => {
+          const editing = editingSeq === row.seq
+          const rowClass = row.folded === true
+            ? styles.rowFolded
+            : editing
+              ? styles.rowEditing
+              : row.excluded
+                ? styles.rowExcluded
+                : styles.row
+          return (
+            <li
+              key={row.seq}
+              className={rowClass}
+              data-testid={`context-row-${row.role}`}
+            >
+              {row.folded === true ? null : (
+                <input
+                  type="checkbox"
+                  aria-label={labels('action.edit')}
+                  checked={batch.includes(row.seq)}
+                  onChange={() => { toggleBatch(row.seq) }}
                 />
-                <button type="button" disabled={busy} onClick={() => { saveEdit(row) }}>{labels('action.save')}</button>
-                <button type="button" onClick={() => { setEditingSeq(undefined) }}>{labels('action.cancel')}</button>
-              </span>
-            ) : row.excluded ? (
-              // The stub names its coverage so an exclusion is readable at a
-              // glance: the shadowed seq range plus the removed text.
-              <span className={styles.text} data-testid={`excluded-${String(row.seq)}`}>
-                <span className={styles.stubRange}>
-                  {labels('stub.range')
-                    .replace('{start}', String(row.excludes?.[0] ?? row.seq))
-                    .replace('{end}', String(row.excludes?.at(-1) ?? row.seq))}
-                </span>
-                {row.excludesText !== undefined ? <span className={styles.stubText}>{clip(row.excludesText)}</span> : null}
-              </span>
-            ) : (
-              <span className={styles.text}>{clip(row.text)}</span>
-            )}
-            {/* A folded row names its fold first: what it was compressed into
-              is the checkpoint row that follows it. A fabricated entry names
-              itself so its Restore reads as the revert it is. */}
-            {row.folded === true ? <span className={styles.badge}>{labels('badge.folded')}</span>
-              : row.inserted === true ? <span className={styles.badge}>{labels('badge.inserted')}</span>
-                : row.checkpoint === true ? <span className={styles.badge}>{labels('badge.checkpoint')}</span>
-                  : row.editedFrom !== undefined ? <span className={styles.badge}>{labels('badge.edited')}</span> : null}
-            {row.excluded ? <span className={styles.badge}>{labels('badge.excluded')}</span> : null}
-            <span className={styles.tokens}>{row.estimateTokens}</span>
-            {row.folded === true ? null : (
-              <span className={styles.actions}>
-                {/* A checkpoint row edits as its summary: the frame is rewrapped
-                  server-side, so the summary is the draft's whole subject. A
-                  fabricated entry edits like any message of its role. */}
-                {!row.excluded && !row.excludes && (row.editedFrom === undefined || row.checkpoint === true || row.inserted === true)
-                  ? <button type="button" disabled={busy} onClick={() => { setEditingSeq(row.seq); setDraft(row.text) }}>{labels('action.edit')}</button>
-                  : null}
-                {row.role !== 'system'
-                  ? <button type="button" disabled={busy} data-testid={`insert-after-${String(row.seq)}`} onClick={() => { openInsert(row.seq) }}>{labels('action.insert')}</button>
-                  : null}
-                {row.refoldFrom !== undefined && refoldGroups.get(row.refoldFrom)?.firstSeq === row.seq
-                  ? <button type="button" disabled={busy} data-testid={`refold-${String(row.seq)}`} onClick={() => { refold(row) }}>{labels('action.refold')}</button>
-                  : null}
-                {row.excluded || row.editedFrom !== undefined || row.checkpoint === true
-                  ? <button type="button" disabled={busy} data-testid={`restore-${String(row.seq)}`} onClick={() => { restore(row) }}>{labels('action.restore')}</button>
-                  : (
-                    <>
-                      <button type="button" disabled={busy} onClick={() => { exclude(row.seq, row.seq) }}>{labels('action.exclude')}</button>
-                      <button type="button" disabled={busy} data-testid={`exclude-to-end-${String(row.seq)}`} onClick={() => { excludeToEnd(row.seq) }}>{labels('action.excludeToEnd')}</button>
-                    </>
+              )}
+              <span className={styles.role}>{row.role}</span>
+              {editing ? (
+                <>
+                  <span className={styles.tokens}>{row.estimateTokens}</span>
+                  <span className={styles.editing}>
+                    <textarea
+                      value={draft}
+                      rows={4}
+                      data-testid={`edit-${String(row.seq)}`}
+                      onChange={(event) => { setDraft(event.target.value) }}
+                    />
+                    <span className={styles.editActions}>
+                      <button type="button" disabled={busy} onClick={() => { saveEdit(row) }}>{labels('action.save')}</button>
+                      <button type="button" onClick={() => { setEditingSeq(undefined) }}>{labels('action.cancel')}</button>
+                    </span>
+                  </span>
+                </>
+              ) : (
+                <>
+                  {row.excluded ? (
+                    // The stub names its coverage so an exclusion is readable at a
+                    // glance: the shadowed seq range plus the removed text.
+                    <span className={styles.text} data-testid={`excluded-${String(row.seq)}`}>
+                      <span className={styles.stubRange}>
+                        {labels('stub.range')
+                          .replace('{start}', String(row.excludes?.[0] ?? row.seq))
+                          .replace('{end}', String(row.excludes?.at(-1) ?? row.seq))}
+                      </span>
+                      {row.excludesText !== undefined ? <span className={styles.stubText}>{clip(row.excludesText)}</span> : null}
+                    </span>
+                  ) : (
+                    <span className={styles.text}>{clip(row.text)}</span>
                   )}
-              </span>
-            )}
-          </li>
-        ))}
+                  {/* A folded row names its fold first: what it was compressed into
+                    is the checkpoint row that follows it. A fabricated entry names
+                    itself so its Restore reads as the revert it is. */}
+                  {row.folded === true ? <span className={styles.badge}>{labels('badge.folded')}</span>
+                    : row.inserted === true ? <span className={styles.badge}>{labels('badge.inserted')}</span>
+                      : row.checkpoint === true ? <span className={styles.badge}>{labels('badge.checkpoint')}</span>
+                        : row.editedFrom !== undefined ? <span className={styles.badge}>{labels('badge.edited')}</span> : null}
+                  {row.excluded ? <span className={styles.badge}>{labels('badge.excluded')}</span> : null}
+                  <span className={styles.tokens}>{row.estimateTokens}</span>
+                  {row.folded === true ? null : (
+                    <span className={styles.actions}>
+                      {/* A checkpoint row edits as its summary: the frame is rewrapped
+                        server-side, so the summary is the draft's whole subject. Any
+                        visible row, including an already-edited replacement, stays editable. */}
+                      {!row.excluded && !row.excludes
+                        ? <button type="button" disabled={busy} data-testid={`edit-action-${String(row.seq)}`} onClick={() => { setEditingSeq(row.seq); setDraft(row.text) }}>{labels('action.edit')}</button>
+                        : null}
+                      {row.role !== 'system'
+                        ? <button type="button" disabled={busy} data-testid={`insert-after-${String(row.seq)}`} onClick={() => { openInsert(row.seq) }}>{labels('action.insert')}</button>
+                        : null}
+                      {row.refoldFrom !== undefined && refoldGroups.get(row.refoldFrom)?.firstSeq === row.seq
+                        ? <button type="button" disabled={busy} data-testid={`refold-${String(row.seq)}`} onClick={() => { refold(row) }}>{labels('action.refold')}</button>
+                        : null}
+                      {row.excluded || row.editedFrom !== undefined || row.checkpoint === true
+                        ? <button type="button" disabled={busy} data-testid={`restore-${String(row.seq)}`} onClick={() => { restore(row) }}>{labels('action.restore')}</button>
+                        : (
+                          <>
+                            <button type="button" disabled={busy} onClick={() => { exclude(row.seq, row.seq) }}>{labels('action.exclude')}</button>
+                            <button type="button" disabled={busy} data-testid={`exclude-to-end-${String(row.seq)}`} onClick={() => { excludeToEnd(row.seq) }}>{labels('action.excludeToEnd')}</button>
+                          </>
+                        )}
+                    </span>
+                  )}
+                </>
+              )}
+            </li>
+          )
+        })}
       </ul>
       <div className={styles.jsonToggle}>
         <button type="button" onClick={() => { setShowJson(current => !current) }}>{labels('action.showJson')}</button>

@@ -86,12 +86,36 @@ describe('ContextView', () => {
     } satisfies ContextEditorApi
     render(<ContextView sessionId="ctx-view" api={api} labels={labelsOf(en)} />)
     await waitFor(() => { expect(screen.getAllByTestId('context-row-user')).toHaveLength(1) })
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByTestId('edit-action-1'))
+    // Editing replaces the row's normal actions with the editor and its Save/Cancel controls.
+    expect(screen.queryByTestId('edit-action-1')).toBeNull()
+    expect(screen.queryByTestId('exclude-to-end-1')).toBeNull()
     fireEvent.change(screen.getByTestId('edit-1'), { target: { value: 'new text' } })
     fireEvent.click(screen.getByText('Save'))
     await waitFor(() => { expect(calls).toHaveLength(1) })
     expect((calls[0] as { text: string }).text).toBe('new text')
     await waitFor(() => { expect(screen.getAllByText('new text').length).toBeGreaterThan(0) })
+  })
+
+  it('keeps an already-edited row editable', async () => {
+    rendered = true
+    const calls: unknown[] = []
+    const base = fixturePreview()
+    const api = {
+      ...mockApi(Promise.resolve(base)),
+      editMessage: (args: unknown) => { calls.push(args); return Promise.resolve({ preview: base, pending: 0 }) },
+      listRequests: () => Promise.resolve({ entries: [], hasMore: false, captureDegraded: false }),
+      getOverrides: () => Promise.resolve({ record: null, inheritedByForks: false }),
+    } satisfies ContextEditorApi
+    render(<ContextView sessionId="ctx-view" api={api} labels={labelsOf(en)} />)
+    await waitFor(() => { expect(screen.getByTestId('context-rows')).toBeDefined() })
+    expect(screen.getByText('edited')).toBeDefined()
+    fireEvent.click(screen.getByTestId('edit-action-4'))
+    expect(screen.getByTestId<HTMLTextAreaElement>('edit-4').value).toBe('the answer')
+    fireEvent.change(screen.getByTestId('edit-4'), { target: { value: 'edited again' } })
+    fireEvent.click(screen.getByText('Save'))
+    await waitFor(() => { expect(calls).toHaveLength(1) })
+    expect(calls[0]).toMatchObject({ targetSeq: 4, text: 'edited again' })
   })
 
   // fork(context-editor): a compressed (checkpoint) row reads and edits as its
@@ -116,7 +140,7 @@ describe('ContextView', () => {
     await waitFor(() => { expect(screen.getByText('summary of the folded span')).toBeDefined() })
     expect(screen.getByText('compressed')).toBeDefined()
     // Edit opens the summary as the draft and saves it back as the row text.
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByTestId('edit-action-2'))
     expect(screen.getByTestId<HTMLTextAreaElement>('edit-2').value).toBe('summary of the folded span')
     fireEvent.change(screen.getByTestId('edit-2'), { target: { value: 'fixed summary' } })
     fireEvent.click(screen.getByText('Save'))
@@ -297,7 +321,7 @@ describe('ContextView', () => {
     } satisfies ContextEditorApi
     render(<ContextView sessionId="ctx-view" api={api} labels={labelsOf(en)} />)
     await waitFor(() => { expect(screen.getAllByTestId('context-row-user')).toHaveLength(1) })
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByTestId('edit-action-1'))
     fireEvent.change(screen.getByTestId('edit-1'), { target: { value: 'new text' } })
     fireEvent.click(screen.getByText('Save'))
     // The queued notice shows while the queue holds the edit...
