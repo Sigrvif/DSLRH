@@ -31,8 +31,6 @@ const CONFIG: ResolvedFoldConfig = {
   nudgeAdviseRatio: 0.4,
   nudgeInfoMaxTokens: 200000,
   nudgeDemandRatio: 0.7,
-  nudgeDemandRemainingTokens: 150000,
-  nudgeUrgentRemainingTokens: 64000,
 }
 
 const SUMMARY = 'Open objectives: ship the fold feature. Decision: folds are checkpoints. File: src/fold.ts:1'

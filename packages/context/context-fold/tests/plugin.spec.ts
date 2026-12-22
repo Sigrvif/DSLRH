@@ -67,15 +67,13 @@ describe('context-fold plugin', () => {
       nudgeAdviseRatio: 0.4,
       nudgeInfoMaxTokens: 200000,
       nudgeDemandRatio: 0.7,
-      nudgeDemandRemainingTokens: 150000,
-      nudgeUrgentRemainingTokens: 64000,
     })
   })
 
   it('rejects invalid nudge thresholds', () => {
     expect(() => resolveConfig({ nudgeGrowthRatio: 0 })).toThrow(/nudgeGrowthRatio/u)
     expect(() => resolveConfig({ pressureNudgeRatio: 1.1 })).toThrow(/pressureNudgeRatio/u)
-    expect(() => resolveConfig({ nudgeUrgentRemainingTokens: 200000 })).toThrow(/nudgeUrgentRemainingTokens/u)
-    expect(() => resolveConfig({ nudgeDemandRemainingTokens: 0 })).toThrow(/nudgeDemandRemainingTokens/u)
+    expect(() => resolveConfig({ nudgeAdviseRatio: 0.8, nudgeDemandRatio: 0.7 })).toThrow(/nudgeAdviseRatio/u)
+    expect(() => resolveConfig({ nudgeDemandRatio: 1.1 })).toThrow(/nudgeDemandRatio/u)
   })
 })

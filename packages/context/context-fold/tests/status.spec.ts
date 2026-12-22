@@ -48,8 +48,6 @@ const STATUS_POLICY = {
   nudgeAdviseRatio: 0.4,
   nudgeInfoMaxTokens: 200000,
   nudgeDemandRatio: 0.7,
-  nudgeDemandRemainingTokens: 150000,
-  nudgeUrgentRemainingTokens: 64000,
 }
 
 describe('renderStatus', () => {
@@ -77,11 +75,14 @@ describe('renderStatus', () => {
     expect(critical).not.toContain('healthy')
   })
 
-  it('keeps a large window healthy at 72% when plenty of headroom remains', () => {
-    const text = renderStatus({ ...USAGE, pressureTokens: 720000, contextWindow: 1000000 }, STATUS_POLICY)
-    expect(text).toContain('280,000 tokens free')
-    expect(text).toContain('healthy')
-    expect(text).not.toContain('NOW')
+  it('escalates a large window by usage percentage', () => {
+    const demanding = renderStatus({ ...USAGE, pressureTokens: 780000, contextWindow: 1000000 }, STATUS_POLICY)
+    expect(demanding).toContain('220,000 tokens free')
+    expect(demanding).toContain('context is filling')
+    expect(demanding).not.toContain('healthy')
+    const urgent = renderStatus({ ...USAGE, pressureTokens: 920000, contextWindow: 1000000 }, STATUS_POLICY)
+    expect(urgent.toLowerCase()).toContain('now')
+    expect(urgent).not.toContain('healthy')
   })
 
   it('shows topic previews, seq spans, signed deltas, and preserved labels in the ledger', () => {
@@ -196,8 +197,6 @@ const CONFIG: ResolvedFoldConfig = {
   nudgeAdviseRatio: 0.4,
   nudgeInfoMaxTokens: 200000,
   nudgeDemandRatio: 0.7,
-  nudgeDemandRemainingTokens: 150000,
-  nudgeUrgentRemainingTokens: 64000,
 }
 
 async function mounted() {

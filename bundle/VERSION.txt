@@ -1,3 +1,21 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.67 (2026-12-22, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Fold reminders escalate by usage percentage on every window (2.4.67, testing)
+                      The 2.4.59 remaining-token caps kept a 1M window
+                      advisory until only 150k tokens remained, so a
+                      78%-full session still got the ~40% phrasing.
+                      Reminder wording now follows the usage fraction
+                      on every window size: informational below 40%
+                      while absolute usage is under 200k tokens,
+                      advisory from 40%, demanding from 70%, and
+                      urgent from 90%. nudgeDemandRemainingTokens and
+                      nudgeUrgentRemainingTokens are removed. The 10%
+                      growth cadence, tokens-free line, baseline-cause
+                      wording, and acp_status tiers are unchanged.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.66 (2026-12-22, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

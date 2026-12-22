@@ -124,12 +124,11 @@ function decide(
 }
 
 /**
- * The reminder's urgency follows the measured usage and remaining headroom:
- * informational while the window is mostly free AND absolute usage is small,
- * advisory with ample headroom, demanding only past the demand ratio AND under
- * the remaining-token cap, and urgent near the limit AND under the urgent cap.
- * A million-token window therefore stays advisory at 72% instead of being
- * pushed to fold fresh context by a small-window ratio alone.
+ * The reminder's urgency follows the measured usage fraction: informational
+ * while the window is mostly free AND absolute usage is small, advisory once
+ * either bound is crossed, demanding past the demand ratio, and urgent from
+ * 90%. The same percentages apply to every window size, so a large window
+ * escalates at the same usage levels as a small one.
  */
 function nudgeInstruction(tier: 'informational' | 'advisory' | 'demanding' | 'urgent', remaining: number): string {
   if (tier === 'urgent') {

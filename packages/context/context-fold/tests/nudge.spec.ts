@@ -26,8 +26,6 @@ const CONFIG: ResolvedFoldConfig = {
   nudgeAdviseRatio: 0.4,
   nudgeInfoMaxTokens: 200000,
   nudgeDemandRatio: 0.7,
-  nudgeDemandRemainingTokens: 150000,
-  nudgeUrgentRemainingTokens: 64000,
 }
 
 const SIGNAL = new AbortController().signal
@@ -151,39 +149,39 @@ describe('installNudge', () => {
     expect(demandText).not.toContain('Do not postpone folding')
   })
 
-  it('keeps a million-token window advisory at 72% and gates demand on headroom', async () => {
+  it('escalates a million-token window by usage percentage', async () => {
     const { step } = await mounted()
     window = 1000000
     const advisory = plainSession('nudge-large-advisory')
+    pressure = 0
     await step(advisory)
-    pressure = 720000
+    pressure = 550000
     const advisoryDecision = await step(advisory)
     expect(nudges(advisoryDecision)).toBe(1)
     const advisoryText = JSON.stringify(advisoryDecision.kind === 'enter' ? advisoryDecision.messages : [])
     expect(advisoryText).toContain('Consider calling compress')
     expect(advisoryText).not.toContain('Compress the oldest consumed ranges')
-    expect(advisoryText).toContain('280,000 tokens free')
 
     const demand = plainSession('nudge-large-demand')
     pressure = 0
     await step(demand)
-    pressure = 850000
+    pressure = 780000
     const demandDecision = await step(demand)
     expect(nudges(demandDecision)).toBe(1)
     const demandText = JSON.stringify(demandDecision.kind === 'enter' ? demandDecision.messages : [])
     expect(demandText).toContain('Compress the oldest consumed ranges you no longer need verbatim now')
-    expect(demandText).toContain('150,000 tokens remain in the window')
+    expect(demandText).toContain('220,000 tokens remain in the window')
     expect(demandText).not.toContain('NOW')
 
     const urgent = plainSession('nudge-large-urgent')
     pressure = 0
     await step(urgent)
-    pressure = 936000
+    pressure = 910000
     const urgentDecision = await step(urgent)
     expect(nudges(urgentDecision)).toBe(1)
     const urgentText = JSON.stringify(urgentDecision.kind === 'enter' ? urgentDecision.messages : [])
     expect(urgentText).toContain('NOW')
-    expect(urgentText).toContain('64,000 tokens remain in the window')
+    expect(urgentText).toContain('90,000 tokens remain in the window')
   })
 
   it('stops being informational on absolute token count, not just ratio', async () => {

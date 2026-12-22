@@ -912,10 +912,6 @@ export interface ResolvedFoldConfig {
    * instead of suggesting it; past 0.9 the wording turns urgent.
    */
   nudgeDemandRatio: number
-  /** Maximum tokens remaining when a demand-tier nudge may fire. */
-  nudgeDemandRemainingTokens: number
-  /** Maximum tokens remaining when an urgent-tier nudge may fire. */
-  nudgeUrgentRemainingTokens: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-context-fold -->

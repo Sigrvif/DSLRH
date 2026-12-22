@@ -278,6 +278,17 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Fold reminders escalate by usage percentage on every window (2.4.67, testing build)
+
+The remaining-token caps added in 2.4.59 kept a million-token window in the
+advisory tier until only 150k tokens remained: at 78% usage the notice still
+said “Consider calling compress…”, phrasing meant for ~40%. The caps are
+removed. Reminder wording now follows the usage fraction at the same
+boundaries for every window size: informational below 40% while absolute usage
+is under 200k tokens, advisory from 40%, demanding from 70%, and urgent from
+90%. The 10%-of-window growth cadence, the tokens-free line, the baseline-cause
+wording, and `acp_status`'s shared tiers are unchanged.
+
 ## Workspace-change watcher is opt-in (2.4.66, testing build)
 
 The per-turn recursive workspace watcher added in 2.4.29 now defaults to off
@@ -397,7 +408,8 @@ about 26k on 262k and 100k on 1M). Demand and urgent wording now require
 both their usage ratio and a remaining-token cap
 (`nudgeDemandRemainingTokens` 150k, `nudgeUrgentRemainingTokens` 64k), so a
 1M window stays advisory at 72% while a 262k window still becomes demanding
-around 70%. Each notice reports tokens free and names what set the baseline
+around 70%. Those caps were removed in 2.4.67; the tiers now escalate by usage
+percentage on every window size. Each notice reports tokens free and names what set the baseline
 (last fold, session start, or a substantial context reduction), and asks to
 fold consumed ranges once details are no longer needed verbatim.
 `acp_status` uses the same tiers and reports the tokens-free figure; when the

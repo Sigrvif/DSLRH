@@ -16,17 +16,13 @@ export const Config: z<ResolvedFoldConfig> = z.object({
   // ~26k on a 262k window and 100k on a 1M window.
   nudgeGrowthRatio: z.number().default(0.1),
   pressureNudgeRatio: z.number().default(0.75),
-  // Nudge phrasing escalates with usage: informational below nudgeAdviseRatio
-  // (small models otherwise fold needlessly early) and below nudgeInfoMaxTokens;
-  // demanding from nudgeDemandRatio only while remaining tokens are under the
-  // demand cap; urgent past 90% only while remaining tokens are under the
-  // urgent cap. The remaining-token caps keep a 1M window advisory while it
-  // still has ample headroom.
+  // Nudge phrasing escalates with the usage fraction: informational below
+  // nudgeAdviseRatio and below nudgeInfoMaxTokens (small models otherwise fold
+  // needlessly early), advisory from there, demanding from nudgeDemandRatio,
+  // and urgent at 90%. The same percentages apply to every window size.
   nudgeAdviseRatio: z.number().default(0.4),
   nudgeInfoMaxTokens: z.number().step(1).default(200000),
   nudgeDemandRatio: z.number().default(0.7),
-  nudgeDemandRemainingTokens: z.number().step(1).default(150000),
-  nudgeUrgentRemainingTokens: z.number().step(1).default(64000),
 })
 
 /**
@@ -53,21 +49,6 @@ export function resolveConfig(input: unknown): ResolvedFoldConfig {
   if (!Number.isSafeInteger(resolved.nudgeInfoMaxTokens) || resolved.nudgeInfoMaxTokens <= 0) {
     throw new TypeError(
       `context-fold: nudgeInfoMaxTokens must be a positive integer (got ${String(resolved.nudgeInfoMaxTokens)})`,
-    )
-  }
-  if (!Number.isSafeInteger(resolved.nudgeDemandRemainingTokens) || resolved.nudgeDemandRemainingTokens <= 0) {
-    throw new TypeError(
-      `context-fold: nudgeDemandRemainingTokens must be a positive integer (got ${String(resolved.nudgeDemandRemainingTokens)})`,
-    )
-  }
-  if (!Number.isSafeInteger(resolved.nudgeUrgentRemainingTokens) || resolved.nudgeUrgentRemainingTokens <= 0) {
-    throw new TypeError(
-      `context-fold: nudgeUrgentRemainingTokens must be a positive integer (got ${String(resolved.nudgeUrgentRemainingTokens)})`,
-    )
-  }
-  if (resolved.nudgeUrgentRemainingTokens > resolved.nudgeDemandRemainingTokens) {
-    throw new TypeError(
-      `context-fold: nudgeUrgentRemainingTokens must not exceed nudgeDemandRemainingTokens (got ${String(resolved.nudgeUrgentRemainingTokens)} / ${String(resolved.nudgeDemandRemainingTokens)})`,
     )
   }
   return resolved
