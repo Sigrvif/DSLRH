@@ -1,7 +1,16 @@
-DSLRH (DeepSeek Local Runtime Harness) package 2.4.65 (2026-12-21, testing build)
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.66 (2026-12-22, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 
 Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Workspace-change watcher is opt-in (2.4.66, testing)
+                      The per-turn recursive workspace watcher added in
+                      2.4.29 now defaults to off (`watchEnabled: false`).
+                      It remains available for shell writes the git
+                      snapshots and file-tool captures cannot see, but a
+                      recursive scan of a large workspace can take tens of
+                      seconds and delay the next model request; enable it
+                      only where that coverage is worth the scan.
 
   Context Editor prompt-update fix and system-prompt guidance (2.4.65, testing)
                       System prompt updates are normal surface replacements,

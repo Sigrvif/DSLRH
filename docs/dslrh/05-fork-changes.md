@@ -162,6 +162,10 @@ A system-prompt update is a normal `system/message` surface replacement, not a C
 
 The standing guidance section (`delivery:style`, order 250) now tells the model to work in the session workspace by default and leave it only when the user asks, the workspace references that path, or the task cannot be completed inside it; and to take user reports seriously by checking the current code, installed version, and runtime state before blaming the user. Existing sessions reconcile their system prompt automatically on the next request after resume; the new replacement projects as a normal system row. The `minimal` preset replaces the complete prompt by design and does not receive the section; sessions whose prompt already holds the legacy harness-source/Web-surface paragraphs keep those frozen paragraphs, while the new delivery-style paragraphs still arrive with the prompt update.
 
+## Workspace-change watcher is opt-in (2.4.66)
+
+The per-turn recursive workspace watcher added in 2.4.29 is now disabled by default (`watchEnabled: false`). It was starting a recursive Chokidar scan over the entire workspace on every `turn/start`; on a large workspace such as the dev workspace it took tens of seconds and failed to start, stalling the event loop and delaying the first model request of every turn by roughly 35–45 seconds. The watcher remains available for shell writes that git snapshots and file-tool captures cannot see, including ignored paths and repository-free workspaces, but deployments must opt in with `watchEnabled: true`; `watchExclusions` still extends the built-in noise-directory skips. Git snapshots and whole-file file-tool captures remain enabled by default.
+
 ## Context-tab edits survive a restart (2.4.40)
 
 The 2.4.39 upgrade run found that a Context-tab edit of an assistant message or a tool result — and a restore of either — stored a replacement the session-format reader refused once the turn had closed: the session listed fine, but the next read from disk (resuming after a restart) failed with "stored log is corrupt". The write side and the read side disagreed about who checks a replacement's lifecycle.

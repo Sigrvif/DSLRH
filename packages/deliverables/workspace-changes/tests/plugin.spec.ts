@@ -342,13 +342,13 @@ describe('workspace-changes in a repository', () => {
 })
 
 describe('workspace-changes without a repository', () => {
-  it('summarizes file-tool edits only for a working directory outside any git repository', async () => {
+  it('summarizes file-tool edits and enabled watcher shell writes outside any git repository', async () => {
     const cwd = await scratchDir('dsh-workspace-changes-plain-', cleanups)
     await writeFile(join(cwd, 'existing.txt'), 'before\n')
     await writeFile(join(cwd, 'shell.txt'), 'shell\n')
     const outside = await mkdtemp(join(homedir(), '.dsh-workspace-changes-plain-'))
     cleanups.push(() => rm(outside, { recursive: true, force: true }))
-    const { ctx } = await boot()
+    const { ctx } = await boot({ watchEnabled: true })
     const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => undefined)
     const session = ctx.sessions.create(SessionId('plain'), { meta: { cwd } })
     startTurn(session, 1)
@@ -498,7 +498,7 @@ describe('workspace-changes without a repository', () => {
 describe('workspace-changes without git', () => {
   it('summarizes file-tool edits and watcher-observed shell writes, even inside a repository, and reports the absence once', async () => {
     const cwd = await repository()
-    const { ctx } = await boot()
+    const { ctx } = await boot({ watchEnabled: true })
     vi.spyOn(ctx.subprocess, 'resolveExecutable').mockRejectedValue(new Error('git: not found'))
     const info = vi.spyOn(ctx.logger, 'info').mockImplementation(() => undefined)
     const session = ctx.sessions.create(SessionId('nogit'), { meta: { cwd } })
@@ -559,11 +559,25 @@ describe('workspace-changes without git', () => {
 
 // fork(workspace-changes): the turn watcher covers writes the snapshots cannot see (2.4.29).
 describe('workspace-changes turn watcher', () => {
+  it('keeps the watcher off by default', async () => {
+    const cwd = await scratchDir('dsh-workspace-changes-default-', cleanups)
+    const { ctx } = await boot()
+    const session = ctx.sessions.create(SessionId('default-unwatched'), { meta: { cwd } })
+    startTurn(session, 1)
+    await settle(ctx, session)
+    await writeFile(join(cwd, 'raw.txt'), 'raw\n')
+    await new Promise((resolve) => { setTimeout(resolve, 300) })
+    toolCall(session, 1, 'bash', { command: 'x' })
+    endTurn(session, 1)
+    await settle(ctx, session)
+    expect(changes(ctx, session)).toEqual([])
+  })
+
   it('lists repository-free shell writes — created, changed, removed — without counts and serves no comparison', async () => {
     const cwd = await scratchDir('dsh-workspace-changes-watch-', cleanups)
     await writeFile(join(cwd, 'note.txt'), 'before\n')
     await writeFile(join(cwd, 'gone.txt'), 'gone\n')
-    const { ctx } = await boot()
+    const { ctx } = await boot({ watchEnabled: true })
     const session = ctx.sessions.create(SessionId('watch'), { meta: { cwd } })
     startTurn(session, 1)
     await settle(ctx, session)
@@ -591,7 +605,7 @@ describe('workspace-changes turn watcher', () => {
     await writeFile(join(cwd, '.gitignore'), '.env*\nnode_modules\nsecrets\n')
     git(cwd, 'add', '-A')
     git(cwd, 'commit', '-q', '-m', 'ignore noise')
-    const { ctx } = await boot({ watchExclusions: ['secrets'] })
+    const { ctx } = await boot({ watchEnabled: true, watchExclusions: ['secrets'] })
     const session = ctx.sessions.create(SessionId('watched-repo'), { meta: { cwd } })
     startTurn(session, 1)
     await settle(ctx, session)

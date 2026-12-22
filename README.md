@@ -75,10 +75,7 @@ For agents, follow [AGENTS.md](AGENTS.md).
 
 ## AI assistance
 
-This project is developed with the help of AI tools, including for code,
-documentation, and tests. The maintainer remains responsible for the project's
-contents and decisions. Where the application itself uses AI models, those
-features and their limitations are documented in this repository.
+This project is developed with the help of AI tools, including for code, documentation, and tests. The maintainer remains responsible for the project's contents and decisions. Where the application itself uses AI models, those features and their limitations are documented in this repository.
 
 ## License
 

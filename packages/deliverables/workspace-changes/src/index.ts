@@ -51,7 +51,7 @@ export interface Config {
   maxFileBytes: number
   /** Milliseconds a line comparison may run before it degrades to whole-file replacement. */
   diffTimeoutMs: number
-  /** fork(workspace-changes): whether each turn watches the working directory for writes the snapshots cannot see. */
+  /** fork(workspace-changes): opt-in per-turn working-directory watcher for writes the snapshots cannot see. */
   watchEnabled: boolean
   /**
    * fork(workspace-changes): directory names at any depth whose writes the
@@ -67,7 +67,7 @@ export const Config: z<Config> = z.object({
   maxFiles: z.number().default(500),
   maxFileBytes: z.number().default(2 * 1024 * 1024),
   diffTimeoutMs: z.number().default(100),
-  watchEnabled: z.boolean().default(true),
+  watchEnabled: z.boolean().default(false),
   watchExclusions: z.array(z.string()).default([]),
 })
 

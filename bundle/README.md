@@ -278,6 +278,15 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Workspace-change watcher is opt-in (2.4.66, testing build)
+
+The per-turn recursive workspace watcher added in 2.4.29 now defaults to off
+(`watchEnabled: false`). It remains available for shell writes that git
+snapshots and file-tool captures cannot see, but on a large workspace its
+recursive scan can take tens of seconds and delay the next model request.
+Enable `watchEnabled: true` only when that extra "detected" file coverage is
+worth the scan; git snapshots and file-tool captures remain on by default.
+
 ## Context Editor and standing guidance fixes (2.4.65, testing build)
 
 The Context tab no longer labels a normal system-prompt update as an edited
