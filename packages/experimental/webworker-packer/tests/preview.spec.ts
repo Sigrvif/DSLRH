@@ -47,7 +47,8 @@ describe('Node preparation of Preview Session data', () => {
     const original = packVfsOverlay(fixture.trees)
     const projected = packPreviewFixture(fixture.trees)
     const currentFiles = Object.keys(projected.files).filter(path => path.endsWith('/' + sessionFormatLogFilename(currentVersion)))
-    expect(currentFiles).toHaveLength(4)
+    // fork(upstream-port): #9849 adds one current session; this base has no table sample.
+    expect(currentFiles).toHaveLength(5)
     for (const [path, bytes] of Object.entries(original.files)) expect(projected.files[path], path).toEqual(bytes)
     for (const path of currentFiles) {
       const current = restore(projected.files[path])

@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/fs/tool-fs-search/README.md
 /:
-  en: 117a1d8e2f2d3651
-  zh: 8a27e703652d670c
+  en: ef177008669e5d67
+  zh: dcbe1e025ecaf7c8
 /deepseek-ai-dsh-tool-fs-search:
   en: 6fd594ab2eacb521
   zh: bcbce1550c71bbae
@@ -24,14 +24,14 @@
   en: d4a0419665d3c3b3
   zh: 7fe718b32401b4cd
 /deepseek-ai-dsh-tool-fs-search/use-this-package/configuration:
-  en: 3e84e19a22aeb6c8
-  zh: 8ac44b21eb697f2f
+  en: bbbaa52d3efe57b3
+  zh: 5a84155b29c695c1
 /deepseek-ai-dsh-tool-fs-search/use-this-package/deployment-requirement:
   en: 4aa9b74deef586bc
   zh: f855f815829d4e1e
 /deepseek-ai-dsh-tool-fs-search/use-this-package/failures-and-recovery:
-  en: d7a59e296308b2bd
-  zh: 66243fcd932fe49a
+  en: 70ac64670a086be3
+  zh: 87ef32d6e3b6b15a
 /deepseek-ai-dsh-tool-fs-search/understand-the-implementation:
   en: 7546db09c46181e0
   zh: 3aae6dc6a773511c
@@ -90,8 +90,8 @@
   en: e9d1330ebd642a0d
   zh: f9bc6dffb0afd878
 /deepseek-ai-dsh-tool-fs-search/model-experience/results-and-spill-notices/what-the-model-sees:
-  en: 3a357b506d327e18
-  zh: b2d97abd9af096d4
+  en: 31b909323c9c6540
+  zh: 144f8754272b60e6
 /deepseek-ai-dsh-tool-fs-search/model-experience/results-and-spill-notices/token-effect:
   en: 033a5b99fec018a1
   zh: 79fc41e856cd9925
@@ -111,8 +111,8 @@
   en: f5d5f97a153f7c70
   zh: 14660e568cd51bdc
 /deepseek-ai-dsh-tool-fs-search/known-limitations-and-deferred-work:
-  en: 6d66672c1cdcff13
-  zh: f5a5f6cbbe8365cf
+  en: 6e48da225423fad4
+  zh: 06d5558dd1012788
 /deepseek-ai-dsh-tool-fs-search/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

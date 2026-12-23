@@ -2,6 +2,9 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/providers.md
+/:
+  en: 0f2d8d3ea4ee81c4
+  zh: 6ab648f7713f15a5
 /configure-models:
   en: b1631dcf25e805a1
   zh: 8ded02e2ae87f00b
@@ -36,5 +39,5 @@
   en: 6f52195d1502783e
   zh: 34dbbeacb541afd4
 /configure-models/troubleshooting:
-  en: af9f866bec7701f0
-  zh: 0e4f5e1da975be41
+  en: 2d6b160875297ea1
+  zh: 453774973a737505

@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/llm/llm-pi-ai/README.md
 /:
-  en: 8a6ec0a589e6fd18
-  zh: e85fc352c9cba373
+  en: 8f868ed1dcc3bbc5
+  zh: 7d11f420b3c4b134
 /deepseek-ai-dsh-llm-pi-ai:
   en: 33763dd0a848143d
   zh: 82743942bc6df660
@@ -21,8 +21,8 @@
   en: f3b761c7c7ecb82f
   zh: e10d999aa348ef86
 /deepseek-ai-dsh-llm-pi-ai/use-this-package/configure-provider-routes:
-  en: 5f2e3298066947a2
-  zh: 0166148523454073
+  en: 5643207cdf47f2a2
+  zh: 5552e03bf884fea5
 /deepseek-ai-dsh-llm-pi-ai/use-this-package/sign-in-to-a-provider:
   en: c36f66438638ae08
   zh: 066a2fc4cb97c86f
@@ -30,8 +30,8 @@
   en: 376f83206858b601
   zh: 38bb6993609c96a6
 /deepseek-ai-dsh-llm-pi-ai/use-this-package/run-with-reasoning-and-wire-compatibility:
-  en: b58b917e7f250aee
-  zh: aff599081bac08c3
+  en: 7d6049b0978189ff
+  zh: d5ac9375fbf32d4f
 /deepseek-ai-dsh-llm-pi-ai/use-this-package/change-configuration-at-runtime:
   en: 92f554e1718614ca
   zh: f17ed3ad3e5d28e2
@@ -69,11 +69,11 @@
   en: e7348db3f7115960
   zh: 5fd5fb09d7d09982
 /deepseek-ai-dsh-llm-pi-ai/model-experience/provider-request-through-pi-ai/what-the-model-sees:
-  en: f1f9af4800b6aaa6
-  zh: 3745881f1a9c18a7
+  en: 357822ec7f2391b9
+  zh: 69885087164e402b
 /deepseek-ai-dsh-llm-pi-ai/model-experience/provider-request-through-pi-ai/token-effect:
-  en: 820221e8ae37aa61
-  zh: 7e6ff4db10067fc0
+  en: 287401c4afdf432b
+  zh: dc824d0207bf8660
 /deepseek-ai-dsh-llm-pi-ai/model-experience/provider-request-through-pi-ai/kv-cache-effect:
   en: c0fd11162e393727
   zh: c4ebcdf7049ae677
@@ -90,8 +90,8 @@
   en: b6bd570c0159ba08
   zh: 7d2d91eea6a8d830
 /deepseek-ai-dsh-llm-pi-ai/known-limitations-and-deferred-work:
-  en: f3f484f01e1bfd32
-  zh: fedaa96fb6bef14e
+  en: a60cd954383e07de
+  zh: bcb7dc4058c3b357
 /deepseek-ai-dsh-llm-pi-ai/known-limitations-and-deferred-work/dev-note:
   en: 3678dd0f6642c2a5
   zh: 75cbdd064cc64282

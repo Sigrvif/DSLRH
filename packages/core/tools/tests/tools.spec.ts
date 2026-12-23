@@ -1,3 +1,4 @@
+// fork(upstream-port): #8669's cancellation tests on this base's ToolCallId constructor.
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
@@ -1729,6 +1730,120 @@ describe('ToolRuntime', () => {
     })
   })
 
+  it.each<[string, (signal: AbortSignal) => void, unknown, string]>([
+    ['the signal reason', (signal) => { signal.throwIfAborted() }, 'caller stopped', 'caller stopped'],
+    ['an object signal reason without a message', (signal) => { signal.throwIfAborted() }, { kind: 'user' }, 'tool call aborted'],
+    ['a dependency AbortError', () => { throw new DOMException('This operation was aborted', 'AbortError') }, 'caller stopped', 'This operation was aborted'],
+  ])('classifies %s thrown after cancellation as ABORTED', async (_label, fail, reason, message) => {
+    const ctx = await setup()
+    const entered = Promise.withResolvers<undefined>()
+    ctx.tools.register({
+      ...echoTool,
+      name: 'throws-on-abort',
+      async execute(_args, exec) {
+        entered.resolve(undefined)
+        await new Promise<void>((resolve) => {
+          exec.signal.addEventListener('abort', () => { resolve() }, { once: true })
+        })
+        fail(exec.signal)
+        return 'not reached'
+      },
+    })
+    const controller = new AbortController()
+    const pending = executeToolFixture(ctx, {
+      callId: ToolCallId('throws-on-abort'), name: 'throws-on-abort', arguments: {}, signal: controller.signal,
+    })
+    await entered.promise
+    controller.abort(reason)
+
+    await expect(pending).resolves.toMatchObject({
+      content: [{ type: 'text', text: `Error: ${message}` }],
+      isError: true,
+      error: { message, info: { name: 'AbortError', code: TOOL_ABORTED } },
+    })
+  })
+
+  it('keeps a HarnessError thrown after cancellation', async () => {
+    const ctx = await setup()
+    const entered = Promise.withResolvers<undefined>()
+    ctx.tools.register({
+      ...echoTool,
+      name: 'domain-abort',
+      execute(_args, exec) {
+        entered.resolve(undefined)
+        return new Promise<string>((_resolve, reject) => {
+          exec.signal.addEventListener('abort', () => {
+            reject(new HarnessError('search cancelled', 'SEARCH_ABORTED'))
+          }, { once: true })
+        })
+      },
+    })
+    const controller = new AbortController()
+    const pending = executeToolFixture(ctx, {
+      callId: ToolCallId('domain-abort'), name: 'domain-abort', arguments: {}, signal: controller.signal,
+    })
+    await entered.promise
+    controller.abort('caller stopped')
+
+    await expect(pending).resolves.toMatchObject({
+      content: [{ type: 'text', text: 'Error: search cancelled' }],
+      isError: true,
+      error: { info: { name: 'HarnessError', code: 'SEARCH_ABORTED' } },
+    })
+  })
+
+  it.each([
+    ['a distinct failure', (): void => { throw new Error('cleanup failed') }, 'Error: cleanup failed'],
+    ['an uninspectable value', (): void => {
+      throw new Proxy({}, {
+        getPrototypeOf: () => { throw new Error('prototype trap') },
+        has: () => { throw new Error('has trap') },
+        get: () => { throw new Error('get trap') },
+      })
+    }, 'Error: <unprintable thrown value>'],
+  ])('keeps %s thrown during cancellation without info', async (_label, fail, text) => {
+    const ctx = await setup()
+    const entered = Promise.withResolvers<undefined>()
+    ctx.tools.register({
+      ...echoTool,
+      name: 'fails-during-abort',
+      async execute(_args, exec) {
+        entered.resolve(undefined)
+        await new Promise<void>((resolve) => {
+          exec.signal.addEventListener('abort', () => { resolve() }, { once: true })
+        })
+        fail()
+        return 'not reached'
+      },
+    })
+    const controller = new AbortController()
+    const pending = executeToolFixture(ctx, {
+      callId: ToolCallId('fails-during-abort'), name: 'fails-during-abort', arguments: {}, signal: controller.signal,
+    })
+    await entered.promise
+    controller.abort('caller stopped')
+
+    const result = await pending
+    expect(result).toMatchObject({ content: [{ type: 'text', text }], isError: true })
+    expect(result.error?.info).toBeUndefined()
+  })
+
+  it('keeps a plain failure without info when the call was not cancelled', async () => {
+    const ctx = await setup()
+    ctx.tools.register({
+      ...echoTool,
+      name: 'plain-failure',
+      execute() { return Promise.reject(new Error('disk full')) },
+    })
+
+    const result = await executeToolFixture(ctx, {
+      callId: ToolCallId('plain-failure'), name: 'plain-failure', arguments: {}, signal: new AbortController().signal,
+    })
+
+    expect(result).toMatchObject({ isError: true, error: { message: 'disk full' } })
+    expect(result.error?.info).toBeUndefined()
+  })
+
   it('materializes a pre-aborted call and publishes one result without entering pipeline phases', async () => {
     const ctx = await setup()
     const phases = { pre: 0, around: 0, body: 0, post: 0, result: 0 }
@@ -2039,6 +2154,57 @@ describe('ToolRuntime', () => {
       error: { message: 'wrapper broke' },
       isError: true,
     })
+  })
+
+  it.each([
+    ['the caller reason after the body ran', true, (signal: AbortSignal): never => { throw signal.reason as Error }, { name: 'AbortError', code: TOOL_ABORTED }],
+    ['the caller reason before the body ran', false, (signal: AbortSignal): never => { throw signal.reason as Error }, { name: 'AbortError', code: TOOL_ABORTED_BEFORE_DISPATCH }],
+    ['an AbortError after the body ran', true, (): never => { throw new DOMException('wrapper stopped', 'AbortError') }, { name: 'AbortError', code: TOOL_ABORTED }],
+    ['a HarnessError after the body ran', true, (): never => { throw new HarnessError('wrapper failed', 'WRAPPER_FAILED') }, { name: 'HarnessError', code: 'WRAPPER_FAILED' }],
+    ['a plain failure after the body ran', true, (): never => { throw new Error('wrapper broke') }, undefined],
+  ])('classifies %s thrown by a tools/execute listener after cancellation', async (_label, delegate, fail, info) => {
+    const ctx = await setup()
+    ctx.tools.register(echoTool)
+    const controller = new AbortController()
+    ctx.on('tools/execute', async (exec, next) => {
+      if (delegate) await next()
+      controller.abort(new Error('caller stopped'))
+      return fail(exec.signal)
+    })
+
+    const result = await executeToolFixture(ctx, { signal: controller.signal, callId: ToolCallId('c1'), name: 'echo', arguments: { text: 'hi' } })
+    expect(result.isError).toBe(true)
+    expect(result.error?.info).toEqual(info)
+  })
+
+  const unreadableReason = new Proxy({}, { getPrototypeOf() { throw new Error('unreadable') } })
+  it.each<[string, boolean, unknown, string]>([
+    ['after the body ran', true, { kind: 'user' }, 'tool call aborted'],
+    ['before the body ran', false, { kind: 'user' }, 'tool call aborted before dispatch'],
+    ['with a message', true, { message: 'stopped by policy' }, 'stopped by policy'],
+    ['with an unreadable reason', true, unreadableReason, '<unprintable thrown value>'],
+  ])('reports an object caller reason thrown by a tools/execute listener %s', async (_label, delegate, reason, message) => {
+    const ctx = await setup()
+    ctx.tools.register(echoTool)
+    const controller = new AbortController()
+    ctx.on('tools/execute', async (exec, next) => {
+      if (delegate) await next()
+      controller.abort(reason)
+      throw exec.signal.reason as Error
+    })
+
+    const result = await executeToolFixture(ctx, { signal: controller.signal, callId: ToolCallId('c1'), name: 'echo', arguments: { text: 'hi' } })
+    expect(result.content).toEqual([{ type: 'text', text: `Error: ${message}` }])
+    expect(result.error).toEqual({ message, info: { name: 'AbortError', code: delegate ? TOOL_ABORTED : TOOL_ABORTED_BEFORE_DISPATCH } })
+  })
+
+  it('keeps a plain tools/execute listener failure without info when the caller did not cancel', async () => {
+    const ctx = await setup()
+    ctx.tools.register(echoTool)
+    ctx.on('tools/execute', async () => { throw new DOMException('wrapper stopped', 'AbortError') })
+
+    const result = await executeToolFixture(ctx, { signal: testToolSignal, callId: ToolCallId('c1'), name: 'echo', arguments: { text: 'hi' } })
+    expect(result.error).toEqual({ message: 'wrapper stopped' })
   })
 
   it('returns an isError result when a tools/pre-execute listener throws', async () => {
@@ -2616,7 +2782,7 @@ describe('schema DSL optional and nested contracts', () => {
     const firstContent = result.content[0]!
     expect(firstContent.type).toBe('text')
     if (firstContent.type === 'text') {
-      expect(firstContent.text).toBe('Error: [object Object]')
+      expect(firstContent.text).toBe('Error: {"code":500}')
     }
   })
 })

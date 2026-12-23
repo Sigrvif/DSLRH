@@ -22,6 +22,8 @@ import {
   type SdkPromptContentBlock,
   type SdkUserQuestionRequest,
 } from '@deepseek-ai/dsh-sdk-protocol'
+// fork(upstream-port): use the shared errorMessage renderer (#8669).
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import { disposeRuntimeProcess } from './dispose.ts'
 import { resolveDshLaunch, type RuntimeProcessOptions } from './launch.ts'
 import type { HarnessClientOptions, HarnessNotification, NotificationFilter } from './types.ts'
@@ -583,12 +585,6 @@ export function createProcessHarnessClient(options: RuntimeProcessOptions): Harn
  */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/** The message of a thrown value (the transport only throws `Error`s; `String` covers the rest). */
-function errorMessage(error: unknown): string {
-  /* v8 ignore next -- the transport and dispose ladder reject only with Errors */
-  return error instanceof Error ? error.message : String(error)
 }
 
 /** Check the question envelope before handing runtime input to application code. */

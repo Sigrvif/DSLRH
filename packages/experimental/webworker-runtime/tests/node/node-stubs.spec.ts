@@ -69,6 +69,7 @@ const CALLED: [string, Record<string, unknown>, readonly string[]][] = [
   ['@deepseek-ai/pi-ai', piAi, [
     'createProvider', 'createModels', 'openAICompletionsApi', 'openAIResponsesApi', 'anthropicMessagesApi',
     'isContextOverflow', 'getSupportedThinkingLevels', 'builtinModels',
+    'estimateTextAndImageContentTokens',
   ]],
 ]
 

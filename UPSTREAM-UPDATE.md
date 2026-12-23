@@ -472,6 +472,8 @@ row is an adaptation that already exists in the tree, marked
 | `ModelsOperations.readCredential` | absent | hunks needing it are not ported |
 | `StreamableHttpConfig.headers` optional | required | tests pass `headers: {}` |
 | `QuoteSummary` in `ui-primitives` | absent | the quote preview is ported without its summary form |
+| pi-ai 1.7's error-response `onResponse` reporting and 413 context-overflow detection (#9714) | pi-ai 1.3.0 with the fork patch; `onResponse` is not called on error responses and the 1.3 overflow table lacks the 413 case | dropped #9714 and ledgered it (2.4.68); its source and tests need the newer pi-ai |
+| the later config-editor `add`/`remove`/`commit` refactor and `applyEntryPatches` (#9017) | this base's smaller profile-only `ConfigEditor` | dropped #9017 and ledgered it (2.4.68); porting the home-override target would be a rewrite |
 | `dsh-commands/types`, `extractTextContent` | other paths or names | one-line import markers |
 | `ImageVariantId` from `@deepseek-ai/dsh-attachment/types` | the subpath exists but re-exports only the `AttachmentId` type | imported from the package root |
 | `util-time` beside `fs-patch` in the client bundler's `INLINE_SAFE` list | `util-time` is not on this base's list | `fs-patch` alone, with a marker |
@@ -1266,3 +1268,32 @@ drives the ported endpoint (FORK.md §2).
   the checkpoint before the prompt and the golden loses the second file,
   or the watcher skips `.dsh-storages`, which is a behaviour change — so
   it was left as it is and recorded here.
+
+### 11.9 Ledger of the 2.4.68 port
+
+Upstream survey: `/run/media/veracrypt1/devpod/DSH/upstream-survey-267.md` (first-parent commits after `dsh-v0.2.2-alpha.2`; base stays `37b92228c1` / 2.4.67). `sha` is the PR merge commit. **Whole** means every hunk on a file the fork has is byte-identical to upstream; adapted hunks carry `fork(upstream-port):` and a FORK.md §2 row.
+
+| PR — `sha` | What came in | State |
+|---|---|---|
+| #9421 `94cc2129ad` | app-boot fail-loud diagnostics include nested failure stacks | whole, README keeps this base's required-entry names |
+| #8841 `bd00924c79` | gateway stream reopens only after the replacement generation is ready | adapted via `RemoteStreamSocketLostError`; README adapted |
+| #8631 `953bf7bc58` | submitted question answers drop the Recommended suffix | whole |
+| #8669 `fa2538bd34` | shared `dsh-error` package, `errorMessage` renderer, messageless cancellation classification | adapted to this base's error package/imports; upstream-only SkillError/PluginToolError hunks dropped |
+| #9722 `0af9d1c040` | HMR reads plugins only from evaluated modules | whole |
+| #9714 `9ee85ec235` | pi-ai classifies failures by the response pi-ai reports | dropped: needs pi-ai 1.7 error-response `onResponse` and 413 overflow detection; this base pins 1.3.0 (11.4) |
+| #9740 `34c4d42c61` | subagent settlement diagnostic names failure code/HTTP status or user stop | adapted to this base's snapshot capture; tests adapted to childId/interrupt authority |
+| #8725 `0d7109af6d` | running status row unselectable | whole |
+| #9849 `ebab7ed111` | quote line breaks typed beside quotes; quote preview sample | adapted to this base's fixture (no table sample); source/tests whole |
+| #9200 `0d8008b515` | quote paragraph selection ending after its message | adapted `sourceOf` shape |
+| #9634 `557e6d85a4` | omit request body on streaming GET/HEAD in http-bridge | whole |
+| #9017 `a5b9c40d3f` | config editor saves settings into existing home overrides | dropped: assumes upstream's later config-editor add/remove/commit refactor; this base has the smaller editor (11.4) |
+| #10105 `ea6b8d088b` | Anthropic routes can declare mid-conversation system/tool changes | adapted without unported `supportsMessageThreads`/tool-schema docs |
+| #9098 `5bff0c61e7` | clear session removal when the Host lists the session again | whole |
+| #9648 `65453f4932` | keep partial grep/glob results when ripgrep exits 2 | adapted to this base's local search-core (no exec-host); README adapted |
+| #10094 `6b39c7c938` | quote button anchor across inline code | whole |
+| #10198 `7f854303b4` | pi-ai estimates request-image tokens for context/compaction | adapted to this base's imports/model id/export list |
+| #10194 `cab3173e80` | keep unsent question answers and queued edits in the composer | adapted to this base's hook layout/queue scenario/test constructor |
+| #10493 `e15a8519cb` | pi-ai 2000px default image dimension limits | adapted fixture routes; source/docs whole |
+| #9778 `6f9ad20e34` | pi-ai Off follows provider; drop redundant default | not ported: maintainer excluded it pending the SLR reasoning-level redesign |
+
+**Skipped from this survey:** #9714 and #9017 (base incompatibilities above), #9778 (maintainer decision), and the Tier 2/Tier 3 lists in the survey file (not approved).

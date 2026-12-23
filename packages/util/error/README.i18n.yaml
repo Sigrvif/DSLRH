@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/util/error/README.md
+/:
+  en: 4d45c828058c95fd
+  zh: b367967680a3b0d9
+/deepseek-ai-dsh-error:
+  en: 78fc89983568c13f
+  zh: 12bb37d45b49562b
+/deepseek-ai-dsh-error/summary:
+  en: eefb4278f326243a
+  zh: 681e25fc7d65865e
+/deepseek-ai-dsh-error/table-of-contents:
+  en: b04936ef3db07bfb
+  zh: 80ace1045afa572d
+/deepseek-ai-dsh-error/use-this-package:
+  en: 2e313df576bebfb7
+  zh: 790596507c2a8996
+/deepseek-ai-dsh-error/understand-the-implementation:
+  en: 42b15ac6321706aa
+  zh: 4ed0861911abaf5d
+/deepseek-ai-dsh-error/understand-the-implementation/source-map:
+  en: 3cdd0d8d06a7230b
+  zh: fae420141bcf1301
+/deepseek-ai-dsh-error/understand-the-implementation/why-it-stays-dependency-free:
+  en: 60e0b148266a2d0c
+  zh: e04f91f402382fd0
+/deepseek-ai-dsh-error/further-exploration:
+  en: 530bc3a0690a4012
+  zh: 192682c5a8571dfe
+/deepseek-ai-dsh-error/dev-note:
+  en: 6869632aac7e2e46
+  zh: 882da5e33cae93a7
+/deepseek-ai-dsh-error/known-limitations-and-deferred-work:
+  en: 0a22c01a119e8883
+  zh: 54aaad33cf5a6338

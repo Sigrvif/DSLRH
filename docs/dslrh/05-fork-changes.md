@@ -251,6 +251,10 @@ The base stays at 0.2.2-alpha.2. 2.4.39 brings in selected fixes and small featu
 | Conversation | ArrowUp/ArrowDown in an empty composer recall earlier prompts; a quote shows its full text on hover; a running step group's header names the work it already finished; drafts keep their attachments when switching sessions; long sessions mount faster (no per-quote layout pass) |
 | Fix round | A failed prompt retry no longer duplicates the input; a prompt whose turn fails before its step starts returns to the head of the queue; a Streamable HTTP MCP server that forgot its session is reconnected and the call sent once more; an oversized image is re-encoded toward the byte cap instead of rejected; a failed incremental conversation update rebuilds the window instead of leaving it stale; Load earlier keeps working on long sessions; text previews keep their reading position; job polls re-read one `/proc` entry instead of scanning the whole table; the changed-files card's git snapshot gives up after 3 s instead of 30. One fork fix found on the way: a finished foreground shell command no longer repeats its result as a background-job notice — the call holds its job wait from its start instead of collecting the settlement afterwards |
 
+## Ported from later upstream releases (2.4.68)
+
+2.4.68 adds another selective port of upstream fixes under [UPSTREAM-UPDATE.md §11](../../UPSTREAM-UPDATE.md#11-selective-ports-ahead-of-a-release): canonical error rendering and messageless cancellation reporting, the gateway generation wait, HMR evaluated-module reads, subagent settlement diagnostics, quote selection/line-break fixes, partial search results on ripgrep exit 2, session removal reset, Anthropic conversation-update compat fields, pi-ai image token estimates and 2000px image defaults, streaming GET/HEAD body omission, and unsent question/queue edits. `#9714` and `#9017` were dropped as base rewrites; `#9778` stays excluded. The full per-PR ledger lives in the port runbook.
+
 ## Known limitations
 
 - No confinement, by design (see [03](03-host-and-network.md) for the full ledger). The approval row survives from upstream but nothing consults it.

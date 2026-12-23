@@ -1,3 +1,22 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.68 (2026-12-23, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Selected upstream fixes ported (2.4.68, testing)
+                      Ported the approved Tier 1 upstream fixes: tool
+                      cancellation reasons no longer render as [object
+                      Object], shared error rendering, gateway stream
+                      generation wait, HMR evaluated-module reads,
+                      subagent settlement diagnostics, quote line-break
+                      and last-line selection fixes, partial grep/glob
+                      results on ripgrep exit 2, session removal reset,
+                      Anthropic conversation-update compat fields, pi-ai
+                      image token estimates and 2000px image defaults,
+                      streaming GET/HEAD body omission, and unsent
+                      question/queue edits. Dropped #9714 and #9017 as
+                      base rewrites; #9778 stays excluded.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.67 (2026-12-22, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

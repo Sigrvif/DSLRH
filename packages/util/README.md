@@ -3,6 +3,8 @@ description: "Package map for shared utilities: atomic file writes, branded ids,
 kind: "package-group"
 ---
 
+<!-- fork(upstream-port): #8669 adds the error package row; upstream had it before this base. -->
+
 # util/ — shared utilities
 
 English | [中文](README.zh.md)
@@ -34,6 +36,7 @@ Each package provides one primitive or one data set; open a package page for how
 | [`crypto/`](crypto/README.md) | Mints RFC 9562 v4 UUIDs from the cross-runtime `crypto.getRandomValues` primitive |
 | [`deque/`](deque/README.md) | Provides amortized constant-time queue operations with bounded vacant storage |
 | [`chunked-list/`](chunked-list/README.md) | Retains immutable list versions with bounded append copying and checkpoint validation |
+| [`error/`](error/README.md) | The dependency-free `HarnessError` base class and `errorMessage` renderer |
 | [`values/`](values/README.md) | Validates, snapshots, compares, and freezes lossless JSON-compatible values |
 | [`home-paths/`](home-paths/README.md) | Resolves the single Harness home and joins shared user-data paths |
 | [`http-proxy/`](http-proxy/README.md) | Resolves one outbound proxy policy and installs it for `fetch`, SDK agents, and spawned children |

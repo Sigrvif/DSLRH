@@ -12,6 +12,8 @@
 
 import { Context, Service } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-llm'
+// fork(upstream-port): use the shared errorMessage renderer (#8669); SkillError does not exist on this base.
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { NamedEntries, ScopedLayers, scopeChainOf, scopeOf } from '@deepseek-ai/dsh-scope'
 import type { ScopeKey, ScopeLayer } from '@deepseek-ai/dsh-scope'
@@ -862,15 +864,6 @@ function toError(error: unknown): Error {
     // A hostile proxy may throw during instanceof; fall through to the total renderer.
   }
   return new Error(errorMessage(error))
-}
-
-/** Render an arbitrary provider failure without letting coercion escape containment. */
-function errorMessage(error: unknown): string {
-  try {
-    return String(error)
-  } catch {
-    return '[unrenderable thrown value]'
-  }
 }
 
 export default SkillRegistry

@@ -1,3 +1,4 @@
+// fork(upstream-port): #10105's compat tests on this base's pi-ai 1.3.0 schema.
 import { describe, expect, it } from 'vitest'
 import { Config, resolveProfiles } from '../src/config.ts'
 import { THINKING_TOKEN_BUDGET_FIELDS } from '../src/catalog.ts'
@@ -50,19 +51,27 @@ describe('pi-ai gateway compatibility declarations', () => {
     expect(() => resolved(compat, 'anthropic-messages')).toThrow(/compat/)
   })
 
+  it.each(['supportsMidConvoSystemMessages', 'supportsMidConvoToolChanges'])('preserves Anthropic conversation update %s', (field) => {
+    expect(resolved({ [field]: true }, 'anthropic-messages')).toMatchObject({ [field]: true })
+  })
+
+  it.each(['supportsMidConvoSystemMessages', 'supportsMidConvoToolChanges'])('refuses %s on a Chat Completions route', (field) => {
+    expect(() => resolved({ [field]: true }))
+      .toThrow(/no model on the route speaks a protocol that takes it; it exists on anthropic-messages/)
+  })
+
   it.each([
-    'supportsMidConvoEffort', 'allowedFallbackModels', 'supportsMidConvoSystemMessages',
-    'supportsMidConvoToolAdditions', 'supportsMidConvoToolChanges', 'sessionAffinityFormat',
+    'supportsMidConvoEffort', 'allowedFallbackModels', 'supportsMidConvoToolAdditions', 'sessionAffinityFormat',
   ])('withholds catalog-owned %s', (field) => {
     expect(() => resolved({ [field]: true }, 'anthropic-messages'))
       .toThrow(/which is not configurable here/)
   })
 
-  it('withholds Mistral conversation capabilities', () => {
+  it('refuses conversation updates on a Mistral route', () => {
     expect(() => resolveProfiles({
-      mistral: { compat: { supportsMidConvoSystemMessages: true } as never },
+      mistral: { compat: { supportsMidConvoSystemMessages: true } },
     }))
-      .toThrow(/which is not configurable here/)
+      .toThrow(/no model on the route speaks a protocol that takes it; it exists on anthropic-messages/)
   })
 
   it('keeps generic additions absent unless configured', () => {

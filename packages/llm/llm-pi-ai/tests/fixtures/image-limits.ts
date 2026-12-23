@@ -1,4 +1,5 @@
-/** Recorded-session probe of catalog and locally overridden request images. */
+// fork(upstream-port): #10198/#10493 fixture keeps this base's model id and routes.
+/** Recorded-session probe of catalog, fallback, and overridden image limits. */
 
 import { readFile } from 'node:fs/promises'
 import type { Context } from '@deepseek-ai/cordis'
@@ -11,12 +12,12 @@ export const inject = ['tools', 'llm', 'attachments']
 
 /**
  * Expose encoded request dimensions through the real attachment provider.
- * @param ctx - Loader context containing both configured pi routes.
+ * @param ctx - Loader context containing the configured pi routes.
  */
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.tools.register(defineContentToolFixture({
     name: 'snapshot_image_limits',
-    description: 'Report the source and request image sizes for the catalog and overridden routes.',
+    description: 'Report the source and encoded image sizes for each provider.',
     parameters: {},
     async execute() {
       const source = await ctx.attachments.saveImage({ data: await readFile('tall.png'), mediaType: 'image/png' })
@@ -24,7 +25,10 @@ export function apply(ctx: Context): void {
       for (const [provider, model] of [['anthropic', 'claude-sonnet-4-5'], ['image-override', 'vision']] as const) {
         const target = ctx.llm.imageRequestTarget(provider, model, source)
         const encoded = await ctx.attachments.readImageRequest(source, target)
-        results.push({ provider, target, encoded: {
+        const prices = ctx.llm.imageRequestPricing(provider, model)?.priceImages([
+          { type: 'image', attachment: source }, { type: 'image', attachment: source, offloaded: true },
+        ])
+        results.push({ provider, model, target, visualTokens: prices?.map(price => price.visualTokens), encoded: {
           width: encoded.width, height: encoded.height, withinLimit: encoded.bytes <= target.maxImageBytes,
         } })
       }

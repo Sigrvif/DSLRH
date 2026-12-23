@@ -1,8 +1,10 @@
+// fork(upstream-port): #9648's partial-search classification on this base's local search-core.
 /**
  * Shared execution plumbing for the `glob` / `grep` search tools: the
  * package-owned `SEARCH_*` error vocabulary, one spawn helper that runs the
  * PACKAGED ripgrep binary (`@vscode/ripgrep`) with a plain argv vector and
- * returns complete raw stdout, the best-effort formatted-result spill handoff,
+ * returns complete raw stdout, the exit classification that decides between a
+ * failure and a partial search, the best-effort formatted-result spill handoff,
  * and workdir-relative path display.
  *
  * Both tools execute as ordinary foreground spawns through `ctx.subprocess` —
@@ -96,14 +98,27 @@ export class SearchError extends HarnessError {
   }
 }
 
-/** The completed acquisition of one `rg` run: complete stdout plus the resolved workdir. */
+/** The completed acquisition of one `rg` run: complete stdout, the resolved workdir, and how ripgrep exited. */
 export interface RipgrepRun {
   /** Complete raw stdout retained by the subprocess seam within the requested cap. */
   stdout: string
-  /** True when ripgrep exited 1: a successful search with zero results. */
-  noMatches: boolean
   /** The resolved working directory the command ran in (the display-relativization base). */
   workdir: string
+  /** ripgrep's exit status: 0 found results, 1 found none, 2 reported an error on some paths. */
+  exitCode: number
+  /** The stderr diagnostic excerpt, trimmed and marked when the seam dropped bytes; empty when ripgrep wrote none. */
+  stderr: string
+}
+
+/** How one finished run must be treated once its stdout is parsed ({@link classifySearchRun}). */
+export interface SearchRunOutcome {
+  /** Fatal failure: the caller throws it and reports no results. */
+  readonly error: SearchError | undefined
+  /**
+   * Diagnostics of a partial search, for a result that stands but does not
+   * cover every path; `undefined` for a complete search.
+   */
+  readonly incomplete: string | undefined
 }
 
 /**
@@ -121,12 +136,47 @@ function stderrExcerpt(stderrText: string, truncated: boolean): string {
  * no shell layer, so an exit 127 or shell "command not found" text cannot
  * occur — a launch failure rejects at spawn (see {@link runRipgrep}).
  */
-function classifyRunFailure(toolName: string, exitCode: number, stderrText: string, stderrTruncated: boolean): SearchError {
-  const stderr = stderrExcerpt(stderrText, stderrTruncated)
+function classifyRunFailure(toolName: string, exitCode: number, stderr: string): SearchError {
   if (/regex parse error|error parsing glob/i.test(stderr)) {
     return new SearchError(`${toolName} pattern rejected by ripgrep: ${stderr}`, 'SEARCH_INVALID_PATTERN')
   }
   return new SearchError(`${toolName} search failed (exit ${exitCode})${stderr.length > 0 ? `: ${stderr}` : ''}`, 'SEARCH_FAILED')
+}
+
+/**
+ * Classify one finished run against the results the caller parsed from its
+ * stdout. Exit 2 reports an error for part of the search while ripgrep still
+ * prints everything it could reach; those results stand and the run becomes a
+ * partial search. Without any result, or for a rejected pattern/glob, the run
+ * is a failure; any other exit code is unclassified and fatal.
+ * @param toolName - `glob` or `grep`, used in error messages.
+ * @param run - the finished run.
+ * @param found - how many results the caller parsed from `run.stdout`.
+ * @returns the fatal error, the partial-search diagnostics, or neither.
+ */
+export function classifySearchRun(toolName: string, run: RipgrepRun, found: number): SearchRunOutcome {
+  if (run.exitCode === 0 || run.exitCode === 1) return { error: undefined, incomplete: undefined }
+  const error = classifyRunFailure(toolName, run.exitCode, run.stderr)
+  if (run.exitCode !== 2 || found === 0 || error.code === 'SEARCH_INVALID_PATTERN') {
+    return { error, incomplete: undefined }
+  }
+  return { error: undefined, incomplete: run.stderr }
+}
+
+/** The model-facing note that marks a partial search result. */
+const PARTIAL_SEARCH_NOTE = '(Incomplete result: ripgrep reported an error for part of this search, so some results are missing.)'
+
+/**
+ * Append one run's partial-search diagnostics and the note that marks the
+ * result incomplete. The note ends the result so it survives an output budget
+ * that keeps a head and a tail.
+ * @param text - the complete formatted result.
+ * @param incomplete - the run's diagnostics, or `undefined` for a complete search.
+ * @returns the result text; unchanged when every path was searched.
+ */
+export function withPartialDiagnostics(text: string, incomplete: string | undefined): string {
+  if (incomplete === undefined) return text
+  return incomplete.length > 0 ? `${text}\n\n${incomplete}\n\n${PARTIAL_SEARCH_NOTE}` : `${text}\n\n${PARTIAL_SEARCH_NOTE}`
 }
 
 /**
@@ -279,11 +329,8 @@ export async function runRipgrep(
   if (outcome.signal !== null || outcome.exitCode === null) {
     throw new SearchError(`${toolName} search command was killed by signal ${outcome.signal ?? '(unknown)'}`, 'SEARCH_FAILED')
   }
-  if (outcome.exitCode !== 0 && outcome.exitCode !== 1) {
-    throw classifyRunFailure(toolName, outcome.exitCode, stderr.text, stderr.lossy)
-  }
   const text = completeStdout(toolName, stdout, rawOutputMaxBytes)
-  return { stdout: text, noMatches: outcome.exitCode === 1, workdir }
+  return { stdout: text, exitCode: outcome.exitCode, stderr: stderrExcerpt(stderr.text, stderr.lossy), workdir }
 }
 
 /**

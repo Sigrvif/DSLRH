@@ -1,3 +1,4 @@
+// fork(upstream-port): #9849's quote sample on this base's SessionId ids and inline projection cache.
 /** Deterministic source for the filesystem tree bundled into the WebWorker preview. */
 
 import { fileURLToPath } from 'node:url'
@@ -28,6 +29,7 @@ export const VFS_EXAMPLE_SESSION_IDS = {
   oneShot: SessionId('preview-architecture-review'),
   continuable: SessionId('preview-follow-up-builder'),
   spacing: SessionId('preview-turn-spacing'),
+  quotes: SessionId('preview-quoted-message'),
 } as const
 
 /** Stable title rendered in the root Session list. */
@@ -36,6 +38,26 @@ export const VFS_EXAMPLE_TITLE = 'WebWorker Preview Showcase'
 /** Title of the multi-Turn spacing sample in the root Session list. */
 export const VFS_EXAMPLE_SPACING_TITLE = 'Turn spacing sample'
 
+/** Title of the quoted user message sample in the root Session list. */
+export const VFS_EXAMPLE_QUOTES_TITLE = 'Quoted message sample'
+
+/** Composer text for three quote groups, each followed by a question and a typed line break, then a plain last line. */
+export const VFS_EXAMPLE_QUOTES_PROMPT = [
+  '> This deterministic workspace is bundled with the browser-only preview.',
+  '',
+  'Which build step bundles it?',
+  '',
+  '',
+  '> `data/tasks.json` mirrors the completed preview checklist.',
+  '',
+  'Does the checklist cover the table sample?',
+  '',
+  '',
+  '> Spacing sample complete',
+  '',
+  'Which spacing does the sample compare?',
+  'Answer each quote in order.',
+].join('\n')
 /** Oldest prompt, intentionally outside the first 50-message history page. */
 export const VFS_EXAMPLE_OLDEST_MESSAGE = 'History checkpoint 01: verify deterministic preview state.'
 
@@ -585,6 +607,25 @@ function spacingLog(): SessionEvent[] {
   return log.events
 }
 
+/** One Turn whose user message keeps typed line breaks between quote groups. */
+function quotesLog(): SessionEvent[] {
+  const log = new EventLog(CREATED_AT + 500_000)
+  log.add({ type: 'turn/start', data: { turn: 1 } })
+  log.add(userMessage('preview-quotes-user', VFS_EXAMPLE_QUOTES_PROMPT))
+  log.add({
+    type: 'session/title',
+    data: { title: VFS_EXAMPLE_QUOTES_TITLE, messageSeqs: [], source: { kind: 'user' } },
+  })
+  log.add({ type: 'step/start', data: { turn: 1, step: 1 } })
+  log.add(assistantMessage('preview-quotes-body', 1, 1, [{
+    type: 'text',
+    text: 'Each quote group in the message above starts on its own line, as it did in the composer.',
+  }]))
+  log.add({ type: 'step/end', data: { turn: 1, step: 1 } })
+  log.add({ type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+  return log.events
+}
+
 function header(
   id: SessionHeader['id'],
   createdAt: number,
@@ -678,6 +719,7 @@ function scheduleTasks(): Readonly<Record<string, unknown>> {
 export function buildVfsExampleFiles(): ReadonlyMap<string, string> {
   const main = mainLog()
   const spacing = spacingLog()
+  const quotes = quotesLog()
   const project = projectKey(WORKSPACE)
   const sessionPath = (id: string): string =>
     `home/sessions/${project}/${id}/${generationLogFilename(SESSION_FORMAT_VERSION, 'none')}`
@@ -710,6 +752,18 @@ export function buildVfsExampleFiles(): ReadonlyMap<string, string> {
             title: { ver: 1, seq: spacing.at(-1)?.seq ?? -1, val: VFS_EXAMPLE_SPACING_TITLE },
           },
         },
+        [VFS_EXAMPLE_SESSION_IDS.quotes]: {
+          identity: {
+            formatVersion: SESSION_FORMAT_VERSION,
+            createdAt: CREATED_AT + 500_000,
+            cwd: WORKSPACE,
+            isSeeded: false,
+            inheritedEventCount: 0,
+          },
+          rows: {
+            title: { ver: 1, seq: quotes.at(-1)?.seq ?? -1, val: VFS_EXAMPLE_QUOTES_TITLE },
+          },
+        },
       },
     },
   }, null, 2)}\n`
@@ -726,6 +780,10 @@ export function buildVfsExampleFiles(): ReadonlyMap<string, string> {
     [sessionPath(VFS_EXAMPLE_SESSION_IDS.spacing), renderLog(
       header(VFS_EXAMPLE_SESSION_IDS.spacing, CREATED_AT + 300_000),
       spacing,
+    )],
+    [sessionPath(VFS_EXAMPLE_SESSION_IDS.quotes), renderLog(
+      header(VFS_EXAMPLE_SESSION_IDS.quotes, CREATED_AT + 500_000),
+      quotes,
     )],
     [sessionPath(VFS_EXAMPLE_SESSION_IDS.oneShot), renderLog(
       header(VFS_EXAMPLE_SESSION_IDS.oneShot, CREATED_AT + 100_000, {

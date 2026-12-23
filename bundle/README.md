@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Selected upstream fixes ported (2.4.68, testing build)
+
+2.4.68 ports the approved Tier 1 fixes from later upstream releases without moving the base: shared error rendering and messageless cancellation reporting (`tool` failures now show a readable abort message), the gateway stream generation wait, HMR reads only evaluated modules, subagent settlement diagnostics naming the failure code/HTTP status or user stop, quote line-break/last-line selection fixes, partial `grep`/`glob` results when ripgrep exits 2 on unreadable paths, session removal reset when the Host lists the session again, Anthropic conversation-update compat fields on declared routes, pi-ai image token estimates and 2000px default request-image limits, streaming GET/HEAD body omission in the HTTP bridge, and keeping unsent question answers and queued edits in the composer. Two upstream fixes were not ported: #9714 (needs pi-ai 1.7 response/overflow behaviour; this base pins pi-ai 1.3.0) and #9017 (assumes a later config-editor refactor); #9778 remains excluded by maintainer decision.
+
 ## Fold reminders escalate by usage percentage on every window (2.4.67, testing build)
 
 The remaining-token caps added in 2.4.59 kept a million-token window in the

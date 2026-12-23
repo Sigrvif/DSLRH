@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/experimental/webworker-runtime/README.md
 /:
-  en: 9a7ee334bf98bb3d
-  zh: 0a78ada4049c27fe
+  en: d98503c19a2fd2c5
+  zh: c87883243d41d686
 /deepseek-ai-dsh-experimental-webworker-runtime:
   en: ca354d8ca21609bb
   zh: 2eff66603192a3ff
@@ -15,8 +15,8 @@
   en: 4e53164159b5ce41
   zh: 89582dc0294d0776
 /deepseek-ai-dsh-experimental-webworker-runtime/use-this-package:
-  en: 24f1bb4adc4a9bb6
-  zh: 4a2caa4bfe2d8911
+  en: 032be21f0188bb30
+  zh: 29bcae1aa4d198ea
 /deepseek-ai-dsh-experimental-webworker-runtime/model-experience:
   en: 61fce9b4c7dc96e6
   zh: dc2d931063a38327
