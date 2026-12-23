@@ -649,6 +649,35 @@ describe('normalizeSessionSnapshots settlement boundaries', () => {
     const types = (trailing as string).trimEnd().split('\n').map(line => (JSON.parse(line) as { type: string }).type)
     expect(types.slice(2)).toEqual(['step/start', 'step/end', 'job/settled', 'step/start'])
   })
+
+  // fork(settlement-race): a killed job's settlement can land later inside the next step, not only right after its start.
+  it('canonicalizes a settlement that lands later inside the next step', () => {
+    const withSettlement = (insideStep: boolean): string => {
+      const body = insideStep
+        ? [
+          { type: 'step/start', time: 4, data: { turn: 1, step: 2 } },
+          { type: 'job/registered', time: 5, data: { jobId: 'bash-fedcba9876543210', owner: 'owner', kind: 'bash', label: 'later' } },
+          { type: 'job/settled', time: 6, data: { jobId: 'bash-0123456789abcdef' } },
+          { type: 'step/end', time: 7, data: { turn: 1, step: 2 } },
+        ]
+        : [
+          { type: 'job/settled', time: 4, data: { jobId: 'bash-0123456789abcdef' } },
+          { type: 'step/start', time: 5, data: { turn: 1, step: 2 } },
+          { type: 'job/registered', time: 5, data: { jobId: 'bash-fedcba9876543210', owner: 'owner', kind: 'bash', label: 'later' } },
+          { type: 'step/end', time: 6, data: { turn: 1, step: 2 } },
+        ]
+      return [
+        { type: 'session', version: SESSION_FORMAT_VERSION, id: '11111111-2222-3333-4444-555555555555', createdAt: 0, cwd: '/w', isSeeded: false, delegationDepth: 0 },
+        { type: 'turn/start', time: 1, data: { turn: 1 } },
+        { type: 'step/start', time: 2, data: { turn: 1, step: 1 } },
+        { type: 'job/registered', time: 3, data: { jobId: 'bash-0123456789abcdef' } },
+        { type: 'step/end', time: 3, data: { turn: 1, step: 1 } },
+        ...body,
+      ].map((record, index) => JSON.stringify(record.type === 'session' ? record : { ...record, seq: index - 1 })).join('\n') + '\n'
+    }
+    const [settled, inside] = normalizeSessionSnapshots([withSettlement(false), withSettlement(true)], ctx)
+    expect(inside).toBe(settled)
+  })
 })
 
 describe('normalizeSessionSnapshot', () => {

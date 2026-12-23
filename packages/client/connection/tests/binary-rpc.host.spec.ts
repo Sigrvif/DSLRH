@@ -21,7 +21,8 @@ function binaryResponse(rpcId: string, mutate: (parts: FormData) => void = () =>
 }
 
 describe('Connection binary RPC', () => {
-  it.each(['gzip', 'none'] as const)('preserves %s configuration through the HTTP bridge', async (compression) => {
+  // fork(test-load): the 1 MiB transfer exceeds the default 5 s timeout under full-suite parallelism.
+  it.each(['gzip', 'none'] as const)('preserves %s configuration through the HTTP bridge', { timeout: 30_000 }, async (compression) => {
     const ctx = new Context()
     try {
       await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0, compression })

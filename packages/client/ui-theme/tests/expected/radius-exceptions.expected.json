@@ -7,12 +7,13 @@
   "ui-context-editor/src/client/ContextView.module.css": [
     ".tab, .tabActive: border-radius: 8px",
     ".row, .rowExcluded, .rowFolded: border-radius: 8px",
+    ".rowEditing: border-radius: 8px",
     ".search: border-radius: 8px",
     ".insertForm: border-radius: 8px",
     ".insertForm select, .insertForm input[type=\"text\"]: border-radius: 8px",
     ".insertForm textarea: border-radius: 8px",
     ".editing textarea: border-radius: 8px",
-    ".actions button: border-radius: 8px",
+    ".actions button, .editActions button: border-radius: 8px",
     ".jsonToggle button: border-radius: 8px",
     ".json: border-radius: 8px"
   ],

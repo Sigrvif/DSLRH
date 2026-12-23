@@ -509,9 +509,9 @@ export function normalizeSessionSnapshots(
 /**
  * fork(settlement-race, 2.4.35): a killed background job settles on its own
  * process-exit clock, so the `job/settled` record lands either just before or
- * just after the boundary into the following step. Both orders are the same
- * runtime behavior — the model sees the notice on its next step either way —
- * but an exact recording would flake. Move a settlement that trails a
+ * somewhere after the boundary into the following step. Both orders are the
+ * same runtime behavior — the model sees the notice on its next step either
+ * way — but an exact recording would flake. Move a settlement that trails a
  * `step/start` back in front of it, the order a prompt settlement produces.
  *
  * @param rawLog Comparison-ready Session JSONL.
@@ -520,15 +520,47 @@ export function normalizeSessionSnapshots(
 function canonicalizeSettlementBoundaries(rawLog: string): string {
   const lines = rawLog.split('\n').filter(line => line.trim().length > 0)
   const records = lines.map(line => JSON.parse(line) as Record<string, unknown>)
+  const jobIdOf = (record: Record<string, unknown> | undefined): string | undefined => {
+    if (record?.type !== 'job/registered' && record?.type !== 'job/settled') return undefined
+    const data = record.data
+    if (data === null || typeof data !== 'object') return undefined
+    const id = (data as Record<string, unknown>).jobId
+    return typeof id === 'string' ? id : undefined
+  }
+  const registrations = new Map<string, Record<string, unknown>>()
+  for (const record of records) {
+    const id = jobIdOf(record)
+    if (record.type === 'job/registered' && id !== undefined) registrations.set(id, record)
+  }
+  const registeredBefore = new Set<Record<string, unknown>>()
   let changed = false
-  for (let index = 1; index < records.length - 1; index++) {
-    if (records[index]?.type !== 'step/start' || records[index - 1]?.type !== 'step/end') continue
-    let end = index + 1
-    while (records[end]?.type === 'job/settled') end++
-    if (end === index + 1) continue
-    const settled = records.splice(index + 1, end - index - 1)
-    records.splice(index, 0, ...settled)
+  for (let index = 0; index < records.length; index++) {
+    const record = records[index]
+    if (record?.type === 'job/registered') {
+      registeredBefore.add(record)
+      continue
+    }
+    if (record?.type !== 'step/start') continue
+    let boundary = index + 1
+    while (boundary < records.length
+      && records[boundary]?.type !== 'step/end' && records[boundary]?.type !== 'step/start') boundary++
+    const trailing: Record<string, unknown>[] = []
+    for (let cursor = index + 1; cursor < boundary; cursor++) {
+      const candidate = records[cursor]
+      if (candidate?.type !== 'job/settled') continue
+      const id = jobIdOf(candidate)
+      const registration = id === undefined ? undefined : registrations.get(id)
+      if (registration !== undefined && !registeredBefore.has(registration)) continue
+      trailing.push(candidate)
+    }
+    if (trailing.length === 0) continue
+    const settled = new Set(trailing)
+    for (let cursor = boundary - 1; cursor > index; cursor--) {
+      if (settled.has(records[cursor] as Record<string, unknown>)) records.splice(cursor, 1)
+    }
+    records.splice(index, 0, ...trailing)
     changed = true
+    index += trailing.length
   }
   return `${(changed ? records.map(record => JSON.stringify(record)) : lines).join('\n')}\n`
 }
