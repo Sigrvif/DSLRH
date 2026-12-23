@@ -3,6 +3,8 @@ description: "会话头部后台任务列表：可展开的流式输出面板、
 kind: "package-reference"
 ---
 
+<!-- fork(context-editor)：已记录会话头部后台任务列表的自动打开与自动关闭段落。 -->
+
 # @deepseek-ai/dsh-client-ui-jobs
 
 [English](README.md) | 中文
@@ -26,6 +28,8 @@ kind: "package-reference"
 ## 使用本包
 
 通过 web-app 清单加载本插件；在会话看得到至少一个 job 之前它不渲染任何东西，因此普通对话不会为未使用的能力长出控件。
+
+当存在进行中的工作时，弹出层会自动打开；当最后一个进行中的 job 结束后，除非是用户自己打开的，否则它会关闭；在工作进行期间手动关闭会抑制下一次自动打开，直到所有工作都结束过一次。
 
 ### 一 job 一行
 

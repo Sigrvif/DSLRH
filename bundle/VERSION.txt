@@ -1,3 +1,15 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.71 (2026-12-23, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Background-job list closes with live work (2.4.71, testing)
+                      The session-header background-job popover still opens
+                      itself while live work exists, but now closes when the
+                      last live job settles unless the user opened it
+                      themselves; a dismissal while work is live still
+                      suppresses the next rise until everything has settled.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.70 (2026-12-23, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

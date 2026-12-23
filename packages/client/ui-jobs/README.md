@@ -3,6 +3,8 @@ description: "The session-header background-job list: expandable streaming outpu
 kind: "package-reference"
 ---
 
+<!-- fork(context-editor): auto-open and auto-close paragraph documented for the session-header job list. -->
+
 # @deepseek-ai/dsh-client-ui-jobs
 
 English | [中文](README.zh.md)
@@ -26,6 +28,8 @@ English | [中文](README.zh.md)
 ## Use this package
 
 Load the plugin through the web-app manifest; it renders nothing until the session can see at least one job, so an ordinary conversation never grows a control for a capability it is not using.
+
+The popover opens itself while live work is present and closes when the last live job settles unless the user opened it themselves; a dismissal while work is live suppresses the next auto-open until everything has settled once.
 
 ### One row per job
 

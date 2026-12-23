@@ -402,25 +402,34 @@ export function JobListAction({ sessionId, useJobs, watchRows, observe, killJob,
   // when the roster first shows a live row (including at mount, where the
   // roster arrives asynchronously) and on every live count rise from zero, so
   // a freshly started background command is visible without hunting for the
-  // trigger. Closing it while work is live (trigger, outside pointer, Escape)
+  // trigger. It closes itself when the last live row settles unless the user
+  // opened it themselves, so finished work never leaves a large list open.
+  // Closing it while work is live (trigger, outside pointer, Escape)
   // suppresses that rise's auto-open until everything has settled once,
   // which re-arms it.
   const hadLive = useRef(false)
   const autoOpenArmed = useRef(true)
   const wasOpen = useRef(false)
+  const wasLive = useRef(false)
+  const openedByUser = useRef(false)
   const liveNow = liveRows.length > 0
   useEffect(() => {
     if (!liveNow) {
       autoOpenArmed.current = true
-    } else if (!hadLive.current && autoOpenArmed.current) {
+    } else if (!hadLive.current && autoOpenArmed.current && !open) {
+      openedByUser.current = false
       setOpen(true)
     }
     hadLive.current = liveNow
-  }, [liveNow])
+  }, [liveNow, open])
   useEffect(() => {
     if (!open && wasOpen.current && liveNow) autoOpenArmed.current = false
     wasOpen.current = open
   }, [open, liveNow])
+  useEffect(() => {
+    if (wasLive.current && !liveNow && open && !openedByUser.current) setOpen(false)
+    wasLive.current = liveNow
+  }, [liveNow, open])
 
   // An expanded row that left the list (owner disposal) folds its panel.
   useEffect(() => {
@@ -553,7 +562,8 @@ export function JobListAction({ sessionId, useJobs, watchRows, observe, killJob,
           // would otherwise clamp a long-running row to zero until the
           // open effect corrects it a frame later.
           setNow(Date.now())
-          setOpen(current => !current)
+          openedByUser.current = !open
+          setOpen(!open)
         }}
       >
         {liveRows.length > 0 ? <StateDot state="ongoing" className={css.triggerDot} /> : null}

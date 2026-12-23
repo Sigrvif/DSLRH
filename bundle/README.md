@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Background-job list closes with live work (2.4.71, testing build)
+
+The session-header background-job popover still opens itself while live work is present, but it now closes when the last live job settles unless the user opened it themselves. A dismissal while work is live still suppresses the next auto-open until everything has settled once.
+
 ## Selected upstream fixes ported (2.4.70, testing build)
 
 2.4.70 ports four small Tier 3 fixes: terminal input-method commits that xterm.js drops now reach the PTY, a newly added DeepSeek model row starts with image input selected, DeepSeek malformed tool arguments report `INVALID_TOOL_ARGUMENTS` before dispatch, and the document preview empty state is vertically centred.

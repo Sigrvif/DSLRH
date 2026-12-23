@@ -629,6 +629,50 @@ describe('JobListAction live auto-open (fork)', () => {
     expect(screen.getByRole('list', { name: zh['list.aria'] })).toBeDefined()
   })
 
+  it('closes an auto-opened list once the last live job settles', () => {
+    const settled = job({ status: 'completed', finishedAt: 1_700_000_003_000 })
+    const { rerender } = render(<JobListAction {...props([
+      job(),
+      job({ id: 'bash-2' as JobView['id'], label: 'second' }),
+    ])} />)
+    expect(screen.getByRole('list', { name: zh['list.aria'] })).toBeDefined()
+    // One live job remains: the list stays open for the running work.
+    rerender(<JobListAction {...props([
+      settled,
+      job({ id: 'bash-2' as JobView['id'], label: 'second' }),
+    ])} />)
+    expect(screen.getByRole('list', { name: zh['list.aria'] })).toBeDefined()
+    // The last live job settles: the auto-opened list closes.
+    rerender(<JobListAction {...props([
+      settled,
+      job({ id: 'bash-2' as JobView['id'], label: 'second', status: 'completed', finishedAt: 1_700_000_004_000 }),
+    ])} />)
+    expect(screen.queryByRole('list', { name: zh['list.aria'] })).toBeNull()
+  })
+
+  it('keeps the list open after settlement when the user opened it explicitly', () => {
+    const settled = job({ status: 'completed', finishedAt: 1_700_000_003_000 })
+    const { rerender } = render(<JobListAction {...props([job()])} />)
+    // Auto-opened at mount; the user closes it and opens it again themselves.
+    fireEvent.click(screen.getAllByRole('button')[0]!)
+    expect(screen.queryByRole('list', { name: zh['list.aria'] })).toBeNull()
+    fireEvent.click(screen.getAllByRole('button')[0]!)
+    expect(screen.getByRole('list', { name: zh['list.aria'] })).toBeDefined()
+    rerender(<JobListAction {...props([settled])} />)
+    expect(screen.getByRole('list', { name: zh['list.aria'] })).toBeDefined()
+  })
+
+  it('does not adopt an idle user-opened list as auto-opened when work starts and settles', () => {
+    const settled = job({ status: 'completed', finishedAt: 1_700_000_003_000 })
+    const { rerender } = render(<JobListAction {...props([settled])} />)
+    openList()
+    expect(screen.getByRole('list', { name: zh['list.aria'] })).toBeDefined()
+    rerender(<JobListAction {...props([job()])} />)
+    expect(screen.getByRole('list', { name: zh['list.aria'] })).toBeDefined()
+    rerender(<JobListAction {...props([settled])} />)
+    expect(screen.getByRole('list', { name: zh['list.aria'] })).toBeDefined()
+  })
+
   it('a user dismissal suppresses the next rise until everything settled once', () => {
     const { rerender } = render(<JobListAction {...props([job()])} />)
     // Auto-opened at mount; the user closes it while work is still live.
