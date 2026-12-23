@@ -1,3 +1,4 @@
+// fork(upstream-port): #9747 dockkit chip e2e adapted to this base (mobile helpers absent).
 // Keyless assembled-browser coverage for the shipped right Sidebar: the official
 // roster row, the real plugin graph, and one Chromium. No overlay is applied —
 // this scenario proves the surface is in the product's own composition.

@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-chat/README.md
 /:
-  en: d88f75fc0178ba53
-  zh: 52bc7ae9551ab1cf
+  en: 7acd7b4275c8fc88
+  zh: b1a7cb2cea17bfce
 /deepseek-ai-dsh-client-ui-chat:
   en: 02bd72c12ada3218
   zh: 331b3a38b3ddfc6e

@@ -1,3 +1,4 @@
+// fork(upstream-port): #9110 plugin metadata cache adapted to this base plugin-manager.
 /** Current-profile plugin and bundle management over shared dsh plugin operations. */
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'

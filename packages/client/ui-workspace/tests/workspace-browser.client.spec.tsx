@@ -1,3 +1,4 @@
+// fork(upstream-port): #8916 archive-all browser test adapted to this base.
 // @vitest-environment jsdom
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
 import { Profiler } from 'react'

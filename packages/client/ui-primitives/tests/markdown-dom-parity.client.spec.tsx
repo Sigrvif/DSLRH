@@ -1,3 +1,4 @@
+// fork(upstream-port): #9169 math DOM parity tests adapted to this base.
 // @vitest-environment jsdom
 // The fixture corpus is a DOM compatibility baseline; review diffs as
 // user-visible Markdown changes rather than regenerating them for refactors.

@@ -1,3 +1,4 @@
+/* fork(upstream-port): #9971 turn-rail gutter geometry adapted to this base. */
 /* The rail is a sibling of the clipped transcript, not its descendant. */
 .slot {
   position: absolute;

@@ -1,3 +1,4 @@
+// fork(upstream-port): #9169 math rendering e2e adapted to this base.
 import { fileURLToPath } from 'node:url'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'

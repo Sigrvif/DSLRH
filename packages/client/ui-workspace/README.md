@@ -2,6 +2,7 @@
 description: "Shared Workspace browser and picker plugin for the dsh web client: grouped or flat session rows, management actions, the slot-composed Session row actions, and directory picking."
 kind: "package-reference"
 ---
+<!-- fork(upstream-port): #8916 archive-all wording adapted to this base. -->
 
 # @deepseek-ai/dsh-client-ui-workspace
 

@@ -1,3 +1,4 @@
+// fork(upstream-port): #9461 empty-sidebar layout adapted to this base AppFrame.
 /**
  * Three-column shell frame, registered into the built-in 'root' slot (the web
  * shell renders only 'root'). Owns the grid tracks (sidebar | center |

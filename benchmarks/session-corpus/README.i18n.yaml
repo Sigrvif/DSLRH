@@ -2,6 +2,9 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write benchmarks/session-corpus/README.md
+/:
+  en: 7ea56d30bbb150be
+  zh: 7ea56d30bbb150be
 /session-corpus-benchmarks:
   en: 28ebbfcfa3ea913a
   zh: 3ebad56e2c97c7c8

@@ -1,3 +1,4 @@
+// fork(upstream-port): #8916 archive-all menu item adapted to this base Workspace row.
 /**
  * Workspace browser tree row components (figma Cell set 14:3080): pure presentational —
  * all data and callbacks arrive via props. Hover swaps (folder->chevron,

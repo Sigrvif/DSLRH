@@ -2,6 +2,7 @@
 description: "Workspace entity registry (ctx.workspaceRegistry) for hosts choosing, mounting, or debugging durable workspace records and header-validated session membership."
 kind: "package-reference"
 ---
+<!-- fork(upstream-port): #8916 archive-all wording adapted to this base. -->
 
 # @deepseek-ai/dsh-workspace
 

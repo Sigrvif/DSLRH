@@ -1,3 +1,4 @@
+// fork(upstream-port): #10182 cold-start test adapted to this base plugin manager.
 // @vitest-environment jsdom
 import assert from 'node:assert/strict'
 import { Context, Service } from '@deepseek-ai/cordis'

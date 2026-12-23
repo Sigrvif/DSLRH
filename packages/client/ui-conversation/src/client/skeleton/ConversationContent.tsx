@@ -1,3 +1,4 @@
+// fork(upstream-port): #9971 conversation variant attribute added for the turn rail gutter.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'

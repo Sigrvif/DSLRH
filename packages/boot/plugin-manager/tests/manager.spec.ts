@@ -1,3 +1,4 @@
+// fork(upstream-port): #9110 metadata cache test adapted to this base plugin manager.
 /** Persistent manager behavior through a real profile Include and Loader. */
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'

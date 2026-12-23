@@ -1,3 +1,4 @@
+// fork(upstream-port): #8916 archive-all commands adapted to this base workspace controller.
 /** Workspace command implementation and stable Remote failure mapping. */
 
 import type { Context } from '@deepseek-ai/cordis'

@@ -2,6 +2,9 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/workspace.md
+/:
+  en: 4c1a88e0163a9015
+  zh: 4c1a88e0163a9015
 /workspaces:
   en: 183fd2f466e3279c
   zh: 6e79009b7294c240

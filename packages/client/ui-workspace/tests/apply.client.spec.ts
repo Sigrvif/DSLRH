@@ -1,3 +1,4 @@
+// fork(upstream-port): #8916 archive-all apply tests adapted to this base.
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'

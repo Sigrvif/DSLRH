@@ -2,6 +2,7 @@
 description: "面向选择、挂载或排查持久 workspace 记录与会话头校验成员资格的宿主的 Workspace 实体注册表（ctx.workspaceRegistry）说明。"
 kind: "package-reference"
 ---
+<!-- fork(upstream-port): #8916 archive-all wording adapted to this base. -->
 
 # @deepseek-ai/dsh-workspace
 

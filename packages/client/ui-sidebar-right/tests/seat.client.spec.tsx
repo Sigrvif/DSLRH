@@ -1,3 +1,4 @@
+// fork(upstream-port): #10264 sidebar seat tests adapted to this base.
 // @vitest-environment jsdom
 /** Sidebar presentation and tab subscriptions through the production slot renderer. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

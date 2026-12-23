@@ -1,3 +1,4 @@
+// fork(upstream-port): #9747 dockkit chip tests adapted to this base path.
 // @vitest-environment jsdom
 /**
  * Component-level behaviour of the kit's React surface, driven by props alone:

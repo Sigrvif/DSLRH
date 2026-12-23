@@ -2,6 +2,7 @@
 description: "Read-only projection of the current Cordis Loader plugin state with each agent preset's composition beside it: the pluginInventory service and its pluginInventory/list Remote for web GUI host clients."
 kind: "package-reference"
 ---
+<!-- fork(upstream-port): #10182 inventory wording adapted to this base. -->
 
 # @deepseek-ai/dsh-host-plugin-inventory
 

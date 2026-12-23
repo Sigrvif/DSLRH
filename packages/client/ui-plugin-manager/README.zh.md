@@ -2,6 +2,7 @@
 description: "从 Web 侧栏管理 profile 的插件组合包、它们的行，以及插件的配置。"
 kind: "package-reference"
 ---
+<!-- fork(upstream-port): #10182/#9609 plugin-manager wording adapted to this base. -->
 
 # @deepseek-ai/dsh-client-ui-plugin-manager
 

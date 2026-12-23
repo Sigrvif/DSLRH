@@ -1297,3 +1297,34 @@ Upstream survey: `/run/media/veracrypt1/devpod/DSH/upstream-survey-267.md` (firs
 | #9778 `6f9ad20e34` | pi-ai Off follows provider; drop redundant default | not ported: maintainer excluded it pending the SLR reasoning-level redesign |
 
 **Skipped from this survey:** #9714 and #9017 (base incompatibilities above), #9778 (maintainer decision), and the Tier 2/Tier 3 lists in the survey file (not approved).
+
+### 11.10 Ledger of the 2.4.69 port
+
+Upstream survey: `/run/media/veracrypt1/devpod/DSH/upstream-survey-267.md` (first-parent commits after `dsh-v0.2.2-alpha.2`; base stays `37b92228c1` / 2.4.68). `sha` is the PR merge commit. **Whole** means every hunk on a file the fork has is byte-identical to upstream; adapted hunks carry `fork(upstream-port):` and a FORK.md §2 row.
+
+| PR — `sha` | What came in | State |
+|---|---|---|
+| #10627 `6066d49473` | dockkit floating window stops following the mouse after release | whole, path-adapted to this base's `src/components`; skipped absent `scripts/css-selectors.baseline.json` |
+| #10264 `9e44dae155` | right sidebar shows the destination layout at once on a Session switch | adapted tests/READMEs: kept this base's default-open effect, breakpoint literal, and persistence key; source whole |
+| #10244 `b51de6c51e` | session-title caches the latest title snapshot in projection state | whole; test adapted to this base APIs |
+| #10182 `775e5c463c` | plugin inventory read only after a failed bundle read | whole; tests/READMEs adapted to this base plugin-manager |
+| #9948 `e9aa5101fc` | streaming chunks no longer publish a Session snapshot | whole; test import adapted to this base brand path |
+| #9571 `35b3527a2c` | projection-cache records load without deep validation; compact per-record JSON | whole; README adapted to this base wording |
+| #9971 `ca4e5496e4` | show the turn rail when the gutter fits | adapted rail CSS and conversation variant attribute for this base layout; tests/READMEs adapted |
+| #9591 `3d9d014c07` | workspace file listing without ripgrep path sorting | whole; README adapted to this base wording |
+| #9915 `4441d0e724` | keep Markdown tables within assistant replies | adapted CSS, VFS fixture, and e2e to this base; READMEs adapted |
+| #9868 `d06f297943` | keep dragged sidebar and right-panel widths after reload | adapted tests/READMEs to this base (no folded-landscape state; fork 30% right-panel default) |
+| #9690 `1d4ae6e22c` | localize conversation style updates to their readers | skipped: depends on absent `ui-session-panel`/end-reserve CSS |
+| #9747 `81e41bb4d5` | align dockkit tab chips natively and draw strip fades in CSS | whole, path-adapted; e2e adapted by dropping the mobile case whose helpers this base lacks |
+| #9628 `d0129354ba` | resolve Session cwd and list directories once at startup | whole; tests/README/docs adapted to this base |
+| #9610 `b86232d9b3` | decode historical images with native base64 | whole; benchmark path and catalog record adapted |
+| #9642 `30e68750d0` | trajectory keeps turns in log order for late first requests | adapted layout/types to this base's older trajectory view types |
+| #9110 `d59cfd5425` | cache plugin display metadata in the plugin manager | adapted cache source/tests/READMEs to this base plugin-manager |
+| #9587 `6904d8a55b` | index V4 retry relationship validation | whole; note pairing record adapted |
+| #9609 `97fe331a2f` | plugin manager keeps Enable now in view when install details are open | whole; README adapted to this base |
+| #9596 `c4a48a693f` | warm the markdown highlighter during idle time | whole, path-adapted to `src/markdown`; test adapted |
+| #8916 `6eece6873e` | archive all sessions from the Workspace menu | adapted heavily: archive-all/follow-up event in workspace registry, commands, ui-workspace toast and rows menu (base lacks workspace-menu extension point); skipped forge worktree cleanup; tests/READMEs/docs adapted |
+| #9169 `3ac9e7789b` | self-owned Markdown math grammar; avoid dollar/unclosed `$$` misrender | adapted parser/renderer/fixtures/tests to this base; removed math deps; READMEs adapted |
+| #9461 `eb2ffd3aa7` | Connection recovery ignores browser network reports; no column for empty sidebar | adapted connection/layout tests and READMEs to this base (no folded-landscape/drawer) |
+
+**Skipped from this survey:** #9690 (base incompatibility above). The Tier 3 list in the survey file was not approved.

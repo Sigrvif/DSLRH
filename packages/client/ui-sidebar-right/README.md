@@ -2,6 +2,7 @@
 description: "The right Sidebar of the dsh web client: one docking surface per session, two presentations, the navigation controller ctx.sidebarRight, the tab-type registry ctx.sidebarRightTabs, and the Tab domain."
 kind: "package-reference"
 ---
+<!-- fork(upstream-port): #10264 instant-switch wording adapted to this base. -->
 
 # @deepseek-ai/dsh-client-ui-sidebar-right
 

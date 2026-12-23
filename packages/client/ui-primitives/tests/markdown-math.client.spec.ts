@@ -1,3 +1,4 @@
+// fork(upstream-port): #9169 math tests adapted to this base.
 import type { Nodes } from 'mdast'
 import { describe, expect, it } from 'vitest'
 import type {} from '../src/markdown/math.ts'

@@ -1,3 +1,4 @@
+// fork(upstream-port): #9461 connection node-half test adapted to this base.
 /** Node half: registers the /api prefix route bridging to the api gateway. */
 import { EventEmitter } from 'node:events'
 import { createServer, request as httpRequest } from 'node:http'

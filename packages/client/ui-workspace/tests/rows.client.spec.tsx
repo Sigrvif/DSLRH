@@ -1,3 +1,4 @@
+// fork(upstream-port): #8916 archive-all row menu tests adapted to this base.
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'

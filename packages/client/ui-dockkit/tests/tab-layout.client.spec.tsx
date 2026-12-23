@@ -1,3 +1,4 @@
+// fork(upstream-port): #9747 dockkit tab layout tests adapted to this base path.
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'

@@ -1,3 +1,4 @@
+// fork(upstream-port): #9169 math grammar adapted to this base markdown parser.
 /**
  * The markdown renderer's two mdast grammars, one per rendering arm. Each
  * arm is internally consistent — the incremental tail parses, the one-shot

@@ -1,3 +1,4 @@
+/* fork(upstream-port): #9747 strip fades adapted to this base dockkit path. */
 /*
  * Docking-kit styles. One sheet on purpose: a consumer bundle de-duplicates
  * injected stylesheets by `<pluginId>/<basename>`, so a second sheet whose file

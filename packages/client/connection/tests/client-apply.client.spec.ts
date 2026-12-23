@@ -1,3 +1,4 @@
+// fork(upstream-port): #9461 connection recovery test adapted to this base.
 /**
  * Connection plugin browser-half apply: ctx.connection handle mounting,
  * explicit carrier selection, and single-consumer connection-loop ownership.

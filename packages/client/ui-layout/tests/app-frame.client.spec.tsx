@@ -1,3 +1,4 @@
+// fork(upstream-port): #9461/#9868/#10264 layout frame tests adapted to this base.
 // @vitest-environment jsdom
 /** Frame interactions with a real store and explicitly driven browser measurements. */
 import type { GlobalStandardProps, RenderOpts } from '@deepseek-ai/dsh-client-ui-slots'

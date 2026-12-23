@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/host/plugin-inventory/README.md
 /:
-  en: 94ee43dddb605a56
-  zh: 1928b76cbc58ca5a
+  en: 87d477a361dea1f8
+  zh: b212ab08d4114c6d
 /deepseek-ai-dsh-host-plugin-inventory:
   en: f176d2f67d853178
   zh: b75160b74076f8ba

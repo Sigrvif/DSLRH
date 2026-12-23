@@ -2,6 +2,7 @@
 description: "当前 Cordis Loader 插件状态的只读投影，并附带每个 agent preset（智能体预设）的组合：面向 web GUI 宿主客户端的 pluginInventory 服务及其 pluginInventory/list Remote。"
 kind: "package-reference"
 ---
+<!-- fork(upstream-port): #10182 inventory wording adapted to this base. -->
 
 # @deepseek-ai/dsh-host-plugin-inventory
 

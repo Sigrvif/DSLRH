@@ -1,3 +1,4 @@
+// fork(upstream-port): #9747 tab-chip alignment adapted to this base dockkit path.
 /**
  * One pane: its tab strip (drag source, drop target, split control) and the
  * active tab's body with the dock preview overlay. Presentational; every gesture

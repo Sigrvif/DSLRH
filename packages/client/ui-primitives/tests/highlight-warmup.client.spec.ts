@@ -1,3 +1,4 @@
+// fork(upstream-port): #9596 highlighter warmup test adapted to this base paths.
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'

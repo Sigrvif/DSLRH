@@ -1,3 +1,4 @@
+// fork(upstream-port): #9868 layout store tests adapted to this base.
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

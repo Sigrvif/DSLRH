@@ -1,3 +1,4 @@
+// fork(upstream-port): #8916 archive-all and archive follow-up adapted to this base Workspace registry.
 /**
  * Workspace entity registry (`ctx.workspaceRegistry`): durable workspace records,
  * stable registry order, and header-validated session membership over the

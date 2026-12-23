@@ -2,6 +2,7 @@
 description: "Enable profile plugins and install, remove or select bundles from the Web sidebar or an agent."
 kind: "package-reference"
 ---
+<!-- fork(upstream-port): #9110 metadata cache wording adapted to this base. -->
 
 # @deepseek-ai/dsh-plugin-manager
 

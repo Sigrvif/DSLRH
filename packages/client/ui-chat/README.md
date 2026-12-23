@@ -2,6 +2,8 @@
 description: "Browser Chat target that renders Session conversation nodes, historical images, actions, localization, and scroll state."
 kind: "package-reference"
 ---
+
+<!-- fork(upstream-port): #9971/#9915 turn-rail and wide-table wording adapted to this base. -->
 # @deepseek-ai/dsh-client-ui-chat
 
 English | [中文](README.zh.md)

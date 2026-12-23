@@ -1,3 +1,4 @@
+// fork(upstream-port): #10264 rightbar root tests adapted to this base.
 // @vitest-environment jsdom
 /** The frame width rule: its threshold, and the right column's root reporting it whichever Session views it renders. */
 import { afterEach, expect, it, vi } from 'vitest'

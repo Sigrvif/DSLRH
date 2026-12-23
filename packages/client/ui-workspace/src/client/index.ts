@@ -1,3 +1,4 @@
+// fork(upstream-port): #8916 archive-all action adapted to this base menu surface.
 /**
  * Workspace plugin, browser half. Two registrations: WorkspaceBrowser fills
  * the sidebar shell's `sidebar.workspaces` hole (the whole browsing region),

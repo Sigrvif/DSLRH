@@ -2,6 +2,7 @@
 description: "Shell layout for the Web GUI: the three-column AppFrame whose right column is a track for an edge-anchored panel, the panel-geometry service, and theme presentation; for users and maintainers of the window chrome."
 kind: "package-reference"
 ---
+<!-- fork(upstream-port): #9461/#9868/#10264 layout wording adapted to this base. -->
 
 # @deepseek-ai/dsh-client-ui-layout
 

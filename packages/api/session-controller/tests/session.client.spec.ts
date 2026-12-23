@@ -1,3 +1,4 @@
+// fork(upstream-port): #9948 notification coalescing test adapted to this base.
 /**
  * Session object lifecycle, event-window transport, commands, and resync
  * behavior, driven through the assembled client: every Remote call a Session

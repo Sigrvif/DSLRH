@@ -2,6 +2,7 @@
 description: "Web GUI 的外壳布局：三栏 AppFrame（右栏作为贴边面板的轨道）、面板几何服务与主题呈现；供窗口外壳的使用者与维护者阅读。"
 kind: "package-reference"
 ---
+<!-- fork(upstream-port): #9461/#9868/#10264 layout wording adapted to this base. -->
 
 # @deepseek-ai/dsh-client-ui-layout
 

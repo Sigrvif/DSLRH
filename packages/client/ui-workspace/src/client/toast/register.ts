@@ -1,3 +1,4 @@
+// fork(upstream-port): #8916 archive-all toast mapping adapted to this base toast registration.
 /** Business-owned mappings into the keyed Workspace Toast slot. */
 import type { Context } from '@deepseek-ai/cordis'
 import { assertNever } from '@deepseek-ai/dsh-util-values'

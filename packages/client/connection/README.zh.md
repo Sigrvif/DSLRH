@@ -2,6 +2,7 @@
 description: "Web GUI 的浏览器与 Host 之间的协议层：Remote RPC、带重连的事件流投递、精确 Fetch 路由、/api HTTP 桥与浏览器信任栅栏。"
 kind: "package-reference"
 ---
+<!-- fork(upstream-port): #9461 recovery wording adapted to this base. -->
 
 # @deepseek-ai/dsh-client-connection
 

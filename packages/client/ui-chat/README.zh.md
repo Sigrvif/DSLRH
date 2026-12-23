@@ -2,6 +2,8 @@
 description: "渲染会话对话节点、历史图片、操作、本地化和滚动状态的浏览器 Chat target。"
 kind: "package-reference"
 ---
+
+<!-- fork(upstream-port): #9971/#9915 turn-rail and wide-table wording adapted to this base. -->
 # @deepseek-ai/dsh-client-ui-chat
 
 [English](README.md) | 中文

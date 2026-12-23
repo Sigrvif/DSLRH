@@ -1,3 +1,4 @@
+// fork(upstream-port): #8916 archive-all workspace menu adapted to this base slot contract.
 /**
  * ui-workspace contracts. Two registrations share this package:
  *

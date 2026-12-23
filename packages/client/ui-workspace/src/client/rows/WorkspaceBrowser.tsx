@@ -1,3 +1,4 @@
+// fork(upstream-port): #8916 archive-all menu wiring adapted to this base Workspace browser.
 /**
  * The workspace/session browsing region filling the sidebar shell's
  * `sidebar.workspaces` hole: section header (title + view options + add

@@ -2,6 +2,7 @@
 description: "通过 Web 侧边栏或 agent 启停 profile 插件，并安装、删除或选择组合包。"
 kind: "package-reference"
 ---
+<!-- fork(upstream-port): #9110 metadata cache wording adapted to this base. -->
 
 # @deepseek-ai/dsh-plugin-manager
 

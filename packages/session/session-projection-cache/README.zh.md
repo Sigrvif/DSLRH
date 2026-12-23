@@ -2,6 +2,7 @@
 description: "面向部署方与维护者的持久会话投影缓存说明，用于选择、配置或排查持久检查点、零 I/O 列表读取与加速的冷投影折叠。"
 kind: "package-reference"
 ---
+<!-- fork(upstream-port): #9571 projection-cache wording adapted to this base. -->
 
 # @deepseek-ai/dsh-session-projection-cache
 

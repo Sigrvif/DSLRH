@@ -1,3 +1,4 @@
+// fork(upstream-port): #9461 layout apply tests adapted to this base.
 // @vitest-environment jsdom
 
 import ShortcutsService from '../../shortcuts/src/client/index.ts'

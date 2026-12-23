@@ -1,3 +1,4 @@
+// fork(upstream-port): #8916 benchmark import adapted to this base brand helper.
 /** Required performance budgets for cold Session preparation, first history, and Agent resume. */
 
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'

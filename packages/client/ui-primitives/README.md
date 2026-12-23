@@ -2,6 +2,7 @@
 description: "Shared React UI atoms for the dsh web client: controls, icons, markdown and math rendering, and the terminal/read/diff/search/web output cards (zero Cordis)."
 kind: "package-library"
 ---
+<!-- fork(upstream-port): #9169 math grammar wording adapted to this base. -->
 
 # @deepseek-ai/dsh-client-ui-primitives
 

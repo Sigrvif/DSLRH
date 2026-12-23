@@ -2,6 +2,7 @@
 description: "Browser-host wire layer for the web GUI: Remote RPC, event-stream delivery with reconnect, exact Fetch routes, the /api HTTP bridge, and the browser-trust fence."
 kind: "package-reference"
 ---
+<!-- fork(upstream-port): #9461 recovery wording adapted to this base. -->
 
 # @deepseek-ai/dsh-client-connection
 

@@ -1,3 +1,4 @@
+// fork(upstream-port): #9915 wide-table e2e adapted to this base.
 // CSS table sizing and native overflow require a browser. The keyless Session
 // fixture covers fitting, wrapping, and scrolling tables; its golden records
 // relative geometry rather than platform-specific pixel widths.

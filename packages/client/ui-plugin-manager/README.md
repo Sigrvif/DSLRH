@@ -2,6 +2,7 @@
 description: "Manage the profile's plugin bundles, their rows, and the plugins' configuration from the Web sidebar."
 kind: "package-reference"
 ---
+<!-- fork(upstream-port): #10182/#9609 plugin-manager wording adapted to this base. -->
 
 # @deepseek-ai/dsh-client-ui-plugin-manager
 
