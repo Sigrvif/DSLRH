@@ -7,6 +7,9 @@
     - tab "Trajectory"
     - tab "Context"
   - button "More conversation views"
+- navigation "Turn navigation":
+  - button "Jump to turn 1"
+  - button "Jump to turn 2"
 - button "compact Compacted 2 history items (~{{tokens}} tokens)" [expanded]
 - paragraph: Implement minimal image reading through the existing filesystem tool, preserving permissions, model capability checks, and standard mode. Enable automatic and manual compaction.
 - status: Completed
