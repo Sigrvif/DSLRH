@@ -579,7 +579,7 @@ function canonicalizeSettlementBoundaries(rawLog: string): string {
     })
     for (const record of records) {
       if (!Array.isArray(record.sourceEventSeqs)) continue
-      record.sourceEventSeqs = record.sourceEventSeqs.map(seq => (
+      record.sourceEventSeqs = record.sourceEventSeqs.map((seq: unknown): unknown => (
         typeof seq === 'number' && seqMap.has(seq) ? seqMap.get(seq) : seq
       ))
     }
