@@ -6,6 +6,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import type { Config } from './config.ts'
 import { AppError } from './error.ts'
 import type { AppRunner } from './runner.ts'
 import type { AppsFrame, AppsInputRequest, AppsStatusRequest, AppsStatus, AppsTargetRequest } from './types.ts'
@@ -36,10 +37,36 @@ async function panel<T>(run: () => Promise<T>): Promise<T> {
  */
 export class AppRunnerService extends TypertRemoteService {
   private readonly runner: AppRunner
+  private readonly config: Config
 
-  constructor(ctx: Context, runner: AppRunner) {
+  constructor(ctx: Context, runner: AppRunner, config: Config) {
     super(ctx, 'appRunner')
     this.runner = runner
+    this.config = config
+  }
+
+  /**
+   * Whether the app tools are offered to models, read live from the settings.
+   * @returns the master switch's current value.
+   */
+  enabled(): boolean {
+    return this.config.enabled.get()
+  }
+
+  /**
+   * The models that receive the app tools, read live from the settings.
+   * @returns the configured model allowlist; empty means every model.
+   */
+  models(): readonly string[] {
+    return this.config.models.get()
+  }
+
+  /**
+   * The runner the preset-scoped app-tools plugin drives.
+   * @returns the host runner shared with the panel remote.
+   */
+  get toolsRunner(): AppRunner {
+    return this.runner
   }
 
   /**
@@ -103,5 +130,17 @@ export class AppRunnerService extends TypertRemoteService {
   @Remote('input')
   async input(request: AppsInputRequest): Promise<void> {
     return panel(() => this.runner.input(SessionId(request.sessionId), request.app, request.event))
+  }
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /**
+     * The remote the Apps panel calls for one session — its targets and
+     * action log, a target's window as PNG bytes, show and hide on the user's
+     * request, stop, and the user's forwarded input. Nothing here is the
+     * model's to call: no tool brings a target to the user's screen.
+     */
+    appRunner: AppRunnerService
   }
 }

@@ -41,7 +41,7 @@ Every intentional divergence of DSLRH from DeepSeek Harness 0.2.2-alpha.2, with 
 
 ## The apps: the model runs anything, and nothing it does moves your focus (fork addition)
 
-Seven `app_*` tools let the model run programs and web pages; the **Apps panel** (right Sidebar) is where you watch and step in.
+Seven `app_*` tools let the model run programs and web pages; the **Apps panel** (right Sidebar) is where you watch and step in. The tools are mounted by the `standard`, `cordis`, and `ptc` presets; the `minimal` preset keeps its persona-only roster and omits them.
 
 - **Linux — a private desktop per session.** The model's programs run on their own `sway` compositor on the machine's GPU (the archive ships a verified `compositor-runtime/`; an installed `sway` is tried if it cannot run), with their own D-Bus session and accessibility buses. Nothing reaches your desktop or your session's buses; the desktop dies with the session.
 - **Windows — background windows.** Programs are real windows flagged `WS_EX_NOACTIVATE` at the bottom of the stack, launched hidden and flagged again within moments whenever they open a new window. A small helper, compiled **on your machine** by its own `csc.exe` from source the archive ships (cached by source hash; the readable `.cs` sits beside the executable), does the reading (UI Automation), the acting (element actions, then input posted to the window), and the capture (`PrintWindow`). The model has no raise/activate operation; **Take over** in the panel is the only path to the foreground, **Hand back** restores the flag. Windows selftest: the helper's `selftest` primitive runs each capability against Notepad and reports one verdict each.
@@ -253,7 +253,7 @@ The base stays at 0.2.2-alpha.2. 2.4.39 brings in selected fixes and small featu
 
 ## Ported from later upstream releases (2.4.68)
 
-2.4.68 adds another selective port of upstream fixes under [UPSTREAM-UPDATE.md §11](../../UPSTREAM-UPDATE.md#11-selective-ports-ahead-of-a-release): canonical error rendering and messageless cancellation reporting, the gateway generation wait, HMR evaluated-module reads, subagent settlement diagnostics, quote selection/line-break fixes, partial search results on ripgrep exit 2, session removal reset, Anthropic conversation-update compat fields, pi-ai image token estimates and 2000px image defaults, streaming GET/HEAD body omission, and unsent question/queue edits. `#9714` and `#9017` were dropped as base rewrites; `#9778` stays excluded. The full per-PR ledger lives in the port runbook.
+2.4.68 adds another selective port of upstream fixes under [UPSTREAM-UPDATE.md §11](../../UPSTREAM-UPDATE.md#11-selective-ports-ahead-of-a-release): canonical error rendering and messageless cancellation reporting, the gateway generation wait, HMR evaluated-module reads, subagent settlement diagnostics, quote selection/line-break fixes, partial search results on ripgrep exit 2, session removal reset, Anthropic conversation-update compat fields, pi-ai image token estimates and 2000px image defaults, streaming GET/HEAD body omission, and unsent question/queue edits. The app tools move to a preset-scoped half mounted by standard, ptc, and cordis, restoring the minimal preset's three-tool roster. `#9714` and `#9017` were dropped as base rewrites; `#9778` stays excluded. The full per-PR ledger lives in the port runbook.
 
 ## Known limitations
 

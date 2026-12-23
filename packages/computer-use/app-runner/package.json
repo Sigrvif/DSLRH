@@ -30,6 +30,10 @@
       "types": "./lib/types/types.d.ts",
       "default": "./lib/types/types.js"
     },
+    "./tools": {
+      "types": "./lib/types/tools-plugin.d.ts",
+      "default": "./lib/types/tools-plugin.js"
+    },
     "./src/*": "./src/*",
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"

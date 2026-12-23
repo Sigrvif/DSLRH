@@ -15,7 +15,10 @@ Fork changes on top of upstream 0.2.2-alpha.2:
                       image token estimates and 2000px image defaults,
                       streaming GET/HEAD body omission, and unsent
                       question/queue edits. Dropped #9714 and #9017 as
-                      base rewrites; #9778 stays excluded.
+                      base rewrites; #9778 stays excluded. The app tools
+                      now mount only in the standard, ptc, and cordis
+                      presets, keeping the minimal preset's three-tool
+                      roster.
 
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.67 (2026-12-22, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)

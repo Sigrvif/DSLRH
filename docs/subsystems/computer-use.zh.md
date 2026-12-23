@@ -56,6 +56,18 @@ The panel's window on the app tools: one session's targets and action log, a tar
 
 ```ts cordis-catalog
 /**
+ * Whether the app tools are offered to models, read live from the settings.
+ * @returns the master switch's current value.
+ */
+enabled(): boolean
+
+/**
+ * The models that receive the app tools, read live from the settings.
+ * @returns the configured model allowlist; empty means every model.
+ */
+models(): readonly string[]
+
+/**
  * The session's targets and action log.
  * @param request - the session to report on.
  * @returns the targets, the log, and what cannot run on this system when something cannot.

@@ -87,6 +87,10 @@
           # tools; minimal stays without it (see the base patch's disabled row).
           - id: context-fold
             name: '@deepseek-ai/dsh-context-fold'
+          # fork(apps): the seven app_* tools ride the presets that want them;
+          # minimal stays with its persona-only roster.
+          - id: app-runner-tools
+            name: '@deepseek-ai/dsh-app-runner/tools'
           - id: delegation
             name: cordis:group
             group: true

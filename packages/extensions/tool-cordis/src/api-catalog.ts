@@ -465,6 +465,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'The panel\'s window on the app tools: one session\'s targets and action log, a target\'s window as an image, and the user\'s own requests for a target — bring it forward, send it back, close it, and type or click in it. Bringing a target forward starts here, at the user\'s request; no tool of the model\'s reaches it.',
     methods: [
       {
+        signature: 'enabled(): boolean',
+        description: 'Whether the app tools are offered to models, read live from the settings.',
+        parameters: [],
+        returns: 'the master switch\'s current value.',
+      },
+      {
+        signature: 'models(): readonly string[]',
+        description: 'The models that receive the app tools, read live from the settings.',
+        parameters: [],
+        returns: 'the configured model allowlist; empty means every model.',
+      },
+      {
         signature: '@Remote status(request: AppsStatusRequest): Promise<AppsStatus>',
         description: 'The session\'s targets and action log.',
         parameters: [{ name: 'request', description: 'the session to report on.' }],

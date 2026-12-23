@@ -21,6 +21,7 @@ import { AppError } from '../src/error.ts'
 import { APPS_CHANGED } from '../src/events.ts'
 import { apply, inject, name } from '../src/index.ts'
 import { forPanel } from '../src/service.ts'
+import { apply as applyTools, inject as injectTools, name as toolsName } from '../src/tools-plugin.ts'
 import { fakeDriver, image, type FakeDriver, type FakeDriverOptions } from './fake-driver.ts'
 
 const contexts: Context[] = []
@@ -130,12 +131,23 @@ async function world(config = configWith(), kinds: readonly ('app' | 'page')[] =
       readImageRequest: async () => ({ data: new Uint8Array(), mediaType: 'image/png', bytes: 4, width: REF.width, height: REF.height }),
     } as never)
   }
-  // Mounted as the loader mounts it, with the plugin's own name and services.
-  const fork = ctx.plugin({
+  // Mounted as the loader mounts the host and preset-scoped halves.
+  const hostFork = ctx.plugin({
     name, inject,
     apply: (scope: Context) => { apply(scope, config, table) },
   })
-  await fork
+  await hostFork
+  const toolsFork = ctx.plugin({
+    name: toolsName, inject: injectTools,
+    apply: applyTools,
+  })
+  await toolsFork
+  const fork = {
+    dispose: async () => {
+      await toolsFork.dispose()
+      await hostFork.dispose()
+    },
+  }
   return {
     ctx,
     fork,

@@ -304,6 +304,9 @@ describe('minimal manual compaction', () => {
     await page.locator('[role="treeitem"]').nth(1).click()
     await page.getByText('MINIMAL_COMPACT_OK', { exact: true }).waitFor()
     const card = page.getByRole('button', { name: /^compact Compacted / })
+    await expect.poll(() => card.getAttribute('aria-expanded')).toBe('true')
+    await card.click()
+    await expect.poll(() => card.getAttribute('aria-expanded')).toBe('false')
     await card.click()
     await expect.poll(() => card.getAttribute('aria-expanded')).toBe('true')
     await compareOrRefreshGolden(join(snapshotDir, 'ui.expected.md'),

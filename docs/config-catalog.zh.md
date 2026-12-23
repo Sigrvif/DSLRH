@@ -389,7 +389,7 @@ export interface SearchLimits {
 
 ## `@deepseek-ai/dsh-app-runner`
 
-- `inject`: `tools` · `llm` · `subprocess`
+- `inject`: `subprocess`
 - `refs`: `Volatile` (`@deepseek-ai/cordis`)
 - `source`: [`packages/computer-use/app-runner/src/config.ts:18`](../packages/computer-use/app-runner/src/config.ts)
 

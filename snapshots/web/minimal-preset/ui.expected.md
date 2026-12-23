@@ -18,12 +18,6 @@
 - text: "IN { \"command\": \"printf 'MINIMAL_BASH_CARD_OK\\\\n'\" } OUT MINIMAL_BASH_CARD_OK [Command finished with exit code 0]"
 - button "Inspect"
 - paragraph: MINIMAL_PRESET_REQUEST_OK
-- button "Review this turn’s changes in the sidebar": Edited 2 files +0 -0
-- list:
-  - listitem:
-    - button "View changes to .dsh-storages/context_editor.json": .dsh-storages/context_editor.json detected
-  - listitem:
-    - button "View changes to .dsh-storages/session_projcache/sessions/minimal-preset-smoke.json": .dsh-storages/session_projcache/sessions/minimal-preset-smoke.json detected
 - button "Copy"
 - button "Good response"
 - button "Bad response"
@@ -32,7 +26,7 @@
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add files or run commands"
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
-- button "Send message" [disabled]
+- button "Continue generating"
 - button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s
 - button "28 tok · Cache hit 0%": 28 tokCache hit 0%
 - button "0% of context used": 0%

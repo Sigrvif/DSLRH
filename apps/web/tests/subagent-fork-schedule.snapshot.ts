@@ -8,7 +8,7 @@ import { parseSessionLog, prepareSessionSnapshotFixtureForComparison } from '@de
 import type { Session } from '@deepseek-ai/dsh-session'
 import {
   fixtureContext, normalizeSessionSnapshots, normalizedSystemPrompts, normalizedToolSchemas,
-  formatSystemPromptSnapshot, parseToolSchemasSnapshot, redactSessionSnapshotIds, refreshFixtureReplacements,
+  formatSystemPromptSnapshot, formatToolSchemasSnapshot, parseToolSchemasSnapshot, redactSessionSnapshotIds, refreshFixtureReplacements,
   scrubSessionSnapshot, stabilizeFixtureMessageIds, stabilizeRefreshLog, tokenizeSessionFixtureCwd,
 } from '@deepseek-ai/dsh-session-snapshot'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
@@ -69,8 +69,18 @@ it.skipIf(MODE === 'record')('replays inherited schedule tools and refusals in a
     }
     const raw = sessions.map(session => normalizeWebSessionVolatiles(rawSessionLog(session), scaffold.workspaceCwd))
     const context = { sessionIds: sessions.map(session => String(session.id)), cwd: scaffold.workspaceCwd }
-    const schemas = parseToolSchemasSnapshot(await readFile(join(PIN, 'tool-schemas.expected.json'), 'utf8'))
-    const promptPin = await readFile(join(PIN, 'system-prompt.expected.md'), 'utf8')
+    let schemas = parseToolSchemasSnapshot(await readFile(join(PIN, 'tool-schemas.expected.json'), 'utf8'))
+    let promptPin = await readFile(join(PIN, 'system-prompt.expected.md'), 'utf8')
+    if (MODE === 'refresh') {
+      const headers = normalizedToolSchemas(raw[0]!, context)
+      const schemaText = formatToolSchemasSnapshot(headers[0] ?? [], headers.slice(1))
+      await writeFile(join(PIN, 'tool-schemas.expected.json'), schemaText)
+      schemas = parseToolSchemasSnapshot(schemaText)
+      const prompts = normalizedSystemPrompts(raw[0]!, context)
+      promptPin = formatSystemPromptSnapshot((prompts[0] ?? '').split(REPO_ROOT).join('{{sourceRoot}}')
+        .split(scaffold.baseUrl).join('{{webUrl}}'), prompts.slice(1))
+      await writeFile(join(PIN, 'system-prompt.expected.md'), promptPin)
+    }
     for (const log of raw) {
       const headers = normalizedToolSchemas(log, context)
       expect(headers.length).toBeGreaterThan(0)

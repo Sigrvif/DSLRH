@@ -2,10 +2,183 @@
   "initial": [
     {
       "name": "acp_status",
-      "description": "Show context usage: current pressure against the window, the fold ledger (what was folded, how much it saved), and what to do next. Call this before compressing to see the state, and whenever context feels tight.",
+      "description": "Show context usage: current pressure against the window, the fold ledger (topic, seq span, message count, token delta, checkpoint seq, preserved-context labels), and what to do next. Call this before compressing to see the state, to get fold seqs for a range, and whenever context feels tight.",
       "parameters": {
         "type": "object",
         "properties": {}
+      }
+    },
+    {
+      "name": "app_click",
+      "description": "Click an element or a position, or scroll. Returns the new observation.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Name of the app (from app_start)."
+          },
+          "element": {
+            "type": "integer",
+            "description": "Element to click."
+          },
+          "x": {
+            "type": "integer",
+            "description": "Position from the left of the window."
+          },
+          "y": {
+            "type": "integer",
+            "description": "Position from the top of the window."
+          },
+          "scroll": {
+            "type": "string",
+            "description": "Scroll this way instead of clicking.",
+            "enum": [
+              "up",
+              "down",
+              "left",
+              "right"
+            ]
+          }
+        },
+        "required": [
+          "app"
+        ]
+      }
+    },
+    {
+      "name": "app_go",
+      "description": "Load a web page in the app's browser tab. Returns the new observation.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Name of the app (from app_start)."
+          },
+          "url": {
+            "type": "string",
+            "description": "Address to load."
+          }
+        },
+        "required": [
+          "app",
+          "url"
+        ]
+      }
+    },
+    {
+      "name": "app_key",
+      "description": "Press a key or a key combination. Returns the new observation.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Name of the app (from app_start)."
+          },
+          "key": {
+            "type": "string",
+            "description": "A key, or keys joined with +: Return, Tab, ctrl+s, alt+F4."
+          }
+        },
+        "required": [
+          "app",
+          "key"
+        ]
+      }
+    },
+    {
+      "name": "app_look",
+      "description": "Show the app's UI as a numbered list of elements (role, name, value, state). Other tools refer to elements by these numbers.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Name of the app (from app_start)."
+          },
+          "element": {
+            "type": "integer",
+            "description": "List only this element and what is inside it."
+          }
+        },
+        "required": [
+          "app"
+        ]
+      }
+    },
+    {
+      "name": "app_start",
+      "description": "Start a program, or open a web page, off the user's screen and without taking focus. Returns its first observation.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "Program to run. Omit to open `url` instead."
+          },
+          "args": {
+            "type": "array",
+            "description": "Arguments for the program.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Working directory."
+          },
+          "url": {
+            "type": "string",
+            "description": "Web page to open instead of a program."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name for later calls. Default: the program's name."
+          }
+        }
+      }
+    },
+    {
+      "name": "app_stop",
+      "description": "Close the app and its program.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Name of the app (from app_start)."
+          }
+        },
+        "required": [
+          "app"
+        ]
+      }
+    },
+    {
+      "name": "app_type",
+      "description": "Type text as on a keyboard. Returns the new observation.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Name of the app (from app_start)."
+          },
+          "text": {
+            "type": "string",
+            "description": "Text to type."
+          },
+          "element": {
+            "type": "integer",
+            "description": "Replace the content of this editable element, instead of typing into the focused one."
+          }
+        },
+        "required": [
+          "app",
+          "text"
+        ]
       }
     },
     {
@@ -122,17 +295,25 @@
     },
     {
       "name": "compress",
-      "description": "Fold consumed conversation history into a compact summary to free context. Call this when older conversation is no longer needed verbatim - compress by need, not by percentage. Write the summary yourself: preserve full file paths with line numbers, commands, ids, verbatim user quotes labeled as history, decisions, and an Open objectives carry-forward line; drop dead-end exploration but keep its lesson in one line. The summary replaces everything older than the protected recent tail (keepLast); the first user message stays visible. Folding is reversible: decompress restores the originals and search_context finds them. One compress call per batch; make it count.",
+      "description": "Fold consumed conversation history into a compact structured summary to free context. Call this when older conversation is no longer needed verbatim - compress by need, not by percentage. Write the summary yourself with these required lines: Topic: <one-line subject>, Decisions and constraints:, Files and line numbers:, Commands and ids:, Open questions and dead ends:, and Open objectives: <what remains>. Preserve full file paths with line numbers, commands, ids, decisions, and verbatim user quotes labeled as history; drop dead-end exploration but keep its lesson in one line. By default the summary replaces everything older than the protected recent tail (keepLast) and keeps the first user message visible; pass startSeq and endSeq instead to fold an explicit contiguous visible range (seqs from search_context hits or acp_status fold ranges). A fold whose summary would not save tokens is refused. Folding is reversible: decompress reads originals back into the tool result (read-only) and search_context finds them; an empty search_context query lists the fold ledger. One compress call per batch; make it count.",
       "parameters": {
         "type": "object",
         "properties": {
           "summary": {
             "type": "string",
-            "description": "The fold summary you wrote: markdown replacing the folded range. Keep full file paths with line numbers, commands, ids, decisions, verbatim user quotes labeled as history, and end with an Open objectives line."
+            "description": "The structured fold summary you wrote: markdown replacing the folded range. Include lines for Topic: <one-line subject>, Decisions and constraints:, Files and line numbers:, Commands and ids:, Open questions and dead ends:, and Open objectives: <what remains>; keep full file paths with line numbers, commands, ids, decisions, and verbatim user quotes labeled as history."
           },
           "keepLast": {
             "type": "integer",
-            "description": "Protect this many of the most recent messages from the fold; defaults to the configured tail."
+            "description": "Protect this many of the most recent messages from the prefix fold; defaults to the configured tail. Use either keepLast or startSeq/endSeq, not both."
+          },
+          "startSeq": {
+            "type": "integer",
+            "description": "First visible message seq of an explicit contiguous range to fold (inclusive); supply with endSeq and omit keepLast. Seqs come from search_context hits or acp_status fold ranges. A range cannot cover protected messages or split a tool call/result pair."
+          },
+          "endSeq": {
+            "type": "integer",
+            "description": "Last visible message seq of an explicit contiguous range to fold (inclusive); supply with startSeq and omit keepLast. The range is the visible span between startSeq and endSeq in surface order."
           }
         },
         "required": [
@@ -162,13 +343,17 @@
     },
     {
       "name": "decompress",
-      "description": "Restore the original messages behind a fold and read them again. Pass the fold id shown by acp_status or a compress receipt (or omit it for the newest fold). The originals return as this tool result - the conversation surface stays folded, so reading a fold costs only the returned text. Long folds are truncated; use search_context for targeted retrieval instead of restoring everything.",
+      "description": "Read the original messages behind a fold back from the log. This is read-only: the originals return as this tool result and the conversation surface stays folded. Pass the fold id shown by acp_status or a compress receipt (or omit it for the newest fold). Reads are paged by a character cap; pass offset from the previous result to continue. Originals include tool calls (id, name, raw arguments), reasoning, tool-result identity, and attachment placeholders. Use search_context for targeted retrieval instead of reading everything.",
       "parameters": {
         "type": "object",
         "properties": {
           "foldId": {
             "type": "string",
             "description": "Fold id from acp_status or a compress receipt (short form works); omit for the newest fold."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Character offset into the originals to start reading from; omit to start at 0."
           }
         }
       }
@@ -213,7 +398,7 @@
     },
     {
       "name": "glob",
-      "description": "Find files, not directories, whose paths match a glob pattern, including hidden and ignored files. Returns up to 100 paths in modification-time order; a larger result keeps the first paths and reports where the complete list was saved.",
+      "description": "Find files, not directories, whose paths match a glob pattern, including hidden and ignored files. Returns up to 100 paths in modification-time order; a larger result keeps the first paths and reports where the complete list was saved. A broad search walks the whole workspace, including ignored and hidden files; pass a narrower path on a large workspace.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -233,7 +418,7 @@
     },
     {
       "name": "grep",
-      "description": "Search file contents with a ripgrep regular expression. Returns matching lines with line numbers, grouped by file. Returns up to 250 matches; a larger result reports where the complete match list was saved.",
+      "description": "Search file contents with a ripgrep regular expression. Returns matching lines with line numbers, grouped by file. Returns up to 250 matches; a larger result reports where the complete match list was saved. A broad search scans every non-ignored file; pass a narrower path or include on a large workspace.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -760,7 +945,7 @@
     },
     {
       "name": "search_context",
-      "description": "Keyword-search the conversation: fold summaries, the original messages inside folds, and the visible messages. Use it to recover details you remember but no longer see - file paths, ids, decisions, codewords. Results name folds ([fold id]) or visible messages ([message seq N]) with snippets; to read a whole fold back, call decompress with its id.",
+      "description": "Keyword-search the conversation: fold summaries, the original messages inside folds (including tool-call names and arguments), and the visible messages. Use it to recover details you remember but no longer see - file paths, ids, decisions, codewords. Results name folds ([fold id]) or visible messages ([message seq N]) with snippets; for a non-empty query, call decompress with a fold id to read originals back. Call with an empty query to list the fold ledger with Topic previews and seq spans so you can choose a fold to decompress.",
       "parameters": {
         "type": "object",
         "properties": {

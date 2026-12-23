@@ -22,7 +22,7 @@ Start, read, and drive any program or web page without taking the user's focus: 
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount it at the host plane beside the tool plugins. It needs `ctx.tools` and `ctx.llm`, and stores screenshots when an attachment store is mounted.
+Mount the host plugin (`@deepseek-ai/dsh-app-runner`) at the host plane for the runner and the panel remote, and mount the preset-scoped tool half (`@deepseek-ai/dsh-app-runner/tools`) in each preset that should offer the seven tools; the minimal preset omits it and keeps its persona-only roster. The tool half needs `ctx.tools`, `ctx.llm`, and the host `appRunner` service, and stores screenshots when an attachment store is mounted.
 
 This package is the core every platform shares: the tools, the runner that owns each session's targets and keeps operations in order, the observation text, and the panel remote. How programs actually run is a driver, and a build adds its drivers in `src/drivers.ts`. On Linux this build ships the driver: the first `app_start` of a session starts a **private desktop** for that session — a hidden compositor on the machine's graphics drivers, with its own D-Bus session and accessibility buses — and every program runs there. On Windows this build ships the other driver: each program runs as a **real window on the user's desktop, at the bottom of the stack**, flagged `WS_EX_NOACTIVATE` so it can never be activated — not even by clicking it. A small helper, compiled once by the machine's own `csc.exe` from the C# source this package ships (nothing is downloaded), reads programs over UI Automation, posts input to their windows, and captures them with `PrintWindow`; the only route to the foreground is the user's own Take over. On every platform this build ships the **web driver**: pages are background tabs of the bundled browser over WebDriver BiDi, created with `background: true` so nothing the model loads moves the user's tab. When the launcher started the browser with a debugging port (the marker the mount leaves under the harness home asks for one at the next start), the tabs join the user's own window and the user can click them; otherwise the driver runs its own headless browser and the panel is the way in.
 
@@ -101,8 +101,9 @@ Targets are closed by `app_stop`, by the panel's Stop, when their session is dis
 | `src/runner.ts` | Targets per session, one operation at a time, the action log, the check behind an element number, and shutdown. |
 | `src/observe.ts` | The observation text and the element identity behind the stale check. |
 | `src/tools.ts` | The seven tool definitions and how a result carries text and an image. |
-| `src/index.ts` | The plugin: which models get the tools, the per-model `screenshot` parameter, screenshot storage, the session cleanup. |
-| `src/service.ts` | The `appRunner` remote and how a refusal reaches the panel. |
+| `src/index.ts` | The host plugin: the runner, the live settings gate, the panel remote, and the session cleanup. |
+| `src/tools-plugin.ts` | The preset-scoped tool half: which models get the tools, the per-model `screenshot` parameter, screenshot storage, and the request tool shaper. |
+| `src/service.ts` | The `appRunner` remote, the live settings accessors, the shared runner, and how a refusal reaches the panel. |
 | `src/error.ts` | `AppError`, the one failure type: a code, and a message written for the model. |
 | `src/types.ts` | What a driver reports, a tool returns, and the panel asks for; the `appRunner/*` error codes. |
 
