@@ -2,6 +2,7 @@
 /** Frame interactions with a real store and explicitly driven browser measurements. */
 import type { GlobalStandardProps, RenderOpts } from '@deepseek-ai/dsh-client-ui-slots'
 import { allowAllAccess, bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
 import { AppFrame } from '../src/client/AppFrame.tsx'
@@ -33,6 +34,7 @@ let frameWidth: number
 let animationFrames: Map<number, FrameRequestCallback>
 let nextFrame: number
 let originalTitle: string
+let sidebarOccupied: SnapshotStore<boolean>
 const restoreProperties: (() => void)[] = []
 
 function replaceProperty<T extends object, K extends keyof T>(target: T, key: K, value: T[K]): void {
@@ -95,6 +97,7 @@ function mountFrame(windowWidth = frameWidth) {
       renderSlot={renderSlot}
       useSessions={useSessions}
       usePanelInfo={usePanelInfo}
+      useSidebarOccupied={bindSnapshotSelector(sidebarOccupied)}
       useSessionStatus={useSessionStatus}
       useSessionRetainInfo={() => undefined}
       useResource={useResource}
@@ -152,6 +155,7 @@ beforeEach(() => {
   nextFrame = 1
   vi.stubEnv('DSH_CLIENT_TITLE', undefined)
   vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+  sidebarOccupied = createSnapshotStore(true)
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     const id = nextFrame++
     animationFrames.set(id, callback)
@@ -184,6 +188,20 @@ afterEach(() => {
 })
 
 describe('AppFrame', () => {
+  it('gives the centre the full width while no plugin occupies the sidebar', () => {
+    sidebarOccupied.set(false)
+    const { frame, sidebarOwner } = mountFrame()
+    expect(tracks(frame)).toEqual([0, 0])
+    expect(frame.querySelector('[data-side="sidebar"]')).toBeNull()
+    expect(sidebarOwner()).toMatchObject({ collapsed: true })
+    resize(600)
+    expect(tracks(frame)).toEqual([0, 0])
+    expect(frame.querySelector('[data-shell-leading]')).toBeNull()
+    act(() => { sidebarOccupied.set(true) })
+    resize(1920)
+    expect(tracks(frame)[0]).toBeGreaterThan(0)
+  })
+
   it('localizes the product title without a configured build title', () => {
     mountFrame()
     expect(document.title).toBe('DSH Local Build')

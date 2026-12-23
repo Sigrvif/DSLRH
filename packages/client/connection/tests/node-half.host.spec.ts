@@ -279,7 +279,7 @@ describe('connection node half', () => {
       expect(rows).toEqual([{
         kind: 'global', name: '__DSH_CONNECTION_RECOVERY__', value: {
           backoffBaseMs: 500, backoffFactor: 2, backoffMaxMs: 10_000,
-          generationReadyWarnMs: 3_000, generationReadyTimeoutMs: 25_000,
+          generationReadyWarnMs: 3_000, generationReadyTimeoutMs: 25_000, followBrowserNetwork: true,
         },
       }])
       await dispose()
