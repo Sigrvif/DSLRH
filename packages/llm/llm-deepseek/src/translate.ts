@@ -87,6 +87,22 @@ function deltaChunk(block: Block, raw: unknown): StreamChunk | undefined {
   return malformed(`unsupported delta ${String(delta.type)} for ${content.type}`)
 }
 
+// fork(upstream-port): #9397 invalid tool argument classification adapted to this base's translate path.
+/** Reject completed model-generated tool arguments that are not one JSON object.
+ * @param call - a closed tool-call block.
+ * @throws LlmError `INVALID_TOOL_ARGUMENTS` naming the tool, why the arguments were rejected, and the received text.
+ */
+function checkToolArguments(call: Extract<ContentBlock, { type: 'tool-call' }>): void {
+  let problem = 'Tool arguments must be a JSON object'
+  try {
+    const parsed: unknown = JSON.parse(call.arguments)
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) return
+  } catch (error) {
+    problem = (error as Error).message
+  }
+  throw new LlmError(`Tool call "${call.name}": ${problem}\n\nReceived arguments:\n${call.arguments}`, 'INVALID_TOOL_ARGUMENTS')
+}
+
 function stopReason(raw: unknown): FinishReason {
   switch (raw) {
     case 'end_turn': case 'stop_sequence': return { kind: 'stop' }
@@ -150,10 +166,7 @@ export async function* translate(events: AsyncIterable<Record<string, unknown>>,
       // Truncated tool JSON is retained in the stream, then pruned by the shared assembler.
       if (reason.kind !== 'max-tokens') {
         for (const { content } of blocks.values()) {
-          if (content.type !== 'tool-call') continue
-          let parsed: unknown
-          try { parsed = JSON.parse(content.arguments) } catch (_invalidProviderToolJson) { return malformed('tool input is invalid JSON') }
-          object(parsed)
+          if (content.type === 'tool-call') checkToolArguments(content)
         }
       }
       usage.totalTokens = usage.inputTokens + usage.outputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)

@@ -1,3 +1,16 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.70 (2026-12-23, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Selected upstream fixes ported (2.4.70, testing)
+                      Ported four small Tier 3 fixes: terminal input-method
+                      commits that xterm.js drops now reach the PTY, a newly
+                      added DeepSeek model row starts with image input
+                      selected, DeepSeek malformed tool arguments report
+                      INVALID_TOOL_ARGUMENTS before dispatch, and the document
+                      preview empty state is vertically centred.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.69 (2026-12-23, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

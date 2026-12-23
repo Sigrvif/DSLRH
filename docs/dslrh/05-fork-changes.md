@@ -259,6 +259,10 @@ The base stays at 0.2.2-alpha.2. 2.4.39 brings in selected fixes and small featu
 
 2.4.69 ports the approved Tier 2 upstream changes under [UPSTREAM-UPDATE.md §11](../../UPSTREAM-UPDATE.md#11-selective-ports-ahead-of-a-release): faster session open and startup (cached title snapshots, lighter projection-cache records, indexed V4 retry relationships, one-pass Workspace cwd/directory reads, native historical-image base64, coalesced Session notifications, plugin-manager cold-start and display-metadata cache, workspace ripgrep file recall), archiving all sessions from the Workspace menu, the self-owned Markdown math grammar and wrap-first tables, reload-persistent sidebar/right-panel widths, instant right-sidebar switches, offline connection recovery with no empty sidebar column, turn-rail gutter fit, highlighter idle warmup, dockkit chip alignment/pointer fixes, and install-detail visibility. `#9690` was skipped because it needs the unported session-panel/end-reserve CSS. The full per-PR ledger lives in the port runbook.
 
+## Ported from later upstream releases (2.4.70)
+
+2.4.70 ports four small Tier 3 fixes under [UPSTREAM-UPDATE.md §11](../../UPSTREAM-UPDATE.md#11-selective-ports-ahead-of-a-release): terminal input-method commits that xterm.js drops now reach the PTY, a newly added DeepSeek model row starts with image input selected, DeepSeek malformed tool arguments report `INVALID_TOOL_ARGUMENTS` before dispatch, and the document preview empty state is vertically centred. `#10535` was not ported because its schedule-editor files and tests assume a newer schedule UI than this base.
+
 ## Known limitations
 
 - No confinement, by design (see [03](03-host-and-network.md) for the full ledger). The approval row survives from upstream but nothing consults it.

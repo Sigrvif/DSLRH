@@ -1328,3 +1328,17 @@ Upstream survey: `/run/media/veracrypt1/devpod/DSH/upstream-survey-267.md` (firs
 | #9461 `eb2ffd3aa7` | Connection recovery ignores browser network reports; no column for empty sidebar | adapted connection/layout tests and READMEs to this base (no folded-landscape/drawer) |
 
 **Skipped from this survey:** #9690 (base incompatibility above). The Tier 3 list in the survey file was not approved.
+
+### 11.11 Ledger of the 2.4.70 port
+
+Upstream survey: `/run/media/veracrypt1/devpod/DSH/upstream-survey-267.tsv` (Tier 3 small fixes). `sha` is the PR merge commit. **Whole** means every hunk on a file the fork has is byte-identical to upstream; adapted hunks carry `fork(upstream-port):` and a FORK.md §2 row.
+
+| PR — `sha` | What came in | State |
+|---|---|---|
+| #9552 `375c6b289d` | terminal delivers input-method commits xterm.js drops | adapted terminal wiring/tests to this base; new `terminal-ime.ts` whole |
+| #10411 `38eaa723db` | newly added DeepSeek model row starts with image input selected | source whole; tests/docs adapted to this base |
+| #9397 `af089f8519` | DeepSeek reports malformed completed tool arguments as `INVALID_TOOL_ARGUMENTS` | adapted to this base's translate path/tests/READMEs |
+| #9457 `167ddb885a` | document preview empty state vertically centred | whole |
+| #10535 `d2ae5475bd` | schedule task editor title/group/label hierarchy | skipped: base lacks `TaskEditorFields` and `schedule-manual.e2e.ts`; UI differs |
+
+**Skipped from this selection:** #10535 (base-incompatible schedule editor); the rest of Tier 3 was reviewed and not selected.

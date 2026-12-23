@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Selected upstream fixes ported (2.4.70, testing build)
+
+2.4.70 ports four small Tier 3 fixes: terminal input-method commits that xterm.js drops now reach the PTY, a newly added DeepSeek model row starts with image input selected, DeepSeek malformed tool arguments report `INVALID_TOOL_ARGUMENTS` before dispatch, and the document preview empty state is vertically centred.
+
 ## Selected upstream features ported (2.4.69, testing build)
 
 2.4.69 ports the approved Tier 2 upstream changes without moving the base: faster session open and startup (cached title snapshots, lighter projection-cache records, indexed V4 retry relationships, one-pass Workspace cwd/directory reads, native historical-image base64, coalesced Session notifications, plugin-manager cold-start and display-metadata cache, workspace ripgrep file recall), archive all sessions from the Workspace menu, the self-owned Markdown math grammar and wrap-first tables, reload-persistent sidebar/right-panel widths, instant right-sidebar switches, offline connection recovery with no empty sidebar column, turn-rail gutter fit, highlighter idle warmup, dockkit chip alignment/pointer fixes, and install-detail visibility. `#9690` was skipped because it needs the unported session-panel/end-reserve CSS.
