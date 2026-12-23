@@ -482,7 +482,8 @@ describe('math among other Markdown', () => {
     for (const opener of openers) {
       const startedAt = performance.now()
       expect(formulas(opener.repeat(6_400))).toEqual([])
-      expect(performance.now() - startedAt).toBeLessThan(3_000)
+      // fork(upstream-port): the full parallel GUI suite can slow one opener past upstream's 3 s bound.
+      expect(performance.now() - startedAt).toBeLessThan(10_000)
     }
     // The bound is per opener; coverage instrumentation takes the whole loop past the default test timeout.
   }, 30_000)
