@@ -219,7 +219,9 @@ type ProjectRowItemProps = {
   onToggle: () => void
   onCreate: () => void
   /** Real-Workspace actions; absent for the ungrouped bucket (no menu shown). */
-  actions?: { rename: () => void; delete: () => void } | undefined
+  actions?: { rename: () => void; delete: () => void; archiveAllSessions: () => void } | undefined
+  /** Whether every Session of this Workspace is already archived. */
+  archiveAllDisabled?: boolean | undefined
   /** Present only for real Workspace rows in the grouped view. */
   drag?: WorkspaceRowDragProps | undefined
   /** Host account home; POSIX home-rooted hover paths display as `~`. */
@@ -233,6 +235,7 @@ interface ProjectRowAccess {
   readonly rename: boolean
   readonly delete: boolean
   readonly reorder: boolean
+  readonly archiveAll: boolean
 }
 
 /**
@@ -262,7 +265,7 @@ export function ProjectRowItem(props: ProjectRowItemProps) {
 /** The ungrouped bucket's header: no Workspace resource, so starting a Session there asks the global resource. */
 function UngroupedProjectRow(props: ProjectRowItemProps) {
   const create = props.useRemoteAccess('session/create')
-  return <ProjectRow {...props} access={{ create, rename: false, delete: false, reorder: false }} />
+  return <ProjectRow {...props} access={{ create, rename: false, delete: false, reorder: false, archiveAll: false }} />
 }
 
 /** A real Workspace's header: every action asks that Workspace's resource. */
@@ -273,12 +276,14 @@ function WorkspaceProjectRow({ workspaceId, ...props }: ProjectRowItemProps & { 
     rename: useWorkspaceAccess(workspaceId, 'workspace/rename'),
     delete: useWorkspaceAccess(workspaceId, 'workspace/delete'),
     reorder: useWorkspaceAccess(workspaceId, 'workspace/insertBefore'),
+    archiveAll: useWorkspaceAccess(workspaceId, 'workspace/archiveAllSessions'),
   }
   return <ProjectRow {...props} access={access} />
 }
 
 function ProjectRow({
-  group, containsCurrentDescendant = false, onToggle, onCreate, actions, drag: offeredDrag, home, newShortcut, t, access,
+  group, containsCurrentDescendant = false, onToggle, onCreate, actions,
+  archiveAllDisabled = false, drag: offeredDrag, home, newShortcut, t, access,
 }: ProjectRowItemProps & { access: ProjectRowAccess }) {
   const drag = access.reorder ? offeredDrag : undefined
   const row = group
@@ -289,6 +294,7 @@ function ProjectRow({
   const dragPreview = useRowDragPreview(css.dragPreview as string, DRAG_PREVIEW_PROPERTIES)
   const workspaceMenuItems = [
     ...access.rename ? [{ id: 'rename', label: t('rename'), icon: <IconEditOutlineRegular /> }] : [],
+    ...access.archiveAll ? [{ id: 'archiveAll', label: t('menu.archiveAllSessions'), icon: <IconArchiveOutlineRegular />, disabled: archiveAllDisabled }] : [],
     ...access.delete ? [{ id: 'delete', label: t('delete.workspace'), icon: <IconTrashOutlineRegular />, danger: true }] : [],
   ]
   const ownRow = (
@@ -328,9 +334,10 @@ function ProjectRow({
               setMenuOpen(false)
               // Unknown ids leave before the dispatch: a future menu row must
               // not inherit the destructive branch as an else fallback.
-              /* v8 ignore next -- Menu can emit only the rename and delete rows supplied above. */
-              if (id !== 'rename' && id !== 'delete') return
+              /* v8 ignore next -- Menu can emit only the rename, archive-all, and delete rows supplied above. */
+              if (id !== 'rename' && id !== 'delete' && id !== 'archiveAll') return
               if (id === 'rename') actions.rename()
+              else if (id === 'archiveAll') actions.archiveAllSessions()
               else actions.delete()
             }}
             portal

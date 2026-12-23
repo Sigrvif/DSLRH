@@ -136,6 +136,7 @@ async function bench(access: 'fake' | 'static' = 'fake') {
     insertBefore: vi.fn(async () => undefined),
     archiveSession: vi.fn(async () => undefined),
     unarchiveSession: vi.fn(async () => undefined),
+    archiveAllSessions: vi.fn(async (): Promise<readonly SessionId[]> => []),
     pinSession,
     unpinSession,
     insertSessionBefore: vi.fn(async () => ({})),
@@ -332,10 +333,11 @@ describe('ui-workspace apply', () => {
     expect(b.slots.entries('workspace.toast').map(row => row.options.key)).toEqual([
       'sessionIdCopied', 'sessionIdCopyFailed', 'pinFailed', 'unpinFailed', 'archivedNotOpenable',
       'defaultWorkspaceFailed', 'shortcutForkFailed', 'createFailed', 'forkRequiresOpen', 'archived', 'stoppedAndArchived',
+      'workspaceSessionsArchived', 'workspaceSessionsActive', 'workspaceSessionsArchiveFailed',
     ])
     for (const registration of b.slots.entries('workspace.toast')) {
       expect(registration.locale).toBe('workspace')
-      expect(registration.store).toBe(['archived', 'stoppedAndArchived'].includes(String(registration.options.key)) ? browser.store : undefined)
+      expect(registration.store).toBe(['archived', 'stoppedAndArchived', 'workspaceSessionsArchived'].includes(String(registration.options.key)) ? browser.store : undefined)
     }
     for (const registration of [...b.slots.entries(MENU_ITEM), ...b.slots.entries(ROW_ACTION), ...b.slots.entries('shell.overlay')]) {
       if (registration === rowToastEntry) continue
@@ -608,7 +610,7 @@ describe('ui-workspace apply', () => {
     expect(view.getSnapshot().archivedFilter).toBe('default')
     const archived = b.slots.entries('workspace.toast').find(row => row.options.key === 'archived')!
     const archiveDisplay = faceOf(archived) as ArchiveToastInjected
-    archiveDisplay.filterAction(b.locale.bind('workspace'), toast.dismissToast).onClick()
+    archiveDisplay.filterAction({ kind: 'archived', sessionId: sid('one'), seq: 1 }, b.locale.bind('workspace'), toast.dismissToast).onClick()
     expect(view.getSnapshot().archivedFilter).toBe('show')
 
     archiveDisplay.display({ kind: 'archived', sessionId: sid('one'), seq: 1 }, b.locale.bind('workspace'), toast.dismissToast).actions![0]!.onClick()
@@ -917,4 +919,45 @@ describe('ui-workspace apply', () => {
     expect(b.slots.entries('workspace.toast')).toHaveLength(0)
     expect(b.slots.snapshot('factory:workspace.toast.content')).toEqual([])
   })
+})
+
+it('archives a Workspace\'s Sessions and reports the outcome', async () => {
+  const b = await bench()
+  b.setWorkspaces(workspaceState([workspace('alpha', ['one', 'two']), workspace('beta', ['old'])], [sid('old')]))
+  declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
+  await b.ctx.plugin({ inject: [...inject], apply }).await()
+  const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]!) as WorkspaceBrowserInjected
+  const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
+  const archiveAll = vi.spyOn(b.ctx.uiWorkspace, 'archiveAllSessions').mockResolvedValue([sid('one'), sid('two')])
+  const announced = vi.fn()
+  b.ctx.on('workspace/sessions-archived', announced)
+
+  browser.archiveAllSessions('alpha' as WorkspaceId)
+  expect(archiveAll).toHaveBeenCalledWith('alpha')
+  await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'workspaceSessionsArchived', count: 2 }) })
+  expect(announced).toHaveBeenCalledWith([sid('one'), sid('two')])
+
+  // Nothing archived announces nothing.
+  archiveAll.mockResolvedValueOnce([])
+  browser.archiveAllSessions('alpha' as WorkspaceId)
+  await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'workspaceSessionsArchived', count: 0 }) })
+  expect(announced).toHaveBeenCalledTimes(1)
+
+  const refusal = Object.assign(new Error('workspace session archive failed: workspace/sessions-active'), {
+    name: 'WorkspaceArchiveError',
+    rpcError: new RemoteError('workspace/sessions-active', 'active', {
+      workspaceId: 'alpha' as WorkspaceId, sessions: [{ sessionId: sid('one'), activity: [] }, { sessionId: sid('two'), activity: [] }],
+    }),
+  })
+  archiveAll.mockRejectedValueOnce(refusal)
+  browser.archiveAllSessions('alpha' as WorkspaceId)
+  await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'workspaceSessionsActive', count: 2 }) })
+
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const failure = new Error('carrier lost')
+  archiveAll.mockRejectedValueOnce(failure)
+  browser.archiveAllSessions('alpha' as WorkspaceId)
+  await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'workspaceSessionsArchiveFailed' }) })
+  expect(warning).toHaveBeenCalledWith('workspace sessions archive rejected:', failure)
+  warning.mockRestore()
 })

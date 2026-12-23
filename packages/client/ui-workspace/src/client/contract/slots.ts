@@ -279,6 +279,8 @@ export type WorkspaceBrowserInjected = {
   renameWorkspace: (workspaceId: WorkspaceId, title: string) => Promise<void>
   /** Delete only a Host Workspace registration; directory and Session logs remain. */
   deleteWorkspace: (workspaceId: WorkspaceId) => Promise<void>
+  /** Archive every unarchived Session of one Workspace; reports the count and emits follow-up. */
+  archiveAllSessions: (workspaceId: WorkspaceId) => void
   /**
    * Reorder a Workspace in the durable registry display order.
    * Omitted anchor appends to the end.
@@ -309,6 +311,12 @@ export type SessionRowActionProps<Injected extends object = object> =
 export type RowToast =
   | { kind: 'archived'; sessionId: SessionId }
   | { kind: 'stoppedAndArchived'; sessionId: SessionId }
+  /** A Workspace's Sessions were archived together; `count` is how many this action archived. */
+  | { kind: 'workspaceSessionsArchived'; count: number }
+  /** Archiving a Workspace's Sessions was refused because `count` of them still run work. */
+  | { kind: 'workspaceSessionsActive'; count: number }
+  /** Archiving a Workspace's Sessions failed for any other reason. */
+  | { kind: 'workspaceSessionsArchiveFailed' }
   | { kind: 'sessionIdCopied' }
   | { kind: 'sessionIdCopyFailed' }
   | { kind: 'pinFailed' }

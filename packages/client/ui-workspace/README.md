@@ -218,6 +218,8 @@ These pages cover the sidebar host, the hero surface, and the picking backends.
 
 -----
 
+The Workspace row menu offers Archive all sessions while the caller may call `workspace/archiveAllSessions`; it archives every unarchived Session of the Workspace and reports the count, then emits `workspace/sessions-archived` with the archived ids. A refusal for running work reports how many Sessions are active; another failure reports a warning notice.
+
 <a id="model-experience"></a>
 ## Model Experience
 

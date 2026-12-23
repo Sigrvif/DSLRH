@@ -68,6 +68,19 @@ export type {
 } from './contract/slots.ts'
 export type { WorkspaceKey } from './locales.ts'
 
+/** Announce the Sessions one Workspace archive action archived. */
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * Announce the Sessions one Workspace archive action archived. The action's own notice reports
+     * only the count; listeners own any per-Session follow-up.
+     * @param sessionIds - Sessions this action archived, in Workspace order; never empty.
+     * @mode emit
+     */
+    'workspace/sessions-archived'(sessionIds: readonly SessionId[]): void
+  }
+}
+
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface GlobalStandardProps {
     /** Selector hook over the pure Workspace Controller snapshot. */
@@ -261,6 +274,25 @@ export function apply(ctx: Context): void {
     hooks: { toast: rowToast },
     dismissToast: () => { rowToast.set(null) },
   })
+  // Archives every unarchived Session of the Workspace regardless of the current
+  // list filter; a Host refusal for running work archives none of them.
+  const archiveAllSessions = (workspaceId: WorkspaceId): void => {
+    uiWorkspace.archiveAllSessions(workspaceId).then((archived) => {
+      notify({ kind: 'workspaceSessionsArchived', count: archived.length })
+      if (archived.length > 0) ctx.emit('workspace/sessions-archived', archived)
+    }).catch((reason: unknown) => {
+      // Client plugin bundles do not share error-class identity, so the check goes by name.
+      const failure = reason instanceof Error && reason.name === 'WorkspaceArchiveError'
+        ? (reason as WorkspaceArchiveError).rpcError
+        : undefined
+      if (failure?.code === 'workspace/sessions-active') {
+        notify({ kind: 'workspaceSessionsActive', count: failure.details.sessions.length })
+        return
+      }
+      console.warn('workspace sessions archive rejected:', reason)
+      notify({ kind: 'workspaceSessionsArchiveFailed' })
+    })
+  }
   const browserInjected = (): WorkspaceBrowserInjected => ({
     // Explicit group actions keep their target; unscoped New Session inherits
     // the current Session Workspace before the recent-Workspace fallback.
@@ -272,6 +304,7 @@ export function apply(ctx: Context): void {
     notifyArchivedNotOpenable: () => { notify({ kind: 'archivedNotOpenable' }) },
     renameWorkspace: async (workspaceId, title) => { await workspaces.rename(workspaceId, title) },
     deleteWorkspace: async (workspaceId) => { await workspaces.delete(workspaceId) },
+    archiveAllSessions,
     insertWorkspaceBefore: async (workspaceId, beforeWorkspaceId) => {
       await workspaces.insertBefore(workspaceId, beforeWorkspaceId)
     },

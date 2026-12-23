@@ -290,6 +290,10 @@ type SessionTreeProps = Pick<
   onRenameRequest: (workspaceId: WorkspaceId, currentTitle: string) => void
   /** Open the browser-owned delete-confirmation dialog for a real Workspace group. */
   onDeleteRequest: (workspaceId: WorkspaceId, currentTitle: string) => void
+  /** Archive every unarchived Session of one Workspace. */
+  archiveAllSessions: (workspaceId: WorkspaceId) => void
+  /** Whether every Session of one Workspace is already archived. */
+  archiveAllDisabled: (workspaceId: WorkspaceId) => boolean
   /** Open the rename dialog from a row title double-click. */
   onSessionRenameRequest: (sessionId: SessionNode['id'], currentTitle: string) => void
   /** One Session chosen from search that must be exposed and scrolled into view. */
@@ -319,7 +323,7 @@ function SessionTree({
   list, useSessionStatus, startSession, open, workspaces, ungroupedSessionIds,
   rowState, onLeaveArchivedOnly,
   workspaceReady, animationResetKey, usePanelInfo, useRemoteAccess, useSessionAccess, useWorkspaceAccess,
-  onRenameRequest, onDeleteRequest, onSessionRenameRequest,
+  onRenameRequest, onDeleteRequest, onSessionRenameRequest, archiveAllSessions, archiveAllDisabled,
   renderSlot,
   insertWorkspaceBefore,
   nestWorkspaces, groupExpansion, setGroupExpanded,
@@ -585,7 +589,12 @@ function SessionTree({
               /* v8 ignore next -- narrowing guard: the actions object exists only for real-workspace groups. */
                 if (group.workspaceId !== undefined) onDeleteRequest(group.workspaceId, group.label)
               },
+              archiveAllSessions: () => {
+              /* v8 ignore next -- narrowing guard: the actions object exists only for real-workspace groups. */
+                if (group.workspaceId !== undefined) archiveAllSessions(group.workspaceId)
+              },
             }}
+          archiveAllDisabled={group.workspaceId === undefined ? false : archiveAllDisabled(group.workspaceId)}
         />
         {childRows.length > 0 && (
           <div role="group">
@@ -924,6 +933,7 @@ export function WorkspaceBrowser({
   notifyArchivedNotOpenable,
   renameWorkspace,
   deleteWorkspace,
+  archiveAllSessions,
   insertWorkspaceBefore,
   unarchiveSession,
   createWorkspace,
@@ -1509,6 +1519,11 @@ export function WorkspaceBrowser({
                 onDeleteRequest={(workspaceId, title) => {
                   setDeleteTarget({ workspaceId, title })
                   setDeleteError(null)
+                }}
+                archiveAllSessions={archiveAllSessions}
+                archiveAllDisabled={(workspaceId) => {
+                  const members = storedWorkspaces.find(workspace => workspace.workspaceId === workspaceId)?.sessionIds ?? []
+                  return members.length === 0 || members.every(id => archivedSessionIds.includes(id))
                 }}
               />
             ))}

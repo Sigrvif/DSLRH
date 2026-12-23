@@ -627,6 +627,7 @@ describe('workspace browser rows', () => {
   it('workspace row menu opens on the ellipsis, renames, and shows the danger delete row', () => {
     const onRename = vi.fn()
     const onDelete = vi.fn()
+    const onArchiveAll = vi.fn()
     const onToggle = vi.fn()
     const group: GroupNode = {
       key: 'project', workspaceId: wid('project'), cwd: '/projects/project', createdAt: 0, label: 'Project',
@@ -634,7 +635,7 @@ describe('workspace browser rows', () => {
     }
     render(<ProjectRowItem
       group={group} onToggle={onToggle} onCreate={vi.fn()}
-      actions={{ rename: onRename, delete: onDelete }} t={t}
+      actions={{ rename: onRename, delete: onDelete, archiveAllSessions: onArchiveAll }} t={t}
     />)
     fireEvent.click(screen.getByRole('button', { name: '工作区“Project”的操作' }))
     // Opening the menu neither toggles the group nor renames yet.
@@ -654,6 +655,24 @@ describe('workspace browser rows', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
+  it('workspace row archives all sessions from its menu', () => {
+    const onArchiveAll = vi.fn()
+    const group: GroupNode = {
+      key: 'project', workspaceId: wid('project'), cwd: '/projects/project', createdAt: 0, label: 'Project',
+      sessionCount: 0, expanded: false, containsCurrent: false, sessions: [],
+    }
+    const allowed = new Set<string>(['workspace/archiveAllSessions'])
+    render(<ProjectRowItem
+      group={group} onToggle={vi.fn()} onCreate={vi.fn()}
+      actions={{ rename: vi.fn(), delete: vi.fn(), archiveAllSessions: onArchiveAll }}
+      archiveAllDisabled={false} t={t}
+      useWorkspaceAccess={(_workspaceId, endpoint) => allowed.has(endpoint)}
+    />)
+    fireEvent.click(screen.getByRole('button', { name: '工作区“Project”的操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '归档所有会话' }))
+    expect(onArchiveAll).toHaveBeenCalledOnce()
+  })
+
   it('workspace row offers only the actions its Workspace access snapshot allows', () => {
     const group: GroupNode = {
       key: 'project', workspaceId: wid('project'), cwd: '/projects/project', createdAt: 0, label: 'Project',
@@ -663,7 +682,7 @@ describe('workspace browser rows', () => {
     const useWorkspaceAccess = vi.fn((_workspaceId: WorkspaceId, endpoint: string) => allowed.has(endpoint))
     const drag = { start: vi.fn(), end: vi.fn() }
     const props = {
-      group, onToggle: vi.fn(), onCreate: vi.fn(), actions: { rename: vi.fn(), delete: vi.fn() }, drag, t,
+      group, onToggle: vi.fn(), onCreate: vi.fn(), actions: { rename: vi.fn(), delete: vi.fn(), archiveAllSessions: vi.fn() }, drag, t,
     }
     const view = render(<ProjectRowItem {...props} useWorkspaceAccess={useWorkspaceAccess} />)
     expect(useWorkspaceAccess).toHaveBeenCalledWith(wid('project'), 'session/create')
@@ -681,7 +700,7 @@ describe('workspace browser rows', () => {
     expect(screen.queryByRole('button', { name: '工作区“Project”的操作' })).toBeNull()
 
     // Every answer allowed restores the button, the full menu, and the drag handle.
-    for (const endpoint of ['session/create', 'workspace/rename', 'workspace/delete', 'workspace/insertBefore']) {
+    for (const endpoint of ['session/create', 'workspace/rename', 'workspace/delete', 'workspace/insertBefore', 'workspace/archiveAllSessions']) {
       allowed.add(endpoint)
     }
     view.rerender(<ProjectRowItem {...props} useWorkspaceAccess={useWorkspaceAccess} />)

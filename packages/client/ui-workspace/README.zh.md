@@ -218,6 +218,8 @@ Workspace 与 Session 悬浮卡片会复制对应行被截断的值：激活 Wor
 
 -----
 
+工作区行菜单在调用方可以调用 `workspace/archiveAllSessions` 时提供「归档所有会话」；它归档该工作区所有未归档的会话并提示数量，随后以本次归档的 id 发出 `workspace/sessions-archived`。因运行中的工作被拒绝时提示有几个会话正在运行；其他失败提示警告。
+
 <a id="model-experience"></a>
 ## 模型体验
 
