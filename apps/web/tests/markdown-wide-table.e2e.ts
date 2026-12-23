@@ -7,10 +7,7 @@ import type { Browser, Page } from 'playwright'
 import { chromium, webkit } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed, onTestFinished } from 'vitest'
 import { createMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
-import {
-  SESSION_FORMAT_VERSION,
-} from '@deepseek-ai/dsh-session'
-import { openSyntheticSession } from './synthetic-session.ts'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-title'
 import {
   assertFixtureInventory,
@@ -103,9 +100,8 @@ function tablesMarkdown(): string {
 }
 
 /** Build one closed session fixture carrying the tables. */
-async function wideTableFixture(): Promise<string> {
-  await using fixture = await openSyntheticSession('markdown-wide-table-source')
-  const { session } = fixture
+function wideTableFixture(): string {
+  const session = Session.create(SessionId('markdown-wide-table-source'))
   const eventTimeOrigin = new Date().setHours(12, 0, 0, 0)
   session.append('turn/start', { turn: 1 })
   const user = session.append('user/message', createUserMessage({
@@ -252,7 +248,7 @@ describe('web e2e: Markdown tables wrap before scrolling inside the message colu
 
   beforeAll(async () => {
     scaffold = await launchWebScaffold({})
-    await seedSession(scaffold, await wideTableFixture(), SEED_ID)
+    await seedSession(scaffold, wideTableFixture(), SEED_ID)
     // The geometry assertions include the space occupied by native scrollbars.
     browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] })
     page = await newEnglishPage(browser)
