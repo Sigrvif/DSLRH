@@ -520,6 +520,9 @@ export function normalizeSessionSnapshots(
 function canonicalizeSettlementBoundaries(rawLog: string): string {
   const lines = rawLog.split('\n').filter(line => line.trim().length > 0)
   const records = lines.map(line => JSON.parse(line) as Record<string, unknown>)
+  const originalSeq = records.map((record, index) => (
+    typeof record.seq === 'number' ? record.seq : index - 1
+  ))
   const jobIdOf = (record: Record<string, unknown> | undefined): string | undefined => {
     if (record?.type !== 'job/registered' && record?.type !== 'job/settled') return undefined
     const data = record.data
@@ -545,6 +548,7 @@ function canonicalizeSettlementBoundaries(rawLog: string): string {
     while (boundary < records.length
       && records[boundary]?.type !== 'step/end' && records[boundary]?.type !== 'step/start') boundary++
     const trailing: Record<string, unknown>[] = []
+    const trailingSeqs: number[] = []
     for (let cursor = index + 1; cursor < boundary; cursor++) {
       const candidate = records[cursor]
       if (candidate?.type !== 'job/settled') continue
@@ -552,15 +556,33 @@ function canonicalizeSettlementBoundaries(rawLog: string): string {
       const registration = id === undefined ? undefined : registrations.get(id)
       if (registration !== undefined && !registeredBefore.has(registration)) continue
       trailing.push(candidate)
+      trailingSeqs.push(originalSeq[cursor] as number)
     }
     if (trailing.length === 0) continue
     const settled = new Set(trailing)
     for (let cursor = boundary - 1; cursor > index; cursor--) {
-      if (settled.has(records[cursor] as Record<string, unknown>)) records.splice(cursor, 1)
+      if (settled.has(records[cursor] as Record<string, unknown>)) {
+        records.splice(cursor, 1)
+        originalSeq.splice(cursor, 1)
+      }
     }
     records.splice(index, 0, ...trailing)
+    originalSeq.splice(index, 0, ...trailingSeqs)
     changed = true
     index += trailing.length
+  }
+  if (changed) {
+    const seqMap = new Map<number, number>()
+    records.forEach((_, index) => {
+      const oldSeq = originalSeq[index]
+      if (typeof oldSeq === 'number') seqMap.set(oldSeq, index - 1)
+    })
+    for (const record of records) {
+      if (!Array.isArray(record.sourceEventSeqs)) continue
+      record.sourceEventSeqs = record.sourceEventSeqs.map(seq => (
+        typeof seq === 'number' && seqMap.has(seq) ? seqMap.get(seq) : seq
+      ))
+    }
   }
   return `${(changed ? records.map(record => JSON.stringify(record)) : lines).join('\n')}\n`
 }
