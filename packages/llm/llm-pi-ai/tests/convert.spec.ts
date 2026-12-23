@@ -1004,6 +1004,15 @@ describe('mapStopReason / mapUsage', () => {
       stopReason: 'error',
       errorMessage: 'vector length limit exceeded',
     }))).toMatchObject({ kind: 'error', failure: { code: 'PI_AI_ERROR' } })
+    // fork(zai-1210): Z.AI's transient invalid-parameter 400 is retryable.
+    const zaiInvalidParameter = '400: {"code":"1210","message":"Invalid API parameter, please check the documentation."} [status=400]'
+    expect(mapStopReason(assistant({
+      stopReason: 'error',
+      errorMessage: zaiInvalidParameter,
+    }))).toEqual({
+      kind: 'error',
+      failure: { message: zaiInvalidParameter, code: 'SERVER' },
+    })
   })
 
   it.each([

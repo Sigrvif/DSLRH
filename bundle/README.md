@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Z.AI transient invalid-parameter 400 retried (2.4.72, testing build)
+
+Z.AI can return HTTP 400 with response-body code 1210 (`Invalid API parameter, please check the documentation.`) for a conversation that succeeds on the next request. That exact response is now classified as transient `SERVER` instead of non-retryable `INVALID_REQUEST`, so the provider retry policy retries it; other 400/413/422 rejections remain `INVALID_REQUEST`.
+
 ## Background-job list closes with live work (2.4.71, testing build)
 
 The session-header background-job popover still opens itself while live work is present, but it now closes when the last live job settles unless the user opened it themselves. A dismissal while work is live still suppresses the next auto-open until everything has settled once.

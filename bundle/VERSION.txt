@@ -1,3 +1,15 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.72 (2026-12-23, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Z.AI transient invalid-parameter 400 retried (2.4.72, testing)
+                      Z.AI's HTTP 400 response body code 1210 ("Invalid API
+                      parameter, please check the documentation.") is
+                      classified as transient SERVER instead of non-retryable
+                      INVALID_REQUEST, so the provider retry policy retries
+                      it; other 400/413/422 rejections stay INVALID_REQUEST.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.71 (2026-12-23, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 
