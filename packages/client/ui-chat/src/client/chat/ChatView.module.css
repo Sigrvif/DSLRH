@@ -37,6 +37,11 @@
   container-type: inline-size;
 }
 
+/* The transcript receives focus when the turn rail hides, but is not a control. */
+.scroll:focus {
+  outline: none;
+}
+
 .root[data-chat-following-tail] .scroll,
 :global([data-conversation-scroll]):has(.root[data-chat-following-tail]) {
   overflow-anchor: none;
