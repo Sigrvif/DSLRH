@@ -288,6 +288,7 @@ class SystemdScopeOwner implements BoundProcessOwner {
   private observation: Promise<void> | undefined
   private killFailure: Error | undefined
   private directKillSettlement: Promise<void> | undefined
+  private startupInactivePolls = 0
   private wakeGeneration = 0
   private wakeWaiter: { generation: number; resolve: () => void } | undefined
 
@@ -464,8 +465,19 @@ class SystemdScopeOwner implements BoundProcessOwner {
           `systemctl returned unknown state for ${this.unit}: ${JSON.stringify({ loadState, activeState })}`,
         )
       }
+      const wasPending = this.establishment === 'pending'
       this.establishment = 'established'
-      if (activeState === 'inactive' || activeState === 'failed') return false
+      if (activeState === 'inactive' || activeState === 'failed') {
+        // fork(scope-startup): systemd creates the transient scope loaded but inactive before its
+        // payload enters; a first poll in that window must not end the managed-range observation
+        // while the direct launcher is alive and the launch request is still unconsumed.
+        if (wasPending && activeState === 'inactive' && this.direct.running()
+          && existsSync(this.startup.files.requestPath) && this.startupInactivePolls < 3) {
+          this.startupInactivePolls += 1
+          return true
+        }
+        return false
+      }
       if (!['active', 'activating', 'reloading', 'deactivating'].includes(activeState)) {
         throw new Error(`systemctl returned unknown ActiveState for ${this.unit}: ${JSON.stringify(activeState)}`)
       }

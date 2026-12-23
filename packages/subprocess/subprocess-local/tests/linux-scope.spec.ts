@@ -462,6 +462,15 @@ describe('Linux scope establishment and quiescence', () => {
     result.owner.cleanup?.()
   })
 
+  it('keeps observing a scope whose first poll sees the startup loaded-inactive state', async () => {
+    const states = [activeUnit('inactive'), activeUnit('active'), activeUnit('inactive')]
+    const query = vi.fn(async () => states.shift() ?? activeUnit('inactive'))
+    const launched = launch(query)
+    await expect(launched.result.owner.waitForExit()).resolves.toBeUndefined()
+    expect(query).toHaveBeenCalledTimes(3)
+    launched.result.owner.cleanup?.()
+  })
+
   it('uses manager-observed unit existence as establishment proof', async () => {
     const { child, result } = launch(async () => activeUnit('inactive'))
     await expect(result.owner.waitForExit()).resolves.toBeUndefined()
@@ -875,14 +884,17 @@ describe('Linux scope establishment and quiescence', () => {
   })
 
   it('reports command-query failures from the default systemctl adapter', async () => {
-    childProcessMocks.execFile.mockImplementationOnce((...args: unknown[]) => {
-      const callback = args.at(-1) as (error: Error | null, stdout: string, stderr: string) => void
-      const options = args[2] as { env: NodeJS.ProcessEnv }
-      expect(options.env).toMatchObject({ LC_ALL: 'C' })
-      expect(options.env).not.toHaveProperty('SYSTEMD_LOG_TARGET')
-      callback(null, 'LoadState=loaded\nActiveState=inactive\n', 'manager diagnostic remains readable')
-      return new EventEmitter()
-    })
+    // fork(scope-startup): the first loaded-but-inactive observation retries once before ending the range.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      childProcessMocks.execFile.mockImplementationOnce((...args: unknown[]) => {
+        const callback = args.at(-1) as (error: Error | null, stdout: string, stderr: string) => void
+        const options = args[2] as { env: NodeJS.ProcessEnv }
+        expect(options.env).toMatchObject({ LC_ALL: 'C' })
+        expect(options.env).not.toHaveProperty('SYSTEMD_LOG_TARGET')
+        callback(null, 'LoadState=loaded\nActiveState=inactive\n', 'manager diagnostic remains readable')
+        return new EventEmitter()
+      })
+    }
     const stopped = launch(undefined)
     await expect(stopped.result.owner.waitForExit()).resolves.toBeUndefined()
     stopped.result.owner.cleanup?.()
