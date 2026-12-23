@@ -278,9 +278,9 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
-## Z.AI transient invalid-parameter 400 retried (2.4.72, testing build)
+## Request-rejection retries (2.4.72, testing build)
 
-Z.AI can return HTTP 400 with response-body code 1210 (`Invalid API parameter, please check the documentation.`) for a conversation that succeeds on the next request. That exact response is now classified as transient `SERVER` instead of non-retryable `INVALID_REQUEST`, so the provider retry policy retries it; other 400/413/422 rejections remain `INVALID_REQUEST`.
+`INVALID_REQUEST` is now in the default normal retry policy's retryable codes, so provider HTTP 400/413/422 rejections — including transient rejections from provider-routing gateways such as OpenRouter or NanoGPT, where the next attempt may reach a different upstream provider — retry with the existing bounded exponential backoff instead of ending the turn. It is also published as a Settings retry-policy choice and included in the manual Continue allowlist. The error classification itself is unchanged.
 
 ## Background-job list closes with live work (2.4.71, testing build)
 

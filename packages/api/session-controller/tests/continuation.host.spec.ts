@@ -16,13 +16,13 @@ function fold(events: readonly SessionEvent[]) {
 }
 const events = (reason: TurnEndReason) => turn(reason).map(entry => entry.event)
 
-it.each(['RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT', 'EMPTY_RESPONSE', 'STREAM_CLOSED', 'INVALID_TOOL_ARGUMENTS'])(
+it.each(['RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT', 'EMPTY_RESPONSE', 'STREAM_CLOSED', 'INVALID_REQUEST', 'INVALID_TOOL_ARGUMENTS'])(
   'offers a manual new turn after %s independently of automatic retries', (code) => {
     expect(definition.wire.view(fold(events(failed(code))))).toBe(5)
   },
 )
 it.each(['AUTH', 'QUOTA', 'ACCOUNT_QUOTA', 'MISSING_CREDENTIAL', 'INVALID_CREDENTIAL', 'UNKNOWN_MODEL',
-  'INVALID_REQUEST', 'CONTEXT_WINDOW_EXCEEDED', 'TOOL_ACTIVATION_FAILED', 'MALFORMED_RESPONSE', 'PI_AI_ERROR', 'UNKNOWN'])(
+  'CONTEXT_WINDOW_EXCEEDED', 'TOOL_ACTIVATION_FAILED', 'MALFORMED_RESPONSE', 'PI_AI_ERROR', 'UNKNOWN'])(
   'leaves %s to its own recovery action', (code) => {
     expect(definition.wire.view(fold(events(failed(code))))).toBeNull()
   },

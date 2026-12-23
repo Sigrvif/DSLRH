@@ -288,6 +288,38 @@ describe('provider-routed retry policy', () => {
     })
   })
 
+  it('retries an INVALID_REQUEST provider rejection under the default retryable codes', async () => {
+    vi.useFakeTimers()
+    const failure = {
+      message: '400: {"code":"1210","message":"Invalid API parameter, please check the documentation."} [status=400]',
+      code: 'INVALID_REQUEST',
+    }
+    const adapter = new ScriptedAdapter([
+      [
+        { type: 'usage', usage: { inputTokens: 0, outputTokens: 0 } },
+        { type: 'finish', reason: { kind: 'error', failure } },
+      ],
+      textResponse('recovered'),
+    ])
+    ;({ ctx: context } = await harness(adapter))
+    const agent = await context.agentLoop.create(SessionId('retry-invalid-request'), { provider: 'mock', model: 'mock' })
+    const scheduled = waitForRetry(context, agent, 1)
+
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
+    const event = await scheduled
+    expect(event.data.failure).toEqual(failure)
+
+    const idle = waitForIdle(context, agent)
+    await vi.advanceTimersByTimeAsync(500)
+    await idle
+
+    expect(adapter.requests).toHaveLength(2)
+    expect(agent.session.deriveMessages().at(-1)).toMatchObject({
+      role: 'assistant',
+      content: [{ type: 'text', text: 'recovered' }],
+    })
+  })
+
   it('leaves partial failed chunks on their step without committing a message or tool side effect', async () => {
     vi.useFakeTimers()
     const adapter = new ScriptedAdapter([

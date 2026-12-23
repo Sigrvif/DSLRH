@@ -18,6 +18,8 @@ const DEFAULT_MAX_DELAY_MS = 10_000
 const DEFAULT_JITTER_RATIO = 0.1
 const DEFAULT_RETRYABLE_CODES: readonly BuiltinLlmFailureCode[] = Object.freeze([
   EMPTY_RESPONSE_CODE,
+  // fork(retry-invalid-request): a routed provider rejection may succeed on another attempt or upstream (2.4.72).
+  'INVALID_REQUEST',
   'INVALID_TOOL_ARGUMENTS',
   'RATE_LIMIT',
   'SERVER',

@@ -3,6 +3,8 @@ description: "The retry executor for users and maintainers configuring provider-
 kind: "package-reference"
 ---
 
+<!-- fork(retry-invalid-request): default retry set includes INVALID_REQUEST and routing notes (2.4.72). -->
+
 # @deepseek-ai/dsh-llm-retry
 
 English | [中文](README.zh.md)
@@ -47,7 +49,7 @@ Choose it when a composition runs the agent loop and wants durable request recov
 - name: '@deepseek-ai/dsh-llm-retry'
 ```
 
-Omission of `retryPolicy` uses normal mode: five retries for `EMPTY_RESPONSE`, `INVALID_TOOL_ARGUMENTS`, `RATE_LIMIT`, `SERVER`, `TIMEOUT`, and `TRANSPORT`, with bounded exponential backoff from 500 ms to 10 seconds and 10 percent jitter. Normal mode can change its finite budget, eligible codes, and backoff; always mode asks downstream recovery first, then retries every model-request failure without an attempt limit, stopping only on success, cancellation, or plugin disposal.
+Omission of `retryPolicy` uses normal mode: five retries for `EMPTY_RESPONSE`, `INVALID_REQUEST`, `INVALID_TOOL_ARGUMENTS`, `RATE_LIMIT`, `SERVER`, `TIMEOUT`, and `TRANSPORT`, with bounded exponential backoff from 500 ms to 10 seconds and 10 percent jitter. `INVALID_REQUEST` is included because a request rejection can be transient or specific to one upstream provider behind a routing gateway (such as OpenRouter or NanoGPT), so the next attempt may reach a different provider and succeed. Normal mode can change its finite budget, eligible codes, and backoff; always mode asks downstream recovery first, then retries every model-request failure without an attempt limit, stopping only on success, cancellation, or plugin disposal.
 
 ### What you can observe
 

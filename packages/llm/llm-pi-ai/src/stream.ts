@@ -48,18 +48,6 @@ export function mapUsage(usage: PiUsage): TokenUsage {
 // only that status; other wordings scan the whole message.
 const LEADING_HTTP_STATUS = /^[45]\d\d\b/
 
-// fork(zai-1210): Z.AI has been observed returning HTTP 400 with body code
-// 1210 ("Invalid API parameter, please check the documentation.") for the same
-// conversation that succeeds on the next request. Reclassify that exact
-// provider response as a transient SERVER failure so the retry policy retries
-// it instead of ending the turn; other 400/413/422 rejections stay
-// INVALID_REQUEST.
-function isTransientZaiInvalidParameter(message: string): boolean {
-  return /\b400\b/.test(message)
-    && /["']?code["']?\s*:\s*["']?1210\b/i.test(message)
-    && /invalid API parameter/i.test(message)
-}
-
 function classifyPiAiError(message: string): BuiltinLlmFailureCode {
   const statusSource = LEADING_HTTP_STATUS.exec(message)?.[0] ?? message
   if (/\b(?:401|403)\b/.test(statusSource)) return 'AUTH'
@@ -147,11 +135,9 @@ export function mapStopReason(message: AssistantMessage, contextWindow?: number,
     case 'error': {
       const text = message.errorMessage ?? 'pi-ai stream error'
       const markers = parseProviderMarkers(text)
-      const code = isTransientZaiInvalidParameter(text)
-        ? 'SERVER'
-        : markers?.status !== undefined
-          ? codeForStatus(markers.status) ?? classifyPiAiError(text)
-          : classifyPiAiError(text)
+      const code = markers?.status !== undefined
+        ? codeForStatus(markers.status) ?? classifyPiAiError(text)
+        : classifyPiAiError(text)
       let failureMessage = text
       let providerRetryAfterMs = markers?.retryAfterMs
       // fork(quota-reset): a usage-window reset named in the message body.

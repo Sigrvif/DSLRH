@@ -3,6 +3,8 @@ description: "面向用户与维护者的重试执行器说明：在持久 agent
 kind: "package-reference"
 ---
 
+<!-- fork(retry-invalid-request)：默认重试集合包含 INVALID_REQUEST 并记录路由说明（2.4.72）。 -->
+
 # @deepseek-ai/dsh-llm-retry
 
 [English](README.md) | 中文
@@ -47,7 +49,7 @@ kind: "package-reference"
 - name: '@deepseek-ai/dsh-llm-retry'
 ```
 
-省略 `retryPolicy` 时使用 normal mode：对 `EMPTY_RESPONSE`、`INVALID_TOOL_ARGUMENTS`、`RATE_LIMIT`、`SERVER`、`TIMEOUT` 与 `TRANSPORT` 最多重试五次，退避从 500 毫秒到 10 秒、带 10% 抖动。normal mode 可以更改其有界预算、合格 code 与退避；always mode 先询问下游恢复，然后无尝试上限地重试每个模型请求失败，只在成功、取消或插件释放时停止。
+省略 `retryPolicy` 时使用 normal mode：对 `EMPTY_RESPONSE`、`INVALID_REQUEST`、`INVALID_TOOL_ARGUMENTS`、`RATE_LIMIT`、`SERVER`、`TIMEOUT` 与 `TRANSPORT` 最多重试五次，退避从 500 毫秒到 10 秒、带 10% 抖动。包含 `INVALID_REQUEST` 是因为请求拒绝可能是暂时性问题，也可能只发生在路由网关（如 OpenRouter 或 NanoGPT）后的某个上游提供方，因此下一次尝试可能到达另一个提供方并成功。normal mode 可以更改其有界预算、合格 code 与退避；always mode 先询问下游恢复，然后无尝试上限地重试每个模型请求失败，只在成功、取消或插件释放时停止。
 
 ### 你可以观察到什么
 

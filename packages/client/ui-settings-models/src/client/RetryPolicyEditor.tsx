@@ -36,6 +36,8 @@ const MODE_HINTS: ReadonlyMap<string, ModelsKey> = new Map([['always', 'retryAlw
 /** Labels of known failure codes; a code without one shows verbatim. */
 const CODE_LABELS: ReadonlyMap<string, ModelsKey> = new Map([
   ['EMPTY_RESPONSE', 'retryCodeEmptyResponse'],
+  // fork(retry-invalid-request): label for the default-retried request-rejection code (2.4.72).
+  ['INVALID_REQUEST', 'retryCodeInvalidRequest'],
   ['INVALID_TOOL_ARGUMENTS', 'retryCodeInvalidToolArguments'],
   ['RATE_LIMIT', 'retryCodeRateLimit'],
   ['SERVER', 'retryCodeServer'],

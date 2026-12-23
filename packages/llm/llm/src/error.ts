@@ -43,7 +43,8 @@ export const LLM_FAILURE_CODES = {
   INVALID_MODEL_REASONING: {},
   INVALID_PREPARED_CALL: {},
   INVALID_REPLAY_STATE: {},
-  INVALID_REQUEST: {},
+  // fork(retry-invalid-request): default retryable choice; routing gateways may reject a request transiently (2.4.72).
+  INVALID_REQUEST: { retryChoice: true },
   INVALID_RESPONSE: {},
   // Completed tool-call arguments are invalid JSON or not an object. The attempt fails before
   // any tool runs; a new request samples fresh output. Protocol violations stay MALFORMED_RESPONSE.

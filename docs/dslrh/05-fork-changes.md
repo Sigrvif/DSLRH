@@ -267,9 +267,9 @@ The base stays at 0.2.2-alpha.2. 2.4.39 brings in selected fixes and small featu
 
 The session-header background-job popover still opens itself when live work is present, but it now closes when the last live job settles unless the user opened it themselves. A dismissal while work is live still suppresses the next auto-open until everything has settled once; a list the user opened stays open after the jobs finish.
 
-## Z.AI transient invalid-parameter 400 retries (2.4.72)
+## Request-rejection retries (2.4.72)
 
-Z.AI sometimes returns HTTP 400 with body code 1210 (`Invalid API parameter, please check the documentation.`) for a request whose identical conversation succeeds on the next attempt. `llm-pi-ai` now classifies that exact response as transient `SERVER` instead of non-retryable `INVALID_REQUEST`, so the provider's retry policy retries it under the default transient policy (and the fixed Continue allowlist sees it as a transient failure if retries are exhausted). Other 400/413/422 rejections remain `INVALID_REQUEST`.
+`INVALID_REQUEST` is now in the default normal retry policy's retryable codes (and published as a Settings choice). Provider HTTP 400/413/422 rejections — including transient provider-routed rejections from gateways such as OpenRouter or NanoGPT, where the next attempt may hit another upstream provider — therefore retry with the existing bounded exponential backoff (500 ms → 10 s, five retries, 10% jitter) instead of ending the turn. `INVALID_REQUEST` is also in the manual Continue allowlist, so a turn whose retries are exhausted can still be continued without sending text. The classification itself is unchanged: this is a policy rule, not a provider-specific exception.
 
 ## Known limitations
 
