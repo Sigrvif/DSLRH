@@ -16,7 +16,7 @@ Each earlier correction added constructs beside upstream's and had to order them
 
 ## Decision
 
-[math.ts](../../../../packages/client/ui-primitives/src/client/markdown/math.ts) owns the whole math grammar: one micromark syntax extension and the mdast compiler for its tokens. The two upstream packages and the compatibility extension are removed, and KaTeX still typesets the parsed formulas. The constructs sit in micromark's flow and text dispatch tables, so math is tokenized in the same pass as code spans, emphasis, and lists, and Markdown markers between math delimiters stay TeX: `` $$`1`$$ `` is a formula, and a formula line that starts with `-` starts no list.
+[math.ts](../../../../packages/client/ui-primitives/src/markdown/math.ts) owns the whole math grammar: one micromark syntax extension and the mdast compiler for its tokens. The two upstream packages and the compatibility extension are removed, and KaTeX still typesets the parsed formulas. The constructs sit in micromark's flow and text dispatch tables, so math is tokenized in the same pass as code spans, emphasis, and lists, and Markdown markers between math delimiters stay TeX: `` $$`1`$$ `` is a formula, and a formula line that starts with `-` starts no list.
 
 The model is Markdown's own: blocks first, then inline content within each block. Display math is a block that behaves like a code fence; inline math lies within one paragraph, heading, or table cell. Where two rule sets give acceptable results, the grammar takes the one with less code, and leaves the rarer input as text or as inline math.
 

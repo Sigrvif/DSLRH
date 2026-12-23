@@ -16,7 +16,7 @@ Status: implemented
 
 ## 决策
 
-[math.ts](../../../../packages/client/ui-primitives/src/client/markdown/math.ts) 拥有完整的公式语法：一个 micromark 语法扩展，以及把其 token 编译为 mdast 节点的编译器。两个上游包和兼容扩展已移除，解析出的公式仍由 KaTeX 排版。这些构造位于 micromark 的 flow 和 text 分派表中，因此公式与行内代码、强调、列表在同一遍分词中处理，公式定界符之间的 Markdown 标记属于 TeX：`` $$`1`$$ `` 是公式，以 `-` 开头的公式行也不会开启列表。
+[math.ts](../../../../packages/client/ui-primitives/src/markdown/math.ts) 拥有完整的公式语法：一个 micromark 语法扩展，以及把其 token 编译为 mdast 节点的编译器。两个上游包和兼容扩展已移除，解析出的公式仍由 KaTeX 排版。这些构造位于 micromark 的 flow 和 text 分派表中，因此公式与行内代码、强调、列表在同一遍分词中处理，公式定界符之间的 Markdown 标记属于 TeX：`` $$`1`$$ `` 是公式，以 `-` 开头的公式行也不会开启列表。
 
 模型沿用 Markdown 自身的做法：先确定块，再处理每个块内的行内内容。展示公式是一种行为类似代码围栏的块；行内公式位于同一个段落、标题或表格单元格内。当两套规则的结果都可以接受时，语法选择代码更少的一套，并把较少见的输入保留为文本或行内公式。
 
