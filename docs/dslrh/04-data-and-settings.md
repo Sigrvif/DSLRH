@@ -32,6 +32,7 @@ Main namespaces the UI writes:
 | Namespace | Controls |
 |---|---|
 | `llm-pi-ai` | Custom model providers (the SLR Runtime preset): base URL, key env, model catalog, compat flags, stream idle timeout (editable per provider in the Models page's customized section), retry policy (2.4.39: mode — transient or all errors —, retry count, error codes, backoff)  The SLR Runtime is a shipped provider type (2.4.48): it stays in the third-party picker when unconfigured, and its endpoint default (`http://127.0.0.1:1234/v1`) stays editable |
+| `llm` | Global **Default retry policy** for every provider that sets no policy of its own (2.4.76), edited in the Models page card; volatile, applied to later calls without restarting |
 | `agent-default-model` | Provider/model for new sessions |
 | `auxiliary-model` | Shared auxiliary model and reasoning effort for tasks that follow the auxiliary default, plus the Automatic candidate order (`deepseek-account`/`deepseek-official` DeepSeek Flash by default); edited in the **Auxiliary models** section of Settings → Models |
 | `auxiliary-model-session-title`, `auxiliary-model-translation`, `auxiliary-model-auto-review` | Per-task model and reasoning overrides (`auxiliary` default, `primary`, or a fixed provider/model) with an optional effort; the same rows are editable from the Models page |

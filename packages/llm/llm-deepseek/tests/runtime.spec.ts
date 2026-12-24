@@ -1787,6 +1787,28 @@ describe('plugin registration and config', () => {
     })
   })
 
+  // fork(retry-default): provider omission inherits the llm service default.
+  it('delegates to the llm service default retry policy when the provider config sets none', async () => {
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime, {
+      defaultRetryPolicy: {
+        mode: 'normal',
+        maxRetries: 7,
+        backoff: { initialDelayMs: 25, maxDelayMs: 100, jitterRatio: 0.2 },
+      },
+    })
+    await ctx.plugin(LlmDeepSeek, { baseURL: 'http://127.0.0.1:1' })
+
+    expect(ctx.llm.providerRetryPolicy('deepseek-official')).toEqual({
+      mode: 'normal',
+      maxRetries: 7,
+      retryableCodes: ['EMPTY_RESPONSE', 'INVALID_REQUEST', 'INVALID_TOOL_ARGUMENTS', 'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT'],
+      initialDelayMs: 25,
+      maxDelayMs: 100,
+      jitterRatio: 0.2,
+    })
+  })
+
   it('owns the deepseek provider and advertises the default models', async () => {
     vi.stubEnv('DEEPSEEK_API_KEY', 'catalog-fixture-key')
     const ctx = new Context()

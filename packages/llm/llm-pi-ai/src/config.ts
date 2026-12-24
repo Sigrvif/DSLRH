@@ -95,6 +95,12 @@ export const DEFAULT_CONTEXT_WINDOW = 1_000_000
 /** Output capability assumed for a model neither configuration nor the catalog sizes. */
 export const DEFAULT_MAX_TOKENS = 128_000
 
+// fork(quota-reset): providers whose wall-clock quota resets are known to use a fixed timezone.
+const DEFAULT_QUOTA_RESET_TIMEZONES: Readonly<Record<string, string>> = {
+  zai: 'Asia/Shanghai',
+  'zai-coding-cn': 'Asia/Shanghai',
+}
+
 /**
  * Modalities assumed for a model neither configuration nor the catalog
  * declares. Text is the floor every supported protocol certainly carries, so
@@ -228,7 +234,8 @@ export interface PiAiProviderProfile {
   /**
    * IANA timezone the provider writes wall-clock quota reset times in
    * (e.g. `Asia/Shanghai` for GLM); enables parsing "resets at …" from
-   * rate-limit/quota failure messages. Omission interprets them as UTC.
+   * rate-limit/quota failure messages. Omission uses the route's built-in
+   * default (`Asia/Shanghai` for Z.AI routes), otherwise UTC.
    */
   quotaResetTimezone?: string
 }
@@ -256,8 +263,9 @@ export interface ResolvedPiAiProviderProfile
   requestImagePixelBudget: number
   /** Configured hard per-image cap in raw encoded bytes, before the request budget is shared. */
   maxImageBytes?: number
-  /** Immutable retry policy captured with this provider route. */
-  retryPolicy: ResolvedRetryPolicy
+  // fork(retry-default): omission defers to the llm service default.
+  /** Explicit immutable retry policy; omission defers to the llm service default. */
+  retryPolicy?: ResolvedRetryPolicy
   /** Validated provider quota-reset timezone, when configured. */
   quotaResetTimezone?: string
   /**
@@ -595,6 +603,8 @@ export function resolveProfiles(
       catalogError ??= error.message
     }
     const { apiKeyEnv, retryPolicy, quotaResetTimezone, models: _models, displayName: _displayName, requestImageMaxBytes, ...rest } = source
+    // fork(quota-reset): use the provider's known wall-clock zone unless the profile overrides it.
+    const effectiveQuotaResetTimezone = quotaResetTimezone ?? DEFAULT_QUOTA_RESET_TIMEZONES[provider]
     resolved.set(provider, {
       ...rest,
       ...requestImageMaxBytes === undefined ? {} : { maxImageBytes: requestImageMaxBytes },
@@ -607,8 +617,13 @@ export function resolveProfiles(
       imageOffloadCountQuantum,
       requestImagePixelBudget,
       requestImageBudgetCount,
-      retryPolicy: resolveRetryPolicy(retryPolicy, `llm-pi-ai: provider "${provider}" retryPolicy`),
-      ...quotaResetTimezone === undefined ? {} : { quotaResetTimezone: validateQuotaResetTimezone(quotaResetTimezone, provider) },
+      // fork(retry-default): leave omission to the llm service default.
+      ...retryPolicy === undefined ? {} : {
+        retryPolicy: resolveRetryPolicy(retryPolicy, `llm-pi-ai: provider "${provider}" retryPolicy`),
+      },
+      ...effectiveQuotaResetTimezone === undefined
+        ? {}
+        : { quotaResetTimezone: validateQuotaResetTimezone(effectiveQuotaResetTimezone, provider) },
       ...rest.headers === undefined ? {} : { headers: { ...rest.headers } },
       ...rest.thinkingBudgets === undefined ? {} : { thinkingBudgets: { ...rest.thinkingBudgets } },
       configuredMaxTokens: catalog?.configuredMaxTokens ?? new Map(),

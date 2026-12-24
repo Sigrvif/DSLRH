@@ -949,6 +949,25 @@ describe('mapStopReason / mapUsage', () => {
     expect(result.failure.message).toContain('Quota resets at')
   })
 
+  it('reads a Z.AI wall-clock quota reset in Asia/Shanghai instead of UTC', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-12-24T13:55:00Z'))
+      const result = mapStopReason(assistant({
+        stopReason: 'error',
+        errorMessage: '429: {"code":"1308","message":"Usage limit reached for 5 hour. Your limit will reset at 2026-12-24 22:37:52"} [status=429]',
+      }), undefined, 'Asia/Shanghai')
+      expect(result.kind).toBe('error')
+      if (result.kind !== 'error') return
+      expect(result.failure.code).toBe('RATE_LIMIT')
+      const delay = 'providerRetryAfterMs' in result.failure ? result.failure.providerRetryAfterMs : undefined
+      expect(delay).toBe(42 * 60_000 + 52_000)
+      expect(result.failure.message).toContain('provider time zone: Asia/Shanghai')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps quota parsing off without a reset date in the message', () => {
     const result = mapStopReason(assistant({
       stopReason: 'error',

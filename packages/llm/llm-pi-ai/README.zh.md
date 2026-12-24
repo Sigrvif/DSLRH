@@ -38,7 +38,7 @@ kind: "package-reference"
 
 ### 配置提供方路由
 
-每个 profile 都可以设置 `retryPolicy`；省略时使用 normal mode、最多重试五次。`apiKeyEnv` 是按请求经 harness 凭据 seam 解析的凭据引用，因此配置文件绝不包含密钥；解析为空的引用会让请求以 `MISSING_CREDENTIAL` 失败。省略它会让路由保持已配置但无密钥（configured-but-keyless）状态，对已安装目录路由而言即交由 pi-ai 提供方原生的环境发现。
+每个 profile 都可以设置 `retryPolicy`；省略时继承 `llm` 服务的 `defaultRetryPolicy`，再使用 normal mode、最多重试五次。`quotaResetTimezone` 指定提供商书写墙钟配额重置时间所用的 IANA 时区；省略时使用路由内置默认值（Z.AI 路由为 `Asia/Shanghai`），否则按 UTC 解析。`apiKeyEnv` 是按请求经 harness 凭据 seam 解析的凭据引用，因此配置文件绝不包含密钥；解析为空的引用会让请求以 `MISSING_CREDENTIAL` 失败。省略它会让路由保持已配置但无密钥（configured-but-keyless）状态，对已安装目录路由而言即交由 pi-ai 提供方原生的环境发现。
 
 ```yaml
 - name: '@deepseek-ai/dsh-llm-pi-ai'
@@ -97,7 +97,8 @@ kind: "package-reference"
 | `maxRequestImageBytes` | `20 MiB` | base64 图片载荷总上限，保留图片超过时请求以 `IMAGE_OFFLOAD_REQUIRED` 失败 |
 | `maxRequestImages` | `50` | 保留请求图片数量上限，保留图片超过时请求以 `IMAGE_OFFLOAD_REQUIRED` 失败。默认值取 Azure OpenAI 的 50 张上限；提供方接受更多图片的路由应调高 |
 | `imageOffloadCountQuantum` | `10`，不超过 `maxRequestImages` | 每次数量超限时省略的最老图片数 |
-| `retryPolicy` | normal，5 次重试 | 由 `dsh-llm-retry` 执行的提供方自有重试策略 |
+| `retryPolicy` | 服务默认，其次 normal、5 次重试 | 由 `dsh-llm-retry` 执行的显式 profile 重试策略；省略时继承 `llm` 服务的 `defaultRetryPolicy`，再回退到 normal 默认值 |
+| `quotaResetTimezone` | Z.AI 路由为 `Asia/Shanghai`；其他为 UTC | 解析提供商墙钟配额重置时间所用的 IANA 时区；显式 profile 值优先 |
 
 适配器按所选提供商和模型读取 `inputLimits.images.resize`。未设置 `requestImageMaxDimension` 时，宽度和高度分别采用目录中的上限，缺少哪一项就将该项设为 2000 像素。`requestImagePixelBudget` 仍限制总像素数。
 
@@ -127,7 +128,7 @@ profile 的 `models` 列表会替换而非扩展路由的已安装目录；每�
 
 ### 运行时更改配置
 
-每次操作捕获当前 `providers` Config 引用。新增或修改的 provider 配置在表单持久化前验证；未更改的目录故障仍可编辑。路由集合或重试策略变化时原子更新注册；如果其他适配器已拥有所请求的路由，则保留先前路由。
+每次操作捕获当前 `providers` Config 引用。新增或修改的 provider 配置在表单持久化前验证；未更改的目录故障仍可编辑。路由集合或显式重试策略变化时原子更新注册；如果其他适配器已拥有所请求的路由，则保留先前路由。修改 `llm` 服务的 `defaultRetryPolicy` 会直接作用于继承它的路由，无需重新注册。
 
 ### 从端点发现模型
 

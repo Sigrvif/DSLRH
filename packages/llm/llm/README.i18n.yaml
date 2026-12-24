@@ -15,20 +15,20 @@
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /deepseek-ai-dsh-llm/use-this-package:
-  en: b8fbcecd62f6cad0
-  zh: d6eb81611ef0f3c5
+  en: 0bead8884580eb94
+  zh: 794f818a3bd4a551
 /deepseek-ai-dsh-llm/use-this-package/when-to-choose-it:
   en: c3ecb5a1421f27db
   zh: 4bbd3c0e513845e1
 /deepseek-ai-dsh-llm/use-this-package/minimal-composition:
-  en: 9d481d19dc52e404
-  zh: aa09cf4462e93ba6
+  en: 9d021f24bce175c1
+  zh: 1377c4d1b7dc5ee1
 /deepseek-ai-dsh-llm/use-this-package/what-you-can-do:
-  en: dc61eb86585f6e0d
-  zh: 9c0d6b240dfd2cda
+  en: b9facd6025fc8e43
+  zh: 5374e225ca1c7590
 /deepseek-ai-dsh-llm/use-this-package/failures-and-recovery:
-  en: 47f4dab3c377a4cd
-  zh: 49ac1c366de19136
+  en: 7ba9d8694952e978
+  zh: 0ef03e27b34dd8db
 /deepseek-ai-dsh-llm/understand-the-implementation:
   en: 9630d7e26193a512
   zh: 94222c2a487c4b8c
@@ -36,8 +36,8 @@
   en: 12d0444c18a397c7
   zh: 9d4a5468b4bb7fcd
 /deepseek-ai-dsh-llm/understand-the-implementation/source-map:
-  en: 046c2b72079f512b
-  zh: 43210e9e021add39
+  en: 53720ac9ceb726e3
+  zh: 5c4f26260c3e6fbb
 /deepseek-ai-dsh-llm/understand-the-implementation/main-flow:
   en: 0599b3bc012b5fcb
   zh: 6ab3b81c89dcd9b7
@@ -54,8 +54,8 @@
   en: a81634136baef72f
   zh: b92dda883986b0e1
 /deepseek-ai-dsh-llm/known-limitations-and-deferred-work:
-  en: ed57783be0df3110
-  zh: c0c433dd6a807b89
+  en: cdac943ddd39af92
+  zh: 713c9673880bbb12
 /deepseek-ai-dsh-llm/known-limitations-and-deferred-work/dev-note:
   en: ecbc333b88e14d88
   zh: 77c725d92efd8646

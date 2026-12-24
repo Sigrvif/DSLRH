@@ -339,6 +339,9 @@ export function resolveAdapterOptions(config: Options, environment?: LaunchEnvir
       refreshMarginSeconds: fileRefreshMarginSeconds,
       quotaCleanupBatch: fileQuotaCleanupBatch,
     },
-    retryPolicy: resolveRetryPolicy(config.retryPolicy, 'llm-deepseek: retryPolicy'),
+    // fork(retry-default): leave omission to the llm service default.
+    ...config.retryPolicy === undefined ? {} : {
+      retryPolicy: resolveRetryPolicy(config.retryPolicy, 'llm-deepseek: retryPolicy'),
+    },
   }
 }

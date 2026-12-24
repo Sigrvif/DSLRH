@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import LlmRuntime, {
@@ -29,6 +29,7 @@ import type {
 } from '@deepseek-ai/dsh-llm'
 
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
+import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed
@@ -375,6 +376,70 @@ describe('LlmRuntime', () => {
     expect(() => ctx.llm.providerRetryPolicy('missing')).toThrow(
       expect.objectContaining({ code: 'NO_ADAPTER' }),
     )
+  })
+
+  it('applies the configured default retry policy to routes that set none and follows live updates', async () => {
+    const ctx = new Context()
+    const live = await liveConfig(ctx, LlmRuntime, {
+      defaultRetryPolicy: {
+        mode: 'normal',
+        maxRetries: 2,
+        backoff: { maxDelayMs: 5_000 },
+      },
+    })
+    const explicit = resolveRetryPolicy({ mode: 'always' }, 'test retryPolicy')
+    const adapter = new class extends ScriptedAdapter {
+      override providerRetryPolicy(provider: string) {
+        return provider === 'configured' ? explicit : undefined
+      }
+    }(SCRIPT)
+    ctx.llm.registerAdapter(['configured', 'defaulted'], adapter)
+
+    const expected = resolveRetryPolicy({
+      mode: 'normal',
+      maxRetries: 2,
+      backoff: { maxDelayMs: 5_000 },
+    }, 'llm: defaultRetryPolicy')
+    expect(ctx.llm.providerRetryPolicy('configured')).toBe(explicit)
+    expect(ctx.llm.providerRetryPolicy('defaulted')).toEqual(expected)
+    const prepared = await ctx.llm.prepareCall({ provider: 'defaulted', model: 'model' })
+    expect(prepared.retryPolicy).toEqual(expected)
+
+    await live.replace({ defaultRetryPolicy: { mode: 'always' } })
+    expect(ctx.llm.providerRetryPolicy('configured')).toBe(explicit)
+    expect(ctx.llm.providerRetryPolicy('defaulted')).toEqual(
+      resolveRetryPolicy({ mode: 'always' }, 'llm: defaultRetryPolicy'),
+    )
+    const updated = await ctx.llm.prepareCall({ provider: 'defaulted', model: 'model' })
+    expect(updated.retryPolicy.mode).toBe('always')
+    expect(prepared.retryPolicy.mode).toBe('normal')
+
+    await expect(live.replace({
+      defaultRetryPolicy: { mode: 'normal', backoff: { initialDelayMs: 10, maxDelayMs: 1 } },
+    })).rejects.toThrow(/initialDelayMs/)
+    expect(ctx.llm.providerRetryPolicy('defaulted').mode).toBe('always')
+    await ctx.fiber.dispose()
+  })
+
+  it('keeps generated settings pages off for the llm namespace', async () => {
+    const ctx = new Context()
+    const release = vi.fn()
+    const configure = vi.fn(() => release)
+    ctx.provide('settings', { configure } as never)
+    const fiber = await ctx.plugin(LlmRuntime)
+    await ctx.fiber.await()
+
+    expect(configure).toHaveBeenCalledOnce()
+    expect(configure).toHaveBeenCalledWith({ auto: false }, expect.anything())
+    await fiber.dispose()
+    expect(release).toHaveBeenCalledOnce()
+  })
+
+  it('rejects an invalid initial default retry policy', async () => {
+    const ctx = new Context()
+    await expect(ctx.plugin(LlmRuntime, {
+      defaultRetryPolicy: { mode: 'normal', backoff: { initialDelayMs: 10, maxDelayMs: 1 } },
+    })).rejects.toThrow(/initialDelayMs/)
   })
 
   it('keeps a prepared registration and retry policy after route replacement', async () => {

@@ -59,7 +59,11 @@ function piAiNamespace(): SettingsNamespaceView {
   }
 }
 
-function setup(namespace: SettingsNamespaceView, settingsPath: string[] = []) {
+function setup(
+  namespace: SettingsNamespaceView,
+  settingsPath: string[] = [],
+  extra: { globalRetryPolicy?: unknown } = {},
+) {
   const writeSettings = vi.fn<ModelsOperations['writeSettings']>(() => Promise.resolve({ kind: 'written', view: namespace }))
   const operations: ModelsOperations = {
     storeCredential: vi.fn(() => Promise.resolve(undefined)),
@@ -69,7 +73,8 @@ function setup(namespace: SettingsNamespaceView, settingsPath: string[] = []) {
   }
   const onClose = vi.fn()
   render(<ProviderEditor provider="route" displayName="Route" namespace={namespace} schema={settingsSchema}
-    settingsPath={settingsPath} operations={operations} t={key => en[key]} readOnly={false} onClose={onClose} />)
+    settingsPath={settingsPath} operations={operations} t={key => en[key]} readOnly={false} onClose={onClose}
+    {...extra} />)
   return { writeSettings, onClose }
 }
 
@@ -119,6 +124,26 @@ describe('retry policy fields', () => {
       { op: 'set', path: ['retryPolicy', 'retryableCodes'], value: ['INVALID_REQUEST', 'INVALID_TOOL_ARGUMENTS', 'RATE_LIMIT', 'SERVER'] },
       { op: 'set', path: ['retryPolicy', 'backoff', 'jitterRatio'], value: 0.25 },
     ], 3)
+  })
+
+  it('inherits the global default retry policy when the route sets none', () => {
+    setup(deepSeekNamespace(), [], {
+      globalRetryPolicy: { mode: 'always', backoff: { maxDelayMs: 2_000 } },
+    })
+    expect(mode().value).toBe('')
+    expect(mode().selectedOptions[0]?.textContent).toBe(`Default (${en.retryModeAlways})`)
+    fireEvent.change(mode(), { target: { value: 'normal' } })
+    expect(input(en.retryMaxDelay).placeholder).toBe('2000')
+  })
+
+  it('prefers a route composition policy over the global default', () => {
+    setup(deepSeekNamespace({ base: { retryPolicy: { mode: 'normal', maxRetries: 7 } } }), [], {
+      globalRetryPolicy: { mode: 'always', backoff: { maxDelayMs: 2_000 } },
+    })
+    expect(mode().value).toBe('')
+    expect(mode().selectedOptions[0]?.textContent).toBe(`Default (${en.retryModeNormal})`)
+    fireEvent.change(mode(), { target: { value: 'normal' } })
+    expect(input(en.retryMaxRetries).placeholder).toBe('7')
   })
 
   it.each([

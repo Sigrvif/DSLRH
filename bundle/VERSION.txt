@@ -1,3 +1,19 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.76 (2026-12-24, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Global default retry policy (2.4.76, testing)
+                      The llm service gains a volatile defaultRetryPolicy
+                      fallback inherited by provider routes that set no
+                      policy of their own; the Models page adds a Default
+                      retry policy card, provider cards inherit the global
+                      mode and placeholders, and explicit route policies
+                      still override it live without re-registration.
+                      Z.AI routes (zai, zai-coding-cn) also default wall-clock
+                      quota-reset parsing to Asia/Shanghai instead of UTC,
+                      so their 429 reset delays are waited for correctly.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.75 (2026-12-24, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

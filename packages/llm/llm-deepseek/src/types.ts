@@ -77,8 +77,9 @@ export interface DeepSeekConnectionOptions {
   filesApiTimeoutMs: number
   /** Upload expiry, refresh, and quota-recovery policy. */
   filePolicy: DeepSeekFilePolicy
-  /** Provider-owned model-request retry policy, already resolved. */
-  retryPolicy: ResolvedRetryPolicy
+  // fork(retry-default): omission defers to the llm service default.
+  /** Explicit provider retry policy; omission defers to the llm service default. */
+  retryPolicy?: ResolvedRetryPolicy
 }
 
 /** Authentication captured by the provider for one request and its file operations. */

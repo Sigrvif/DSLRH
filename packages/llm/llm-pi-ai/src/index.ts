@@ -109,7 +109,8 @@ function registrationFacts(profiles: ReadonlyMap<string, ResolvedPiAiProviderPro
     .map(([provider, profile]) => ({
       provider,
       displayName: profile.displayName,
-      retryPolicy: profile.retryPolicy,
+      // fork(retry-default): omitted explicit policy lets the llm default apply live.
+      ...profile.retryPolicy === undefined ? {} : { retryPolicy: profile.retryPolicy },
     }))
     .sort((left, right) => left.provider.localeCompare(right.provider))
 }

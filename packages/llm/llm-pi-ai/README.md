@@ -38,7 +38,7 @@ Choose this adapter when the same composition serves several providers, when a r
 
 ### Configure provider routes
 
-Each profile may set a `retryPolicy`; omission uses normal mode with five retries. `apiKeyEnv` is a credential reference resolved per request through the harness credential seam, so no secret enters the configuration file; a reference that resolves to nothing fails the request with `MISSING_CREDENTIAL`. Omitting it leaves the route configured-but-keyless, which for an installed catalog route defers to pi-ai's provider-native ambient discovery.
+Each profile may set a `retryPolicy`; omission inherits the `llm` service's `defaultRetryPolicy`, then normal mode with five retries. `quotaResetTimezone` names the IANA zone a provider writes wall-clock quota reset times in; omission uses the route's built-in default (`Asia/Shanghai` for the Z.AI routes), otherwise UTC. `apiKeyEnv` is a credential reference resolved per request through the harness credential seam, so no secret enters the configuration file; a reference that resolves to nothing fails the request with `MISSING_CREDENTIAL`. Omitting it leaves the route configured-but-keyless, which for an installed catalog route defers to pi-ai's provider-native ambient discovery.
 
 ```yaml
 - name: '@deepseek-ai/dsh-llm-pi-ai'
@@ -97,7 +97,8 @@ Each profile may set a `retryPolicy`; omission uses normal mode with five retrie
 | `maxRequestImageBytes` | `20 MiB` | Aggregate base64 image-payload bound; a request whose retained images exceed it fails with `IMAGE_OFFLOAD_REQUIRED` |
 | `maxRequestImages` | `50` | Retained request-image count bound; a request whose retained images exceed it fails with `IMAGE_OFFLOAD_REQUIRED`. The default follows Azure OpenAI's 50-image limit; raise it on routes whose provider accepts more images |
 | `imageOffloadCountQuantum` | `10`, capped at `maxRequestImages` | Oldest images offloaded per count overflow |
-| `retryPolicy` | normal, 5 retries | Provider-owned retry policy executed by `dsh-llm-retry` |
+| `retryPolicy` | service default, then normal, 5 retries | Explicit profile retry policy executed by `dsh-llm-retry`; omission inherits the `llm` service's `defaultRetryPolicy`, then normal defaults |
+| `quotaResetTimezone` | Z.AI routes `Asia/Shanghai`; others UTC | IANA timezone used to interpret provider wall-clock quota reset times; explicit profile value overrides |
 
 The adapter reads `inputLimits.images.resize` from the selected provider and model. Without a `requestImageMaxDimension` override, it uses the catalog width and height independently and defaults each missing limit to 2000 pixels. `requestImagePixelBudget` still limits total pixels.
 
@@ -127,7 +128,7 @@ An `anthropic-messages` route whose endpoint accepts them can declare `supportsM
 
 ### Change configuration at runtime
 
-Each operation captures the current `providers` Config reference. New or changed provider profiles are validated before form persistence; unchanged catalog failures remain editable. Route-set or retry-policy changes update registration atomically, preserving previous routes if another adapter owns a requested route.
+Each operation captures the current `providers` Config reference. New or changed provider profiles are validated before form persistence; unchanged catalog failures remain editable. Route-set or explicit retry-policy changes update registration atomically, preserving previous routes if another adapter owns a requested route; a change to the `llm` service's `defaultRetryPolicy` applies to routes that inherit it without re-registering.
 
 ### Discover models from endpoints
 

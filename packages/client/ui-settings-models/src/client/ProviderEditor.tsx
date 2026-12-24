@@ -77,6 +77,9 @@ export interface ProviderEditorProps {
   schema: SettingsSchemaOperations
   /** Path from the section root to this provider's profile. */
   settingsPath: readonly string[]
+  // fork(retry-default): effective llm service default inherited by the route.
+  /** Effective llm service default retry policy inherited when no provider policy is set. */
+  globalRetryPolicy?: unknown
   /** The Host operations this card writes and interrogates through. */
   operations: ModelsOperations
   /** Endpoint the route uses when its profile sets no `baseURL`; absent when the adapter reports none. */
@@ -193,6 +196,9 @@ function refFor(
  */
 export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   const { namespace, schema, settingsPath, operations, t } = props
+  // fork(retry-default): route composition policy first, then the global default.
+  const inheritedRetryPolicy = schema.getPath(namespace.base, [...settingsPath, 'retryPolicy'])
+    ?? props.globalRetryPolicy
   const [draft, setDraft] = useState<Record<string, unknown>>(() => {
     const loaded = draftAt(schema, namespace, settingsPath)
     const policy = loaded['retryPolicy']
@@ -203,7 +209,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     const node = schema.nodeAtPath(schema.rehydrate(namespace.schema), path)
     /* v8 ignore next -- a stored retryPolicy implies the schema declares one */
     if (node === undefined) return loaded
-    const { mode } = retryPolicyDefaults(schema, node, schema.getPath(namespace.base, path))
+    const { mode } = retryPolicyDefaults(schema, node, inheritedRetryPolicy)
     return { ...loaded, retryPolicy: { ...policy, mode } }
   })
   const [keyDraft, setKeyDraft] = useState('')
@@ -309,7 +315,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   )
   const retryDefaults = retryNode === undefined
     ? undefined
-    : retryPolicyDefaults(schema, retryNode, schema.getPath(namespace.base, [...settingsPath, 'retryPolicy']))
+    : retryPolicyDefaults(schema, retryNode, inheritedRetryPolicy)
   const retryFailure = retryNode === undefined || retryDefaults === undefined || props.credentialOnly === true
     ? undefined
     : retryPolicyFailure(schema, retryNode, schema.getPath(draft, ['retryPolicy']), retryDefaults, t)

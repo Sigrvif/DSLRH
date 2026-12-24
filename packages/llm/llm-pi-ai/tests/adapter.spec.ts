@@ -557,6 +557,31 @@ describe('provider profile lifecycle', () => {
     expect(ctx.llm.listProviders()).toEqual([])
   })
 
+  // fork(retry-default): profile omission inherits the llm service default.
+  it('delegates profiles without a retry policy to the llm service default', async () => {
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime, {
+      defaultRetryPolicy: {
+        mode: 'always',
+        backoff: { initialDelayMs: 25, maxDelayMs: 100, jitterRatio: 0.2 },
+      },
+    })
+    await ctx.plugin(LlmPiAi, {
+      providers: {
+        openai: {},
+        anthropic: { retryPolicy: { mode: 'normal', maxRetries: 1 } },
+      },
+    })
+
+    expect(ctx.llm.providerRetryPolicy('openai')).toEqual({
+      mode: 'always',
+      initialDelayMs: 25,
+      maxDelayMs: 100,
+      jitterRatio: 0.2,
+    })
+    expect(ctx.llm.providerRetryPolicy('anthropic')).toMatchObject({ mode: 'normal', maxRetries: 1 })
+  })
+
   it('exposes the installed pi-ai model catalog through provider-neutral metadata', async () => {
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)
@@ -977,6 +1002,14 @@ describe('provider profile lifecycle', () => {
     expect(() => resolveProfiles({ openai: { maxRequestImages: 4, imageOffloadCountQuantum: 5 } }))
       .toThrow(/imageOffloadCountQuantum must be .* no greater than maxRequestImages/)
     expect(() => resolveProfiles({ openai: { imageOffloadCountQuantum: 0 } })).toThrow(/imageOffloadCountQuantum must/)
+  })
+
+  it('defaults Z.AI quota reset wall clocks to Asia/Shanghai and honors explicit overrides', () => {
+    expect(resolveProfiles({ zai: {} }).get('zai')?.quotaResetTimezone).toBe('Asia/Shanghai')
+    expect(resolveProfiles({ 'zai-coding-cn': {} }).get('zai-coding-cn')?.quotaResetTimezone).toBe('Asia/Shanghai')
+    expect(resolveProfiles({ zai: { quotaResetTimezone: 'UTC' } }).get('zai')?.quotaResetTimezone).toBe('UTC')
+    expect(resolveProfiles({ openai: {} }).get('openai')?.quotaResetTimezone).toBeUndefined()
+    expect(() => resolveProfiles({ zai: { quotaResetTimezone: 'Mars/Olympus' } })).toThrow(/quotaResetTimezone/)
   })
 
   it.each([

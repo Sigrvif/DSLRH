@@ -6,7 +6,9 @@
  * @module @deepseek-ai/dsh-llm
  */
 
-import { Context } from '@deepseek-ai/cordis'
+// fork(retry-default): the service owns a global default retry policy.
+import { Context, type Fiber, type Volatile } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { deepFreeze } from '@deepseek-ai/dsh-util-values'
 import type {
@@ -28,8 +30,9 @@ import type {
   ToolUpdate,
 } from './types.ts'
 import { freezeMessage } from './message.ts'
-import { resolveRetryPolicy } from './retry-policy.ts'
-import type { ResolvedRetryPolicy } from './retry-policy.ts'
+// fork(retry-default): resolve and validate the service-wide fallback policy.
+import { resolveRetryPolicy, RetryPolicySchema } from './retry-policy.ts'
+import type { ResolvedRetryPolicy, RetryPolicyConfig } from './retry-policy.ts'
 import type { ProviderRequestId } from './brand.ts'
 import { callConfigEquals } from './call-config.ts'
 import type { ConfigureCall, LlmCallConfig, LlmCallConfigAdapterDefaults } from './call-config.ts'
@@ -186,7 +189,7 @@ export function assertUsableApiKey(raw: string, pkg: string, ref: string): strin
 export interface PreparedLlmCall {
   /** Detached, deep-frozen config with any adapter-owned default materialized. */
   readonly config: LlmCallConfig
-  /** Immutable retry policy captured with the adapter registration. */
+  /** Immutable retry policy resolved for this prepared call. */
   readonly retryPolicy: ResolvedRetryPolicy
   /** Detached context metadata resolved with the registration-bound call. */
   readonly context?: LlmModelContext
@@ -214,6 +217,16 @@ export interface PreparedAdapterCall {
   readonly model: LlmResolvedModelInfo
   /** Dispatch through that generation without re-reading dynamic connection facts. */
   stream(options: GenerateOptions): AsyncIterable<StreamChunk>
+}
+
+// fork(retry-default): global fallback retry policy for routes that set none.
+/** Configuration for the shared LLM service. */
+export interface Config {
+  /**
+   * Default retry policy for every registered provider route that sets no
+   * policy of its own; omission uses normal mode with five retries.
+   */
+  defaultRetryPolicy?: Volatile<RetryPolicyConfig | undefined>
 }
 
 /**
@@ -369,15 +382,52 @@ export interface DirectoryRegistrationHandle {
  * API, interceptable via the `llm/stream` waterfall.
  */
 export class LlmRuntime extends TypertRemoteService {
+  // fork(retry-default): volatile service-wide default retry policy.
+  static Config = z.object({
+    defaultRetryPolicy: RetryPolicySchema.volatile(),
+  })
+
   private adapters = new Map<string, AdapterRegistration>()
   private directory = new Map<string, LlmConfigurableProvider>()
   private discoveries = new Map<
     string,
     (request: LlmModelDiscoveryRequest, signal?: AbortSignal) => Promise<readonly LlmDiscoveredModel[]>
   >()
+  // fork(retry-default): current volatile default policy reference.
+  private readonly defaultRetryPolicy: Volatile<RetryPolicyConfig | undefined> | undefined
 
-  constructor(ctx: Context) {
+  /**
+   * @param ctx - Cordis context owning the service and its optional settings integration.
+   * @param config - validated service configuration.
+   */
+  // fork(retry-default): validate, configure settings presentation, and validate live updates.
+  constructor(ctx: Context, config: Config = {}) {
     super(ctx, 'llm')
+    this.defaultRetryPolicy = config.defaultRetryPolicy
+    this.resolveDefaultRetryPolicy()
+    ctx.inject(['settings'], (child) => {
+      const settings = child.get('settings') as { configure(policy: { auto?: boolean }, owner: Fiber): () => void }
+      child.effect(() => settings.configure({ auto: false }, ctx.fiber))
+    })
+    ctx.on('internal/config', function (this: import('@deepseek-ai/cordis').Fiber, _raw, next) {
+      const raw: unknown = next()
+      if (this !== ctx.fiber) return raw
+      const candidate = LlmRuntime.Config(raw as { defaultRetryPolicy?: RetryPolicyConfig })
+      resolveRetryPolicy(candidate.defaultRetryPolicy.get(), 'llm: defaultRetryPolicy')
+      return raw
+    })
+  }
+
+  // fork(retry-default): explicit route policy wins over this fallback.
+  /** Resolve the current service-wide fallback retry policy. */
+  private resolveDefaultRetryPolicy(): ResolvedRetryPolicy {
+    return resolveRetryPolicy(this.defaultRetryPolicy?.get() as RetryPolicyConfig | undefined, 'llm: defaultRetryPolicy')
+  }
+
+  // fork(retry-default): resolve the effective policy at query/prepare time.
+  /** Resolve a route's explicit policy, or the service fallback when the route sets none. */
+  private effectiveRetryPolicy(registration: AdapterRegistration): ResolvedRetryPolicy {
+    return registration.retryPolicy ?? this.resolveDefaultRetryPolicy()
   }
 
   /** Notify topology observers without letting one broken listener veto the commit. */
@@ -464,12 +514,12 @@ export class LlmRuntime extends TypertRemoteService {
         throw new LlmError(`adapter metadata for provider "${provider}" must preserve its id and have a non-empty name`, 'INVALID_ADAPTER')
       }
       unique.add(provider)
+      // fork(retry-default): keep omission so the service default can apply.
       const retryPolicy = adapter.providerRetryPolicy(provider)
-        ?? resolveRetryPolicy(undefined, `llm: provider "${provider}" retryPolicy`)
       registrations.push({
         adapter,
         provider: { id: info.id, name: info.name },
-        retryPolicy,
+        ...retryPolicy === undefined ? {} : { retryPolicy },
       })
     }
     return registrations
@@ -678,12 +728,14 @@ export class LlmRuntime extends TypertRemoteService {
   }
 
   /**
-   * Resolve the retry policy captured when one provider route was registered.
+   * Resolve the current retry policy for one registered provider route: its
+   * explicit policy, otherwise the service-wide default, otherwise normal defaults.
    * @param provider - registered provider route to inspect.
-   * @returns the provider-owned policy, with normal defaults already resolved.
+   * @returns the effective policy, with defaults already resolved.
    */
+  // fork(retry-default): return the effective policy, including the service default.
   providerRetryPolicy(provider: string): ResolvedRetryPolicy {
-    return this.registration(provider).retryPolicy
+    return this.effectiveRetryPolicy(this.registration(provider))
   }
 
   /**
@@ -1018,7 +1070,8 @@ export class LlmRuntime extends TypertRemoteService {
     let dispatched = false
     return Object.freeze({
       config: resolvedConfig,
-      retryPolicy: registration.retryPolicy,
+      // fork(retry-default): capture the effective policy for this prepared call.
+      retryPolicy: this.effectiveRetryPolicy(registration),
       adapterDefaults,
       ...context === undefined ? {} : { context },
       ...modelInfo.inputModalities === undefined
@@ -1239,7 +1292,8 @@ function detachDirectoryEntry(entry: LlmConfigurableProvider): LlmConfigurablePr
 interface AdapterRegistration {
   readonly adapter: LlmAdapter
   readonly provider: LlmProviderInfo
-  readonly retryPolicy: ResolvedRetryPolicy
+  // fork(retry-default): explicit route policy; omission defers to the service default.
+  readonly retryPolicy?: ResolvedRetryPolicy
 }
 
 interface PreparedDispatch {

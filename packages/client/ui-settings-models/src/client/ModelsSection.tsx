@@ -30,6 +30,8 @@ import type { LlmNativeAuth, SettingsNamespaceView } from '@deepseek-ai/dsh-api-
 import type {} from './slot-contract.ts'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
 import { AuxiliaryModelSettings } from './AuxiliaryModels.tsx'
+// fork(retry-default): global retry-policy editor card.
+import { DefaultRetryPolicyCard } from './DefaultRetryPolicyCard.tsx'
 import { deriveKeyRef, protocolChoices, providerUsable, reasoningLevelChoices } from './store.ts'
 import type { ModelsSettingsStore, ProviderRow } from './store.ts'
 import type { ModelsOperations } from './operations.ts'
@@ -114,9 +116,10 @@ interface CatalogDraft {
 }
 
 /** Values that vary around the shared provider-editor rendering. */
+// fork(retry-default): thread the global default into provider editors.
 interface ProviderEditorRenderProps extends Pick<
   ProviderEditorProps,
-  'namespace' | 'schema' | 'operations' | 't' | 'readOnly' | 'onClose'
+  'namespace' | 'schema' | 'operations' | 't' | 'readOnly' | 'onClose' | 'globalRetryPolicy'
 > {
   target: EditorTarget
   row: ProviderRow
@@ -392,6 +395,11 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
   const savedIdentity = savedRow === undefined
     ? savedTarget
     : { provider: savedRow.entry.provider, displayName: savedRow.entry.displayName }
+  // fork(retry-default): read the effective service default from the llm namespace.
+  const defaultRetryNamespace = state.namespaces.get('llm')
+  const globalRetryPolicy = defaultRetryNamespace === undefined
+    ? undefined
+    : schema.getPath(defaultRetryNamespace.value, ['defaultRetryPolicy'])
 
   // One fact decides both first-run postures on this page and the onboarding
   // step: whether the user already has a provider to talk to.
@@ -548,6 +556,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                       displayName={draft.target.displayName}
                       hideTitle
                       namespace={draft.namespace}
+                      globalRetryPolicy={globalRetryPolicy}
                       schema={schema}
                       settingsPath={draft.target.settingsPath}
                       operations={operations}
@@ -628,6 +637,17 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
             : null}
       </div>
 
+      {/* fork(retry-default): global default retry-policy editor. */}
+      {defaultRetryNamespace === undefined ? null : (
+        <DefaultRetryPolicyCard
+          namespace={defaultRetryNamespace}
+          schema={schema}
+          operations={operations}
+          t={t}
+          readOnly={!state.writable}
+          onSaved={() => controller.load()}
+        />
+      )}
       {state.auxiliary === undefined ? null : (
         <AuxiliaryModelSettings controller={controller} operations={operations} schema={schema} t={t}
           readOnly={!state.writable} loading={state.status !== 'ready'} />
@@ -654,6 +674,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                   target,
                   row,
                   namespace,
+                  globalRetryPolicy,
                   schema,
                   operations,
                   t,
@@ -767,6 +788,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                   target,
                   row,
                   namespace,
+                  globalRetryPolicy,
                   schema,
                   operations,
                   t,
