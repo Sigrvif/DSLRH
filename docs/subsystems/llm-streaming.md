@@ -684,7 +684,7 @@ interface GenerateOptions {
    * map the purpose to model-hidden transport metadata. Ordinary conversation
    * requests leave it unset.
    */
-  purpose?: 'compaction' | 'session-title'
+  purpose?: 'compaction' | 'session-title' | 'translation' | 'auto-review'
 }
 ```
 
@@ -970,6 +970,38 @@ declare abstract class LlmAdapter {
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
+<a id="ctxauxiliarymodel--auxiliarymodel"></a>
+
+### `ctx.auxiliaryModel` — `AuxiliaryModel`
+
+Profile preferences and active declarations for auxiliary tasks.
+
+```ts cordis-catalog
+/**
+ * Read active task metadata without querying any provider.
+ * @returns tasks in declaration order.
+ */
+list(): AuxiliarySlotDescriptor[]
+
+/**
+ * Preview Automatic against already loaded provider listings without contacting a provider.
+ * @param catalog - advertised models by provider. A null list marks a provider lookup failure.
+ * @returns the first listed route, 'primary' after exhausting the candidates, or null on a blocked lookup.
+ */
+previewAutomatic( catalog: ReadonlyMap<string, readonly { id: string }[] | null>, ): { provider: string; model: string } | 'primary' | null
+
+/**
+ * Attach one independently configured preference row. The task may load before or after it.
+ * @param task - stable name passed to bindSlot.
+ * @param read - read this row's current model and effort at the start of each operation.
+ * @returns a disposer that restores the task's declared defaults.
+ * @throws If another row already supplies preferences for the same task.
+ */
+registerPreference(task: string, read: () => AuxiliaryTaskPreference): () => void
+```
+
+Source: [`packages/llm/auxiliary-model/src/index.ts`](../../packages/llm/auxiliary-model/src/index.ts)
+
 <a id="ctxdeepseekllmapiextensions--deepseekllmapiextensionregistry"></a>
 
 ### `ctx.deepseekLlmApiExtensions` — `DeepSeekLlmApiExtensionRegistry`
@@ -1116,6 +1148,16 @@ fileRequestText(ref: FileAttachmentRef): string
 async listModels(provider: string): Promise<LlmModelInfo[]>
 
 /**
+ * Report whether a registered provider advertises a model in its current
+ * catalog. Catalog-driven entry points use it to accept only listed models.
+ * @param provider - provider route to inspect.
+ * @param model - provider-owned model id.
+ * @returns false when the provider is unregistered or its catalog omits the model.
+ * @throws the provider's catalog failure, unchanged.
+ */
+async isModelInCatalog(provider: string, model: string): Promise<boolean>
+
+/**
  * Resolve and validate all metadata from the adapter that owns one exact
  * route. The result is detached from adapter-owned objects; catalog
  * membership remains advisory and does not control request routing.
@@ -1169,6 +1211,26 @@ stream(options: GenerateOptions): AsyncIterable<StreamChunk>
 Types: [FileAttachmentRef](attachment.md) · [ImageAttachmentRef](attachment.md) · [ImageRequestTarget](attachment.md)
 
 Source: [`packages/llm/llm/src/index.ts`](../../packages/llm/llm/src/index.ts)
+
+<a id="auxiliary-model-events"></a>
+
+### `auxiliary-model/*` events
+
+<a id="auxiliary-modelchanged--emit"></a>
+
+#### `auxiliary-model/changed` — emit
+
+Active auxiliary tasks changed. Read the current declarations with list().
+
+```ts cordis-catalog
+/**
+ * Active auxiliary tasks changed. Read the current declarations with list().
+ * @mode emit
+ */
+'auxiliary-model/changed'(): void
+```
+
+Source: [`packages/llm/auxiliary-model/src/types.ts`](../../packages/llm/auxiliary-model/src/types.ts)
 
 <a id="llm-events"></a>
 

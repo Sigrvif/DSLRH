@@ -10,6 +10,8 @@ import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { availablePaidProviders, deepseekRecipe, translateWithDeepSeek } from './deepseek.ts'
 import type { TranslationIdentity } from './types.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { AuxiliaryModel, type AuxiliarySlot } from '@deepseek-ai/dsh-auxiliary-model'
+import { translateWithAuxiliaryModel } from './llm.ts'
 
 export type * from './types.ts'
 export { TranslationError } from './error.ts'
@@ -39,6 +41,10 @@ export interface Config {
   deepseekTimeoutMs: number
   /** Requested output-token cap for independent native Flash translation. */
   deepseekMaxOutputTokens: number
+  /** Deadline for auxiliary route selection, storage, and complete translation output, in milliseconds. */
+  llmTimeoutMs: number
+  /** Requested output-token cap for independent auxiliary translation. */
+  llmMaxOutputTokens: number
 }
 
 function endpoint(value: string): string {
@@ -49,10 +55,13 @@ function endpoint(value: string): string {
   return url.href
 }
 
+const DEFAULT_LLM_TIMEOUT_MS = 60_000
+const DEFAULT_LLM_MAX_OUTPUT_TOKENS = 8192
+
 /** One Host service with explicit routing, cancellation and quiescent unload. */
 export default class Translator extends Service {
   static Config = z.object({
-    provider: z.union(['google', 'bing', 'deepseek-account', 'deepseek-official'] as const).default('bing'),
+    provider: z.union(['google', 'bing', 'llm', 'deepseek-account', 'deepseek-official'] as const).default('bing'),
     googleEndpoint: z.transform(z.string(), endpoint).default('https://translate.googleapis.com/translate_a/single'),
     bingEndpoint: z.transform(z.string(), endpoint).default('https://edge.microsoft.com/translate/translatetext'),
     timeoutMs: z.natural().min(1).max(2_147_483_647).default(10_000),
@@ -60,15 +69,22 @@ export default class Translator extends Service {
     maxResponseBytes: z.natural().min(1).default(1024 * 1024),
     deepseekTimeoutMs: z.natural().min(1).max(2_147_483_647).default(60_000),
     deepseekMaxOutputTokens: z.natural().min(1).default(8192),
+    llmTimeoutMs: z.natural().min(1).max(2_147_483_647).default(DEFAULT_LLM_TIMEOUT_MS),
+    llmMaxOutputTokens: z.natural().min(1).default(DEFAULT_LLM_MAX_OUTPUT_TOKENS),
   })
 
   private readonly lifetime = new AbortController()
   private readonly pending = new Set<Promise<void>>()
   private readonly storage: TranslationStorage
+  private readonly slot: AuxiliarySlot
 
   constructor(ctx: Context, private readonly config: Config) {
     super(ctx, 'translator')
     this.storage = new TranslationStorage(ctx)
+    this.slot = AuxiliaryModel.bindSlot(ctx, {
+      id: 'translation', defaultModel: 'auxiliary', defaultEffort: 'lowest',
+      label: { en: 'Translation', zh: '翻译', ja: '翻訳', es: 'Traducción', fr: 'Traduction', de: 'Übersetzung', ru: 'Перевод', pt: 'Tradução' },
+    })
     ctx.effect(() => async () => {
       this.lifetime.abort(new Error('Translator service disposed'))
       await Promise.allSettled(this.pending)
@@ -85,7 +101,10 @@ export default class Translator extends Service {
    */
   async availableProviders(signal?: AbortSignal): Promise<readonly TranslationProvider[]> {
     const combined = this.signal(signal)
-    const task = Promise.resolve().then(() => availablePaidProviders(this.ctx, this.config, combined, (work) => { this.track(work) }))
+    const task = Promise.resolve().then(async () => {
+      const paid = await availablePaidProviders(this.ctx, this.config, combined, (work) => { this.track(work) })
+      return this.ctx.get('llm') === undefined || this.ctx.get('auxiliaryModel') === undefined ? paid : [...paid, 'llm'] as const
+    })
     this.track(task)
     return task
   }
@@ -108,6 +127,10 @@ export default class Translator extends Service {
         if (request.sessionId === undefined) throw new TranslationError('TRANSLATION_SESSION_REQUIRED', 'Paid translation requires a durable Session')
         return { ...base, provider, sessionId: request.sessionId }
       }
+      case 'llm': {
+        if (request.sessionId === undefined) throw new TranslationError('TRANSLATION_SESSION_REQUIRED', 'Model translation requires a durable Session')
+        return { ...base, provider, sessionId: request.sessionId }
+      }
       /* v8 ignore next -- TranslationProvider is a closed union validated by Config or Remote request admission. */
       default: return assertNever(provider)
     }
@@ -124,17 +147,18 @@ export default class Translator extends Service {
   async translate(spec: TranslationSpec, signal?: AbortSignal): Promise<string> {
     this.assertTextLimit(spec.text)
     const combined = this.signal(signal)
-    const identity: TranslationIdentity = { provider: spec.provider, text: spec.text, sourceLanguage: spec.sourceLanguage,
+    const identity: TranslationIdentity | undefined = spec.provider === 'llm' ? undefined : { provider: spec.provider, text: spec.text, sourceLanguage: spec.sourceLanguage,
       targetLanguage: spec.targetLanguage, recipe: spec.provider === 'google' || spec.provider === 'bing'
         ? anonymousRecipe(spec.provider, this.config) : deepseekRecipe(this.config) }
-    const inSession = (id: SessionId) => this.storage.run(id, identity, combined, async (log) => {
+    const inSession = (id: SessionId, resolved: TranslationIdentity) => this.storage.run(id, resolved, combined, async (log) => {
+      if (spec.provider === 'llm') throw new TranslationError('TRANSLATION_REQUEST_FAILED', 'Auxiliary translation requires its own dispatch')
       switch (spec.provider) {
         case 'deepseek-account':
         case 'deepseek-official':
-          return translateWithDeepSeek(this.ctx, spec, this.config, combined, (work) => { this.track(work) }, log, identity)
+          return translateWithDeepSeek(this.ctx, spec, this.config, combined, (work) => { this.track(work) }, log, resolved)
         case 'google':
         case 'bing': {
-          const requestSeq = await log.request(identity)
+          const requestSeq = await log.request(resolved)
           combined.throwIfAborted()
           const text = await translateText(spec, this.config, combined)
           combined.throwIfAborted()
@@ -148,9 +172,15 @@ export default class Translator extends Service {
     const task = Promise.resolve().then(() => {
       switch (spec.provider) {
         case 'google':
-        case 'bing': return spec.sessionId === undefined ? translateText(spec, this.config, combined) : inSession(spec.sessionId)
+        case 'bing':
+          if (identity === undefined) throw new Error('translation identity missing')
+          return spec.sessionId === undefined ? translateText(spec, this.config, combined) : inSession(spec.sessionId, identity)
         case 'deepseek-account':
-        case 'deepseek-official': return inSession(spec.sessionId)
+        case 'deepseek-official':
+          if (identity === undefined) throw new Error('translation identity missing')
+          return inSession(spec.sessionId, identity)
+        case 'llm':
+          return translateWithAuxiliaryModel(this.ctx, this.slot, spec, this.config, combined, (work) => { this.track(work) }, this.storage)
         /* v8 ignore next -- TranslationSpec has a closed provider union resolved before same-process dispatch. */
         default: return assertNever(spec)
       }

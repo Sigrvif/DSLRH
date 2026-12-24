@@ -464,6 +464,30 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-attachment-local -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-auxiliary-model -->
+<a id="deepseek-aidsh-auxiliary-model"></a>
+
+## `@deepseek-ai/dsh-auxiliary-model`
+
+- `inject`: `llm`
+- `refs`: [`LlmCallConfig`](subsystems/llm-streaming.md) · `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/llm/auxiliary-model/src/index.ts:36`](../packages/llm/auxiliary-model/src/index.ts)
+
+```ts config-catalog
+/** Shared default for all tasks that follow the auxiliary model. */
+export interface Config {
+  /** Automatic selects the first listed candidate, then the caller's primary model. */
+  model: Volatile<Route | 'automatic'>
+  /** Preferred level for tasks that inherit the shared model's effort. */
+  reasoningEffort: Volatile<string | undefined>
+  /** Deployment order for Automatic. Missing entries allow the next candidate. */
+  candidates: readonly Route[]
+}
+
+type Route = Pick<LlmCallConfig, 'provider' | 'model'>
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-auxiliary-model -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bash-local -->
 <a id="deepseek-aidsh-bash-local"></a>
 
@@ -1624,7 +1648,7 @@ export interface Config {
 
 ## `@deepseek-ai/dsh-experimental-translator`
 
-- `source`: [`packages/experimental/translator/src/index.ts:25`](../packages/experimental/translator/src/index.ts)
+- `source`: [`packages/experimental/translator/src/index.ts:27`](../packages/experimental/translator/src/index.ts)
 
 ```ts config-catalog
 /** Routing and bounds for anonymous requests and independent native model translation. */
@@ -1645,10 +1669,14 @@ export interface Config {
   deepseekTimeoutMs: number
   /** Requested output-token cap for independent native Flash translation. */
   deepseekMaxOutputTokens: number
+  /** Deadline for auxiliary route selection, storage, and complete translation output, in milliseconds. */
+  llmTimeoutMs: number
+  /** Requested output-token cap for independent auxiliary translation. */
+  llmMaxOutputTokens: number
 }
 
-/** Explicit anonymous endpoint or native paid model route. */
-export type TranslationProvider = AnonymousTranslationProvider | PaidTranslationProvider
+/** Explicit anonymous endpoint, native paid route, or shared auxiliary model. */
+export type TranslationProvider = AnonymousTranslationProvider | PaidTranslationProvider | 'llm'
 
 /** Anonymous browser endpoint selected for one translation. */
 export type AnonymousTranslationProvider = 'google' | 'bing'
@@ -3485,7 +3513,7 @@ export interface Config {
 
 - `inject`: `sessionTitle` · `llm` · `sessions`
 - `refs`: [`SessionTitleLlmConfig`](../packages/session/session-title-llm/src/index.ts)
-- `source`: [`packages/experimental/session-title-all-prompts-llm/src/index.ts:28`](../packages/experimental/session-title-all-prompts-llm/src/index.ts)
+- `source`: [`packages/experimental/session-title-all-prompts-llm/src/index.ts:30`](../packages/experimental/session-title-all-prompts-llm/src/index.ts)
 
 ```ts config-catalog
 /** Required execution controls plus this provider's title-length targets; no defaults. */
@@ -3505,7 +3533,7 @@ export interface Config extends SessionTitleLlmConfig {
 
 - `inject`: `sessionTitle` · `llm` · `sessions`
 - `refs`: [`SessionTitleLlmConfig`](../packages/session/session-title-llm/src/index.ts)
-- `source`: [`packages/session/session-title-first-prompt-llm/src/index.ts:28`](../packages/session/session-title-first-prompt-llm/src/index.ts)
+- `source`: [`packages/session/session-title-first-prompt-llm/src/index.ts:30`](../packages/session/session-title-first-prompt-llm/src/index.ts)
 
 ```ts config-catalog
 /** Required execution controls plus this provider's title-length targets; no defaults. */
@@ -5194,6 +5222,7 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-client-ui-attachment` | — | [`packages/client/ui-attachment/src/index.ts`](../packages/client/ui-attachment/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-brand-official` | — | [`packages/client/ui-brand-official/src/index.ts`](../packages/client/ui-brand-official/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-chat` | — | [`packages/client/ui-chat/src/index.ts`](../packages/client/ui-chat/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-code-viewer` | — | [`packages/client/ui-code-viewer/src/index.ts`](../packages/client/ui-code-viewer/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-commands` | — | [`packages/client/ui-commands/src/index.ts`](../packages/client/ui-commands/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-context-editor` | — | [`packages/client/ui-context-editor/src/index.ts`](../packages/client/ui-context-editor/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-conversation` | — | [`packages/client/ui-conversation/src/index.ts`](../packages/client/ui-conversation/src/index.ts) |

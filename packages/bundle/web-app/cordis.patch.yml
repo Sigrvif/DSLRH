@@ -349,6 +349,11 @@
     - id: office-to-pdf
       name: '@deepseek-ai/dsh-office-to-pdf'
 
+    # Reusable read-only CodeMirror code viewer Factory (`code.viewer`), consumed
+    # by document previews and other surfaces.
+    - id: ui-code-viewer
+      name: '@deepseek-ai/dsh-client-ui-code-viewer'
+
     # The right Sidebar's document tab: bounded file reads with selectable
     # Markdown, code, HTML, PDF, Office, and plain-text renderers.
     - id: ui-sidebar-documentpreview

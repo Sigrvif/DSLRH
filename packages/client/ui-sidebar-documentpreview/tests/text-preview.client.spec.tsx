@@ -14,6 +14,8 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react
 import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
 import type { OwnerOf } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ReactNode } from 'react'
+import { CodeBlock, languageForPath } from '@deepseek-ai/dsh-client-ui-primitives'
 import { TextPreview } from '../src/client/TextPreview.tsx'
 import type { TextPreviewProps } from '../src/client/TextPreview.tsx'
 import { CodeBody } from '../src/client/code/CodeBody.tsx'
@@ -103,8 +105,24 @@ function codeProps(h: ReturnType<typeof harness>, navigation: { params?: unknown
   return {
     ...props,
     useDocumentPreviews: selector => selector([definition]),
-    renderSlot: documentSlots((_key, owner) => <CodeBody {...props} {...owner as unknown as OwnerOf<'sidebar.right.tab.document'>} t={key => key} />),
+    renderSlot: documentSlots((_key, owner) => <CodeBody {...props} {...owner as unknown as OwnerOf<'sidebar.right.tab.document'>} renderFactorySlot={codeFactory} />),
   }
+}
+
+type CodeFactoryInput = {
+  code?: string
+  path?: string
+  wrap?: boolean
+  partial?: boolean
+  scrollportRef?: (element: HTMLElement | null) => void
+}
+function codeFactory(name: string, input: CodeFactoryInput, options?: { fallback?: ReactNode }): ReactNode {
+  if (name !== 'code.viewer') return options?.fallback ?? null
+  return <div data-code-preview data-wrap={input.wrap}>
+    <CodeBlock contentRef={input.scrollportRef} code={input.code ?? ''} lang={languageForPath(input.path ?? '')}
+      streaming={input.partial} wrap={input.wrap ?? false} lineNumbers copyLabel="Copy" copiedLabel="Copied"
+      toolbarLabels={{ codeLabel: 'Code', wrapLabel: 'Wrap', unwrapLabel: 'Unwrap' }} />
+  </div>
 }
 
 function body(container: HTMLElement): HTMLElement {
@@ -514,7 +532,7 @@ describe('TextPreview — navigation and view', () => {
       useDocumentPreviews: selector => selector(definitions),
       renderSlot: documentSlots((_key, owner, opts) => {
         const documentOwner = owner as unknown as OwnerOf<'sidebar.right.tab.document'>
-        if (opts.entryKey === 'code' && codeDrawsLines) return <CodeBody {...base} {...documentOwner} t={key => key} />
+        if (opts.entryKey === 'code' && codeDrawsLines) return <CodeBody {...base} {...documentOwner} renderFactorySlot={codeFactory} />
         if (opts.entryKey === PLAIN_BODY_ID) return <TextBody {...base} {...documentOwner} />
         return <div data-test-no-lines />
       }),

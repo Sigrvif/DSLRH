@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { OwnerOf } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ReactNode } from 'react'
+import { CodeBlock, languageForPath } from '@deepseek-ai/dsh-client-ui-primitives'
 import { TextPreview } from '../src/client/TextPreview.tsx'
 import type { TextPreviewProps } from '../src/client/TextPreview.tsx'
 import type { DocumentPreviewDefinition } from '../src/client/document/registry.ts'
@@ -27,8 +29,24 @@ function codeProps(h: ReturnType<typeof harness>): TextPreviewProps {
   return {
     ...props,
     useDocumentPreviews: selector => selector([definition]),
-    renderSlot: documentSlots((_key, owner) => <CodeBody {...props} {...owner as unknown as OwnerOf<'sidebar.right.tab.document'>} t={key => key} />),
+    renderSlot: documentSlots((_key, owner) => <CodeBody {...props} {...owner as unknown as OwnerOf<'sidebar.right.tab.document'>} renderFactorySlot={codeFactory} />),
   }
+}
+
+type CodeFactoryInput = {
+  code?: string
+  path?: string
+  wrap?: boolean
+  partial?: boolean
+  scrollportRef?: (element: HTMLElement | null) => void
+}
+function codeFactory(_name: string, input: CodeFactoryInput, options?: { fallback?: ReactNode }): ReactNode {
+  if (_name !== 'code.viewer') return options?.fallback ?? null
+  return <div data-code-preview data-wrap={input.wrap}>
+    <CodeBlock contentRef={input.scrollportRef} code={input.code ?? ''} lang={languageForPath(input.path ?? '')}
+      streaming={input.partial} wrap={input.wrap ?? false} lineNumbers copyLabel="Copy" copiedLabel="Copied"
+      toolbarLabels={{ codeLabel: 'Code', wrapLabel: 'Wrap', unwrapLabel: 'Unwrap' }} />
+  </div>
 }
 
 describe('document toolbar', () => {

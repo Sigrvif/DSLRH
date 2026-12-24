@@ -1,4 +1,5 @@
 import AgentRegistry from '@deepseek-ai/dsh-agent'
+import AuxiliaryModel from '@deepseek-ai/dsh-auxiliary-model'
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import LlmRuntime, { createUserMessage, LlmAdapter, ReasoningEffortId, ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -52,8 +53,6 @@ const LLM_CONFIG = {
   maxInputBytes: 1_000,
   maxOutputTokens: 32,
   timeoutMs: 1_000,
-  provider: 'title-route',
-  model: 'title-model',
 } as const
 const INHERITED_LLM_CONFIG = {
   targetWords: 5,
@@ -94,6 +93,7 @@ async function harness(
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(SessionTitleService, TITLE_CONFIG)
+  await ctx.plugin(AuxiliaryModel, { model: { provider: 'title-route', model: 'title-model' } })
   const adapter = new RecordingAdapter(script, reasoningEfforts)
   ctx.llm.registerAdapter(['title-route'], adapter)
   await ctx.plugin(providerPlugin, config)
@@ -219,6 +219,7 @@ describe('all-messages LLM title provider', () => {
     // A one-byte fallback cap cannot derive a title from the multibyte message,
     // so the service supplies no currentTitle to the provider.
     await ctx.plugin(SessionTitleService, { fallbackMaxWords: 5, fallbackMaxBytes: 1, maxTitleBytes: 80 })
+    await ctx.plugin(AuxiliaryModel, { model: { provider: 'title-route', model: 'title-model' } })
     const adapter = new RecordingAdapter()
     ctx.llm.registerAdapter(['title-route'], adapter)
     await ctx.plugin(providerPlugin, LLM_CONFIG)

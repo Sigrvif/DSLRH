@@ -1,6 +1,20 @@
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.73 (2026-12-23, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.74 (2026-12-24, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Document preview and auxiliary model ports (2.4.74, testing)
+                      Ported the PDF.js viewer, CodeMirror read-only code viewer,
+                      shared auxiliary-model selection/routing and the Models-page
+                      auxiliary selectors from upstream #10770, #10575, #10847 and
+                      #10834. Session titles, auxiliary translation and auto review
+                      route through the shared or per-task model; translator adds an
+                      auxiliary-model provider while keeping existing providers.
+                      Windows testing build, not a release.
+
 Fork changes on top of upstream 0.2.2-alpha.2:
 
   Selected upstream fixes ported (2.4.73, testing)

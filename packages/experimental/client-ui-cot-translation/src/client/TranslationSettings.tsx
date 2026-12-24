@@ -21,6 +21,7 @@ function providerLabel(provider: string, t: TranslationSettingsProps['t']): stri
   switch (provider) {
     case 'bing': return t('bing')
     case 'google': return t('google')
+    case 'llm': return t('llm')
     case 'deepseek-account': return t('deepseekAccount')
     case 'deepseek-official': return t('deepseekOfficial')
     default: return provider

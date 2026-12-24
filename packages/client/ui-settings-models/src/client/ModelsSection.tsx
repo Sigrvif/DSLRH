@@ -29,6 +29,7 @@ import type { LlmNativeAuth, SettingsNamespaceView } from '@deepseek-ai/dsh-api-
 // Type-only: pulls this package's SlotMap merge (the two Models child slots).
 import type {} from './slot-contract.ts'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
+import { AuxiliaryModelSettings } from './AuxiliaryModels.tsx'
 import { deriveKeyRef, protocolChoices, providerUsable, reasoningLevelChoices } from './store.ts'
 import type { ModelsSettingsStore, ProviderRow } from './store.ts'
 import type { ModelsOperations } from './operations.ts'
@@ -627,6 +628,10 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
             : null}
       </div>
 
+      {state.auxiliary === undefined ? null : (
+        <AuxiliaryModelSettings controller={controller} operations={operations} schema={schema} t={t}
+          readOnly={!state.writable} loading={state.status !== 'ready'} />
+      )}
       <ul className={styles['rows']}>
         {configured.map((row) => {
           const target = targetOf(row)

@@ -8,6 +8,7 @@ import type {
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { LlmAttemptId, MessageId } from '@deepseek-ai/dsh-llm/brand'
 import type { LlmModelBadge, TextBlock } from '@deepseek-ai/dsh-llm'
+import type { AuxiliarySlotDescriptor } from '@deepseek-ai/dsh-auxiliary-model/types'
 import type { SessionId, SessionSeq, SessionSeqCursor } from '@deepseek-ai/dsh-session/types'
 import type { SessionProjectionMap, SessionProjectionSummaryExcluded, SessionProjectionSummaryValues } from '@deepseek-ai/dsh-session-projection/types'
 import type { Principal } from '@deepseek-ai/dsh-typert-protocol'
@@ -136,6 +137,10 @@ export interface ModelCatalogFailure {
 /** Host-generation model catalog and the default used by unconfigured Sessions. */
 export interface ModelCatalog {
   readonly default: ModelSelection
+  /** Tasks that offer model selection in this profile. Absent without the auxiliary service. */
+  readonly auxiliarySlots?: readonly AuxiliarySlotDescriptor[]
+  /** Automatic selection for these listings, 'primary' for fallback, or null when discovery failed. */
+  readonly auxiliaryAutomatic?: ModelSelection | 'primary' | null
   /** Provider routes with at least one currently available catalog model. */
   readonly routableProviders: readonly string[]
   readonly groups: readonly ModelProviderGroup[]

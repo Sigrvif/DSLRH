@@ -307,6 +307,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns streaming intake, durable storage, and staged receipt lifetime; the Session controller binds receipts to accepted submissions.',
   },
   {
+    key: 'auxiliaryModel',
+    pkg: 'auxiliary-model',
+    title: 'Auxiliary model selection',
+    mode: 'core',
+    consumers: ['api-session-controller', 'session-title-llm', 'experimental-translator', 'experimental-auto-review'],
+    note: 'Selects a model and reasoning effort for each active task from profile settings.',
+  },
+  {
     key: 'llm',
     pkg: 'llm',
     title: 'LLM adapter registry',

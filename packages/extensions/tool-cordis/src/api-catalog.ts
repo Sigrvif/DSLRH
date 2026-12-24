@@ -648,6 +648,32 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'auxiliaryModel',
+    summary: 'Profile preferences and active declarations for auxiliary tasks.',
+    description: 'Profile preferences and active declarations for auxiliary tasks.',
+    methods: [
+      {
+        signature: 'list(): AuxiliarySlotDescriptor[]',
+        description: 'Read active task metadata without querying any provider.',
+        parameters: [],
+        returns: 'tasks in declaration order.',
+      },
+      {
+        signature: 'previewAutomatic( catalog: ReadonlyMap<string, readonly { id: string }[] | null>, ): { provider: string; model: string } | \'primary\' | null',
+        description: 'Preview Automatic against already loaded provider listings without contacting a provider.',
+        parameters: [{ name: 'catalog', description: 'advertised models by provider. A null list marks a provider lookup failure.' }],
+        returns: 'the first listed route, \'primary\' after exhausting the candidates, or null on a blocked lookup.',
+      },
+      {
+        signature: 'registerPreference(task: string, read: () => AuxiliaryTaskPreference): () => void',
+        description: 'Attach one independently configured preference row. The task may load before or after it.',
+        parameters: [{ name: 'task', description: 'stable name passed to bindSlot.' }, { name: 'read', description: 'read this row\'s current model and effort at the start of each operation.' }],
+        returns: 'a disposer that restores the task\'s declared defaults.',
+        throws: ['If another row already supplies preferences for the same task.'],
+      },
+    ],
+  },
+  {
     key: 'browserUse',
     summary: 'Owns one optional provider registration in the shared browser-use service.',
     description: 'Owns one optional provider registration in the shared browser-use service.',
@@ -2054,6 +2080,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Discover models advertised by one registered provider. Catalog membership does not constrain core routing. Catalog-driven entry points may restrict selection and submission to the advertised models.',
         parameters: [{ name: 'provider', description: 'registered provider route to inspect.' }],
         returns: 'detached model metadata in adapter-preferred order.',
+      },
+      {
+        signature: 'async isModelInCatalog(provider: string, model: string): Promise<boolean>',
+        description: 'Report whether a registered provider advertises a model in its current catalog. Catalog-driven entry points use it to accept only listed models.',
+        parameters: [{ name: 'provider', description: 'provider route to inspect.' }, { name: 'model', description: 'provider-owned model id.' }],
+        returns: 'false when the provider is unregistered or its catalog omits the model.',
+        throws: ['the provider\'s catalog failure, unchanged.'],
       },
       {
         signature: 'async resolveModelInfo( provider: string, model: string, signal?: AbortSignal, ): Promise<LlmResolvedModelInfo>',
@@ -4886,6 +4919,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'key', description: 'the credential record the finished attempt was authorizing.' }, { name: 'settlement', description: 'how it ended, including the `failed` case its caller sees as a thrown error.' }],
   },
   {
+    name: 'auxiliary-model/changed',
+    mode: 'emit',
+    signature: '\'auxiliary-model/changed\'(): void',
+    summary: 'Active auxiliary tasks changed.',
+    description: 'Active auxiliary tasks changed. Read the current declarations with list().',
+    parameters: [],
+  },
+  {
     name: 'commands/change',
     mode: 'emit',
     signature: '\'commands/change\'(): void',
@@ -5778,6 +5819,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AuthorizationStatus = \'authorized\' | \'cancelled\';',
   },
   {
+    name: 'AuxiliarySlotDescriptor',
+    declaration: 'export interface AuxiliarySlotDescriptor {\n    readonly rowId?: string;\n    readonly settingsNs: string;\n    readonly notice?: \'history\' | \'fullAccess\' | \'sessionLog\';\n    readonly id: string;\n    readonly label: LocalizedText;\n    readonly defaultModel: \'primary\' | \'auxiliary\';\n    readonly defaultEffort: \'lowest\' | \'inherit\';\n}',
+  },
+  {
+    name: 'AuxiliaryTaskPreference',
+    declaration: 'export interface AuxiliaryTaskPreference {\n    model?: {\n        provider: string;\n        model: string;\n    } | \'auxiliary\' | \'primary\' | undefined;\n    reasoningEffort?: string | undefined;\n}',
+  },
+  {
     name: 'BackendRegistry',
     declaration: 'export class BackendRegistry {\n    register(name: string, backend: StorageBackend): () => void;\n    get(name: string): StorageBackend;\n    names(): string[];\n}',
   },
@@ -6247,7 +6296,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DeepSeekLlmApiExtensionRequest',
-    declaration: 'export interface DeepSeekLlmApiExtensionRequest {\n    readonly body: Readonly<Record<string, DeepSeekLlmApiJson>>;\n    readonly sessionId?: string;\n    readonly purpose?: \'compaction\' | \'session-title\';\n    readonly signal: AbortSignal;\n}',
+    declaration: 'export interface DeepSeekLlmApiExtensionRequest {\n    readonly body: Readonly<Record<string, DeepSeekLlmApiJson>>;\n    readonly sessionId?: string;\n    readonly purpose?: \'compaction\' | \'session-title\' | \'translation\' | \'auto-review\';\n    readonly signal: AbortSignal;\n}',
   },
   {
     name: 'DeepSeekLlmApiJson',
@@ -6623,7 +6672,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'GenerateOptions',
-    declaration: 'export interface GenerateOptions {\n    provider: string;\n    model: string;\n    reasoningEffort?: ReasoningEffortId;\n    messages: RequestMessage[];\n    system?: string;\n    tools?: ToolSchema[];\n    toolHistory?: ToolHistory;\n    temperature?: number;\n    maxTokens?: number;\n    stop?: string[];\n    signal?: AbortSignal;\n    sessionId?: Branded<\'SessionId\'>;\n    purpose?: \'compaction\' | \'session-title\';\n}',
+    declaration: 'export interface GenerateOptions {\n    provider: string;\n    model: string;\n    reasoningEffort?: ReasoningEffortId;\n    messages: RequestMessage[];\n    system?: string;\n    tools?: ToolSchema[];\n    toolHistory?: ToolHistory;\n    temperature?: number;\n    maxTokens?: number;\n    stop?: string[];\n    signal?: AbortSignal;\n    sessionId?: Branded<\'SessionId\'>;\n    purpose?: \'compaction\' | \'session-title\' | \'translation\' | \'auto-review\';\n}',
   },
   {
     name: 'GenericCallView',
@@ -7047,7 +7096,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmRuntime',
-    declaration: 'export class LlmRuntime extends TypertRemoteService {\n    constructor(ctx: Context);\n    registerAdapter(providers: string[], adapter: LlmAdapter): AdapterRegistrationHandle;\n    @Remote\n    listProviders(): LlmProviderInfo[];\n    registerConfigurableProviders(entries: readonly LlmConfigurableProvider[]): DirectoryRegistrationHandle;\n    @Remote\n    listConfigurableProviders(): LlmConfigurableProvider[];\n    registerModelDiscovery(settingsNs: string, discover: (request: LlmModelDiscoveryRequest, signal?: AbortSignal) => Promise<readonly LlmDiscoveredModel[]>): () => void;\n    async discoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal?: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    @Remote(\'discoverModels\')\n    async remoteDiscoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    providerRetryPolicy(provider: string): ResolvedRetryPolicy;\n    imageRequestPricing(provider: string, model: string): LlmImageRequestPricing | undefined;\n    imageRequestTarget(provider: string, model: string, image: ImageAttachmentRef): ImageRequestTarget;\n    fileRequestText(ref: FileAttachmentRef): string;\n    async listModels(provider: string): Promise<LlmModelInfo[]>;\n    async resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promise<LlmResolvedModelInfo>;\n    async resolveCallConfig(config: LlmCallConfig, signal?: AbortSignal): Promise<LlmCallConfig>;\n    async prepareCall(conf /* …truncated — full shape in source */',
+    declaration: 'export class LlmRuntime extends TypertRemoteService {\n    constructor(ctx: Context);\n    registerAdapter(providers: string[], adapter: LlmAdapter): AdapterRegistrationHandle;\n    @Remote\n    listProviders(): LlmProviderInfo[];\n    registerConfigurableProviders(entries: readonly LlmConfigurableProvider[]): DirectoryRegistrationHandle;\n    @Remote\n    listConfigurableProviders(): LlmConfigurableProvider[];\n    registerModelDiscovery(settingsNs: string, discover: (request: LlmModelDiscoveryRequest, signal?: AbortSignal) => Promise<readonly LlmDiscoveredModel[]>): () => void;\n    async discoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal?: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    @Remote(\'discoverModels\')\n    async remoteDiscoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    providerRetryPolicy(provider: string): ResolvedRetryPolicy;\n    imageRequestPricing(provider: string, model: string): LlmImageRequestPricing | undefined;\n    imageRequestTarget(provider: string, model: string, image: ImageAttachmentRef): ImageRequestTarget;\n    fileRequestText(ref: FileAttachmentRef): string;\n    async listModels(provider: string): Promise<LlmModelInfo[]>;\n    async isModelInCatalog(provider: string, model: string): Promise<boolean>;\n    async resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promise<LlmResolvedModelInfo>;\n    async resolveCallConfig(config: LlmCallCo /* …truncated — full shape in source */',
+  },
+  {
+    name: 'LlmTranslationSpec',
+    declaration: 'export interface LlmTranslationSpec extends TranslationSpecFields {\n    readonly provider: \'llm\';\n    readonly sessionId: SessionId;\n}',
   },
   {
     name: 'LocalAtInput',
@@ -7299,7 +7352,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ModelCatalog',
-    declaration: 'export interface ModelCatalog {\n    readonly default: ModelSelection;\n    readonly routableProviders: readonly string[];\n    readonly groups: readonly ModelProviderGroup[];\n    readonly failures: readonly ModelCatalogFailure[];\n}',
+    declaration: 'export interface ModelCatalog {\n    readonly default: ModelSelection;\n    readonly auxiliarySlots?: readonly AuxiliarySlotDescriptor[];\n    readonly auxiliaryAutomatic?: ModelSelection | \'primary\' | null;\n    readonly routableProviders: readonly string[];\n    readonly groups: readonly ModelProviderGroup[];\n    readonly failures: readonly ModelCatalogFailure[];\n}',
   },
   {
     name: 'ModelCatalogFailure',
@@ -9699,7 +9752,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TranslationProvider',
-    declaration: 'export type TranslationProvider = AnonymousTranslationProvider | PaidTranslationProvider;',
+    declaration: 'export type TranslationProvider = AnonymousTranslationProvider | PaidTranslationProvider | \'llm\';',
   },
   {
     name: 'TranslationRequest',
@@ -9707,7 +9760,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'TranslationSpec',
-    declaration: 'export type TranslationSpec = AnonymousTranslationSpec | PaidTranslationSpec;',
+    declaration: 'export type TranslationSpec = AnonymousTranslationSpec | PaidTranslationSpec | LlmTranslationSpec;',
   },
   {
     name: 'TurnBoundaryProjection',

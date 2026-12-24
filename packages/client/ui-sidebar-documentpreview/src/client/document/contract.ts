@@ -1,13 +1,20 @@
 /** Document renderer slot: the owner supplies shared file state, renderers own their presentation. */
 import type { PropsRuntime, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots'
 import type { UseSidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-import type { RefCallback } from 'react'
 
 /** One loaded text window, retaining source line positions. */
 export interface DocumentTextPage {
   readonly offset: number
   readonly text: string
   readonly lines: number
+}
+
+/** Virtualized renderer scroll navigation supplied through the shared scrollport callback. */
+export interface DocumentScrollNavigation {
+  /** Reveal and highlight a 1-based loaded source line. */
+  revealLine(line: number): void
+  /** Restore a vertical scroll offset in pixels after viewport measurement. */
+  restoreScroll(top: number): void
 }
 
 /**
@@ -41,8 +48,8 @@ export interface DocumentBodyOwner {
   readonly content: DocumentContent
   /** The document toolbar's current wrapping preference. */
   readonly wrap: boolean
-  /** Report a renderer-owned scrollport; passing `null` restores the shared body as the owner. */
-  readonly scrollportRef: RefCallback<HTMLElement>
+  /** Report a renderer-owned scrollport and optional virtual navigation; passing `null` restores the shared body. */
+  readonly scrollportRef: (scrollport: HTMLElement | null, navigation?: DocumentScrollNavigation) => void
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {

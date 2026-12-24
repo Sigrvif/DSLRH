@@ -131,6 +131,9 @@
     },
     {
       "path": "../../util/brand"
+    },
+    {
+      "path": "../../llm/auxiliary-model"
     }
   ]
 }

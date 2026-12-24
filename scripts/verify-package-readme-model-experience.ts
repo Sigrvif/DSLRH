@@ -51,6 +51,8 @@ const NO_MODEL_EXPERIENCE_SECTION: Readonly<Record<string, string>> = {
  */
 const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/client/ui-entry-customization': { kind: 'none', reason: 'Controls browser launchers and prepares a reviewable Creator draft without submitting model input.' },
+  'packages/llm/auxiliary-model': { kind: 'indirect', reason: 'Routes auxiliary model selection for caller-owned tasks; each task package owns the model-visible request and session record.' },
+  'packages/client/ui-code-viewer': { kind: 'none', reason: 'Read-only browser code viewer; registers no tool, prompt section, or session event, and nothing rendered here enters a model request.' },
   'packages/experimental/client-ui-cot-translation': { kind: 'indirect', reason: 'The translator owns optional paid queries; normal Session activation delegates startup context to the preset.' },
   'packages/experimental/cot-translation-bundle': { kind: 'indirect', reason: 'The GUI consumer delegates paid query prompts to the translator and normal activation context to the Session preset.' },
   'packages/client/product-analytics': { kind: 'none', reason: 'Desktop analytics observes selected interactions without contributing model context or Session events.' },

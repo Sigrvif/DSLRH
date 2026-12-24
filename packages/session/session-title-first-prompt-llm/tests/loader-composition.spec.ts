@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import LlmRuntime, { createUserMessage, LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
+import AuxiliaryModel from '@deepseek-ai/dsh-auxiliary-model'
 import type { GenerateOptions, LlmCallConfig, StreamChunk } from '@deepseek-ai/dsh-llm'
 import * as LlmPiAi from '@deepseek-ai/dsh-llm-pi-ai'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
@@ -83,6 +84,7 @@ async function loadComposition(
     ['@deepseek-ai/dsh-agent', AgentRegistry],
     ['@deepseek-ai/dsh-session-title', SessionTitleService],
     ['@deepseek-ai/dsh-session-title-first-prompt-llm', providerPlugin],
+    ['@deepseek-ai/dsh-auxiliary-model', AuxiliaryModel],
     ...entryModules,
   ])
   context.loader.internal = {
@@ -135,8 +137,12 @@ describe('session-title Loader composition', () => {
       'maxInputBytes: 1000',
       'maxOutputTokens: 32',
       'timeoutMs: 1000',
-      "provider: 'title-route'",
-      "model: 'title-model'",
+    ], [
+      "- name: '@deepseek-ai/dsh-auxiliary-model'",
+      '  config:',
+      '    model:',
+      "      provider: 'title-route'",
+      "      model: 'title-model'",
     ])
     const unloaded = [...ctx.loader.entries()]
       .filter(entry => entry.fiber === undefined && !entry.disabled)

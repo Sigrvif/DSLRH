@@ -1358,3 +1358,14 @@ Upstream survey: `/run/media/veracrypt1/devpod/DSH/upstream-survey-272.md` (firs
 | #10359 `2857b87fad` | `ConnectionWebSocket.send` accepts binary payloads via the platform signature | source/docs whole; no test surface |
 
 **Skipped from this selection:** #10282 `5cfadce5f9` (PTC per-tool Markdown sections: targets the newer `tool-registry-ptc` package and regenerates the PTC snapshot corpus, not a low-effort port); `7443bbab02` user-questions pause fix (this base has no `agent/paused`/`agent/resumed` API); #10937 and #10736 were not selected by the maintainer; the Tier 3 list was not selected.
+
+### 11.13 Ledger of the 2.4.74 port
+
+Upstream survey for `dsh-v0.4.0-alpha.1`; base stays `0.2.2-alpha.2`. Whole means the package or file is upstream's copy adapted only to this base's imports/types; adapted hunks are recorded in FORK.md §2.
+
+| PR — `sha` | What came in | State |
+|---|---|---|
+| #10770 `4259285563` | PDF.js document viewer with page toolbar, notices and virtualized text rendering | adapted to this base's preview stack: no `useDocumentPortal`, React 18 typings, scrollport navigation compatibility; tests ported where this base's harness supports them |
+| #10575 `276dbff10f` | independent `ui-code-viewer` package and `code.viewer` Factory using CodeMirror | package and Factory whole on this base; tests adapted to local synced-config/theme helpers |
+| #10847 `f853a22c5d` | shared/per-task auxiliary-model selection for session titles, Auto review and translation, plus `LlmRuntime.isModelInCatalog` | auxiliary-model package whole; session-title/Auto review adapted; translator keeps this base's storage/providers and adds the `llm` auxiliary provider |
+| #10834 `174f2b7498` | Models-page auxiliary model/effort selectors and settings metadata | adapted to this base's older `ui-settings-models` store and `session-controller` model catalog; timeline task omitted because this base has no timeline package |

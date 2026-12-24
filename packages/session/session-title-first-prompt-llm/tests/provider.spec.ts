@@ -1,4 +1,5 @@
 import AgentRegistry from '@deepseek-ai/dsh-agent'
+import AuxiliaryModel from '@deepseek-ai/dsh-auxiliary-model'
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import LlmRuntime, { createUserMessage, LlmAdapter, ReasoningEffortId, ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -49,8 +50,6 @@ const LLM_CONFIG = {
   maxInputBytes: 1_000,
   maxOutputTokens: 32,
   timeoutMs: 1_000,
-  provider: 'title-route',
-  model: 'title-model',
 } as const
 
 /** Exact first-prompt system instruction pinned here so a shared prompt cannot change it silently. */
@@ -78,6 +77,7 @@ async function harness(
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(SessionTitleService, TITLE_CONFIG)
+  await ctx.plugin(AuxiliaryModel, { model: { provider: 'title-route', model: 'title-model' } })
   const adapter = new RecordingAdapter(script, reasoningEfforts)
   ctx.llm.registerAdapter(['title-route'], adapter)
   await ctx.plugin(providerPlugin, LLM_CONFIG)

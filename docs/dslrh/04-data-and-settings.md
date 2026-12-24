@@ -33,6 +33,8 @@ Main namespaces the UI writes:
 |---|---|
 | `llm-pi-ai` | Custom model providers (the SLR Runtime preset): base URL, key env, model catalog, compat flags, stream idle timeout (editable per provider in the Models page's customized section), retry policy (2.4.39: mode — transient or all errors —, retry count, error codes, backoff)  The SLR Runtime is a shipped provider type (2.4.48): it stays in the third-party picker when unconfigured, and its endpoint default (`http://127.0.0.1:1234/v1`) stays editable |
 | `agent-default-model` | Provider/model for new sessions |
+| `auxiliary-model` | Shared auxiliary model and reasoning effort for tasks that follow the auxiliary default, plus the Automatic candidate order (`deepseek-account`/`deepseek-official` DeepSeek Flash by default); edited in the **Auxiliary models** section of Settings → Models |
+| `auxiliary-model-session-title`, `auxiliary-model-translation`, `auxiliary-model-auto-review` | Per-task model and reasoning overrides (`auxiliary` default, `primary`, or a fixed provider/model) with an optional effort; the same rows are editable from the Models page |
 | `llm-deepseek*` | DeepSeek route (base URL, thinking, models) |
 | `web`, `web-search-deepseek`, `web-deepseek-api` | Web search/fetch providers and their keys |
 | `bash-local`/`pwsh-local` | Shell timeout, cwd, output caps (the Shell tab under Built-in plugins — restored in 2.4.8, it had bound the removed sandbox executors' names) |

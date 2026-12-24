@@ -2,6 +2,19 @@
 
 /** English strings (the key-set source of truth for this pair). */
 export const en = {
+  auxiliaryModels: 'Auxiliary models',
+  auxiliaryDefaultModel: 'Default auxiliary model',
+  auxiliaryAutomatic: 'Automatic',
+  auxiliaryUseDefault: 'Use auxiliary model',
+  auxiliaryPrimary: 'Use primary model',
+  auxiliaryUnavailable: 'Unavailable',
+  auxiliaryDefault: 'Default',
+  auxiliaryHint: 'Auxiliary models handle tasks like naming conversations and automatic reviews. Choose each task model below.',
+  auxiliarySettingsFailed: 'Could not load model settings.',
+  auxiliaryConflict: 'Model settings changed elsewhere. Reload to see the latest values.',
+  auxiliaryUnconfirmed: 'Could not confirm the change. Reload settings before trying again.',
+  auxiliaryPartial: 'Some models are unavailable',
+  sessionTitleModel: 'Session titles',
   nav: 'Models',
   deepSeekAccount: 'DeepSeek Account',
   title: 'Models',
@@ -181,6 +194,19 @@ export type ModelsKey = keyof typeof en
 
 /** Chinese strings (same keys as {@link en}). */
 export const zh: { [Key in keyof typeof en]: string } = {
+  auxiliaryModels: '辅助模型',
+  auxiliaryDefaultModel: '默认辅助模型',
+  auxiliaryAutomatic: '自动',
+  auxiliaryUseDefault: '使用辅助模型',
+  auxiliaryPrimary: '使用主模型',
+  auxiliaryUnavailable: '不可用',
+  auxiliaryDefault: '默认',
+  auxiliaryHint: '辅助模型用于生成会话标题、自动审查等任务。可在下方为每项任务选择模型。',
+  auxiliarySettingsFailed: '无法加载模型设置。',
+  auxiliaryConflict: '模型设置已在其他地方更改，请重新加载。',
+  auxiliaryUnconfirmed: '无法确认是否已保存，请重新加载设置后再试。',
+  auxiliaryPartial: '部分模型不可用',
+  sessionTitleModel: '会话标题',
   nav: '模型',
   deepSeekAccount: 'DeepSeek 账号',
   title: '模型',
@@ -357,6 +383,19 @@ export const zh: { [Key in keyof typeof en]: string } = {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
+  auxiliaryModels: '補助モデル',
+  auxiliaryDefaultModel: '既定の補助モデル',
+  auxiliaryAutomatic: '自動',
+  auxiliaryUseDefault: '補助モデルを使う',
+  auxiliaryPrimary: 'メインモデルを使う',
+  auxiliaryUnavailable: '利用不可',
+  auxiliaryDefault: '既定',
+  auxiliaryHint: '補助モデルは会話のタイトル生成や自動レビューなどに使われます。下でタスクごとにモデルを選べます。',
+  auxiliarySettingsFailed: 'モデル設定を読み込めませんでした。',
+  auxiliaryConflict: 'モデル設定が別の場所で変更されました。再読み込みしてください。',
+  auxiliaryUnconfirmed: '変更を確認できませんでした。設定を再読み込みしてから再試行してください。',
+  auxiliaryPartial: '一部のモデルを利用できません',
+  sessionTitleModel: 'セッションのタイトル',
   'nav': 'モデル',
   'deepSeekAccount': 'DeepSeekアカウント',
   'title': 'モデル',
@@ -533,6 +572,19 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
+  auxiliaryModels: 'Modelos auxiliares',
+  auxiliaryDefaultModel: 'Modelo auxiliar predeterminado',
+  auxiliaryAutomatic: 'Automático',
+  auxiliaryUseDefault: 'Usar modelo auxiliar',
+  auxiliaryPrimary: 'Usar modelo principal',
+  auxiliaryUnavailable: 'No disponible',
+  auxiliaryDefault: 'Predeterminado',
+  auxiliaryHint: 'Los modelos auxiliares generan títulos de conversaciones y realizan revisiones automáticas. Elige el modelo de cada tarea abajo.',
+  auxiliarySettingsFailed: 'No se pudo cargar la configuración del modelo.',
+  auxiliaryConflict: 'Los ajustes del modelo cambiaron en otra parte. Vuelve a cargarlos.',
+  auxiliaryUnconfirmed: 'No se pudo confirmar el cambio. Recarga los ajustes antes de volver a intentarlo.',
+  auxiliaryPartial: 'Algunos modelos no están disponibles',
+  sessionTitleModel: 'Títulos de sesión',
   nav: 'Modelos',
   deepSeekAccount: 'Cuenta DeepSeek',
   title: 'Modelos',
@@ -709,6 +761,19 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
+  auxiliaryModels: 'Modèles auxiliaires',
+  auxiliaryDefaultModel: 'Modèle auxiliaire par défaut',
+  auxiliaryAutomatic: 'Automatique',
+  auxiliaryUseDefault: 'Utiliser le modèle auxiliaire',
+  auxiliaryPrimary: 'Utiliser le modèle principal',
+  auxiliaryUnavailable: 'Indisponible',
+  auxiliaryDefault: 'Par défaut',
+  auxiliaryHint: 'Les modèles auxiliaires gèrent les titres de conversation et les vérifications automatiques. Choisissez le modèle de chaque tâche ci-dessous.',
+  auxiliarySettingsFailed: 'Impossible de charger les paramètres du modèle.',
+  auxiliaryConflict: 'Les paramètres du modèle ont changé ailleurs. Rechargez pour voir les valeurs les plus récentes.',
+  auxiliaryUnconfirmed: 'Impossible de confirmer la modification. Rechargez les paramètres avant de réessayer.',
+  auxiliaryPartial: 'Certains modèles sont indisponibles',
+  sessionTitleModel: 'Titres de session',
   nav: 'Modèles',
   deepSeekAccount: 'Compte DeepSeek',
   title: 'Modèles',
@@ -885,6 +950,19 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
+  auxiliaryModels: 'Hilfsmodelle',
+  auxiliaryDefaultModel: 'Standard-Hilfsmodell',
+  auxiliaryAutomatic: 'Automatisch',
+  auxiliaryUseDefault: 'Hilfsmodell verwenden',
+  auxiliaryPrimary: 'Hauptmodell verwenden',
+  auxiliaryUnavailable: 'Nicht verfügbar',
+  auxiliaryDefault: 'Standard',
+  auxiliaryHint: 'Hilfsmodelle übernehmen Aufgaben wie die Benennung von Sitzungen und automatische Prüfungen. Wähle unten das Modell für jede Aufgabe.',
+  auxiliarySettingsFailed: 'Modelleinstellungen konnten nicht geladen werden.',
+  auxiliaryConflict: 'Die Modelleinstellungen wurden anderswo geändert. Lade neu, um die aktuellen Werte zu sehen.',
+  auxiliaryUnconfirmed: 'Die Änderung konnte nicht bestätigt werden. Lade die Einstellungen neu und versuche es erneut.',
+  auxiliaryPartial: 'Einige Modelle sind nicht verfügbar',
+  sessionTitleModel: 'Sitzungstitel',
   nav: 'Modelle',
   deepSeekAccount: 'DeepSeek-Konto',
   title: 'Modelle',
@@ -1061,6 +1139,19 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
+  auxiliaryModels: 'Вспомогательные модели',
+  auxiliaryDefaultModel: 'Вспомогательная модель по умолчанию',
+  auxiliaryAutomatic: 'Автоматически',
+  auxiliaryUseDefault: 'Использовать вспомогательную модель',
+  auxiliaryPrimary: 'Использовать основную модель',
+  auxiliaryUnavailable: 'Недоступно',
+  auxiliaryDefault: 'По умолчанию',
+  auxiliaryHint: 'Вспомогательные модели выполняют задачи вроде названий сессий и автоматической проверки. Выберите модель для каждой задачи ниже.',
+  auxiliarySettingsFailed: 'Не удалось загрузить настройки моделей.',
+  auxiliaryConflict: 'Настройки моделей изменены в другом месте. Перезагрузите, чтобы увидеть актуальные значения.',
+  auxiliaryUnconfirmed: 'Не удалось подтвердить изменение. Перезагрузите настройки и повторите попытку.',
+  auxiliaryPartial: 'Некоторые модели недоступны',
+  sessionTitleModel: 'Названия сессий',
   nav: 'Модели',
   deepSeekAccount: 'DeepSeek Аккаунт',
   title: 'Модели',
@@ -1237,6 +1328,19 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
+  auxiliaryModels: 'Modelos auxiliares',
+  auxiliaryDefaultModel: 'Modelo auxiliar padrão',
+  auxiliaryAutomatic: 'Automático',
+  auxiliaryUseDefault: 'Usar modelo auxiliar',
+  auxiliaryPrimary: 'Usar modelo principal',
+  auxiliaryUnavailable: 'Indisponível',
+  auxiliaryDefault: 'Padrão',
+  auxiliaryHint: 'Modelos auxiliares cuidam de tarefas como nomear conversas e revisões automáticas. Escolha o modelo de cada tarefa abaixo.',
+  auxiliarySettingsFailed: 'Não foi possível carregar as configurações do modelo.',
+  auxiliaryConflict: 'As configurações do modelo mudaram em outro lugar. Recarregue para ver os valores mais recentes.',
+  auxiliaryUnconfirmed: 'Não foi possível confirmar a alteração. Recarregue as configurações antes de tentar novamente.',
+  auxiliaryPartial: 'Alguns modelos estão indisponíveis',
+  sessionTitleModel: 'Títulos de sessão',
   nav: 'Modelos',
   deepSeekAccount: 'DeepSeek Conta',
   title: 'Modelos',

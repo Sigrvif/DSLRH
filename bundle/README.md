@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Document preview and auxiliary models (2.4.74, testing build)
+
+The document preview now renders PDFs with a bundled PDF.js worker and displays code files through a read-only CodeMirror viewer with syntax highlighting, local search and wrap controls; markdown, text, images, HTML, Excel and Office previews keep their existing behavior. Models settings gain an **Auxiliary models** section (shared default plus per-task overrides for Session titles, translation and Auto review); the base profile carries `auxiliary-model` and `auxiliary-model-{session-title,translation,auto-review}` rows. Session titles and Auto review route through the auxiliary selection, and the translator exposes an auxiliary-model provider alongside Bing, Google and the existing DeepSeek routes. The same provider catalogue and credentials apply; no endpoint is added.
+
 ## Selected upstream fixes ported (2.4.73, testing build)
 
 2.4.73 ports the approved Tier 1 fixes from later upstream releases without moving the base: changed-files snapshots disable repository and worktree Git filters and renormalize their paths in the private index, JSONL session listing skips `.dsh-mkdir-*` staging directories and tolerates vanishing project directories, paragraph quotes keep working across folded tools, the composer plus menu survives focus restoration, a foreground shell result promoted to a background job stays generic without an inferred exit status, and system-prompt settings apply live without restarting the plugin. The connection WebSocket send signature also accepts binary payloads. Ported `#10282` was skipped because the fork's older PTC package and snapshot corpus make it more than a small port; the agent-pause user-questions fix was skipped because this base has no agent pause events.

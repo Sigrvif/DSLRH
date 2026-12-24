@@ -126,7 +126,11 @@ export interface Harness {
  * @param tabId - owning tab record.
  * @returns the store, the scripted faces, and a props builder.
  */
-export function harness(script: Record<number, RemoteResult<WorkspaceFileText>> = {}, tabId = TAB_ID): Harness {
+export function harness(
+  script: Record<number, RemoteResult<WorkspaceFileText>> = {},
+  tabId = TAB_ID,
+  address = ADDRESS,
+): Harness {
   const instance = createTextStore().create()
   const pages: Record<number, RemoteResult<WorkspaceFileText>> = { ...script }
   const read = vi.fn<ReadWorkspaceFilePage>((_session, _path, offset) =>
@@ -156,8 +160,8 @@ export function harness(script: Record<number, RemoteResult<WorkspaceFileText>> 
       sidebar: { expanded: true, fullscreen: false },
       panel: { id: 'pane-1' },
       tab: {
-        id: tabId, kind: 'text', contentId: ADDRESS, title: 'notes.md', visible: true,
-        navigation: { address: ADDRESS, params: navigation.params, revision: navigation.revision },
+        id: tabId, kind: 'text', contentId: address, title: 'notes.md', visible: true,
+        navigation: { address, params: navigation.params, revision: navigation.revision },
         signal: controller.signal,
         actions: tabActions,
       },
@@ -174,7 +178,7 @@ export function harness(script: Record<number, RemoteResult<WorkspaceFileText>> 
     useDocumentPreviews: () => definitions,
     renderSlot,
     t,
-  }) as unknown as TextPreviewProps
+  }) as TextPreviewProps
   return {
     instance,
     face,

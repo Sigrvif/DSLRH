@@ -963,3 +963,19 @@ select.input {
   line-height: 20px;
   text-align: center;
 }
+
+.auxiliary {
+  display: grid;
+  gap: 12px;
+}
+
+.auxiliaryRow {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.auxiliaryRow select {
+  min-width: 0;
+}

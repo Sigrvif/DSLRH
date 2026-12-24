@@ -10,7 +10,7 @@ export interface CapturedRequest {
   /** ISO-8601 capture time. */
   time: string
   /** Auxiliary classification; ordinary conversation requests leave it unset. */
-  purpose?: 'compaction' | 'session-title'
+  purpose?: 'compaction' | 'session-title' | 'translation' | 'auto-review'
   /** Resolved provider route. */
   provider: string
   /** Requested model identity. */

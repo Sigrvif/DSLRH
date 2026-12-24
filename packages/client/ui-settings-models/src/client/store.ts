@@ -14,6 +14,8 @@ import type {
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SettingsDescribeFace } from '@deepseek-ai/dsh-client-ui-settings/client'
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-session-controller/types'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 
 /**
@@ -104,6 +106,14 @@ export interface ProviderRow {
   credentialChecks?: Readonly<Record<string, CredentialInfo>>
 }
 
+/** Shared preference namespace used on both the Models and Plugins pages. */
+export const AUXILIARY_NS = 'auxiliary-model'
+
+/** The latest confirmed auxiliary preferences and available models, or the catalog failure. */
+export type AuxiliarySettings =
+  | { catalog: ModelCatalog; namespace: SettingsNamespaceView }
+  | { error: string }
+
 /** Page snapshot. */
 export interface ModelsSettingsState {
   status: 'idle' | 'loading' | 'ready' | 'error'
@@ -115,6 +125,8 @@ export interface ModelsSettingsState {
   writable: boolean
   /** Every configurable provider joined with its configured/credential state. */
   rows: readonly ProviderRow[]
+  /** Configurable only in profiles serving auxiliary models. */
+  auxiliary?: AuxiliarySettings
   /** Namespace views by ns, for the editor's schema/layers/secrets. */
   namespaces: ReadonlyMap<string, SettingsNamespaceView>
 }
@@ -231,12 +243,29 @@ export class ModelsSettingsStore {
   }
 
   /** Publish one joined answer; stale answers leave the current refresh in charge. */
+  /**
+   * Resolve a plugin-declared auxiliary task label in the current UI language.
+   * @param label - Localized task name from the declaration.
+   * @returns Name for the active locale.
+   */
+  slotLabel(label: NonNullable<ModelCatalog['auxiliarySlots']>[number]['label']): string {
+    return this.ctx.locale.resolveText(label)
+  }
+
+  /** Re-read settings and auxiliary metadata after a write. */
+  reloadAuxiliary(): Promise<void> {
+    return this.load()
+  }
+
   private async read(generation: number): Promise<void> {
     this.store.update((s) => { s.status = 'loading'; s.error = null })
-    const [registered, declared] = await Promise.all([
+    const sessionRemote = this.ctx.remote.session as { modelCatalog?: () => Promise<import('@deepseek-ai/dsh-api-remotes/client').RemoteResult<ModelCatalog>> } | undefined
+    const readCatalog = typeof sessionRemote?.modelCatalog === 'function' ? sessionRemote.modelCatalog() : Promise.resolve(undefined)
+    const [registered, declared, , catalog] = await Promise.all([
       this.ctx.remote.llm.listProviders(),
       this.ctx.remote.llm.listConfigurableProviders(),
       this.describeFace.ensure(),
+      readCatalog,
     ])
     if (generation !== this.generation) return
     if (!registered.ok) { this.failLoad(registered.error.message); return }
@@ -294,6 +323,11 @@ export class ModelsSettingsStore {
       s.error = null
       s.credentialError = credentialError
       s.writable = writable
+      const auxiliaryNamespace = namespaces.get(AUXILIARY_NS)
+      if (auxiliaryNamespace === undefined) delete s.auxiliary
+      else if (catalog === undefined) delete s.auxiliary
+      else if (catalog.ok) s.auxiliary = { catalog: catalog.value, namespace: auxiliaryNamespace }
+      else s.auxiliary = { error: catalog.error.message }
       s.rows = rows.filter(row => row.entry.provider !== 'deepseek-account' || row.accountAvailable === true).map((row) => {
         if (row.entry.provider === 'deepseek-account') return row
         const named = row.apiKeyEnv === undefined ? undefined : credentials[row.apiKeyEnv]

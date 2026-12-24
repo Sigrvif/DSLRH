@@ -7,8 +7,8 @@ export type AnonymousTranslationProvider = 'google' | 'bing'
 /** Explicit native DeepSeek credential route selected for paid translation. */
 export type PaidTranslationProvider = 'deepseek-account' | 'deepseek-official'
 
-/** Explicit anonymous endpoint or native paid model route. */
-export type TranslationProvider = AnonymousTranslationProvider | PaidTranslationProvider
+/** Explicit anonymous endpoint, native paid route, or shared auxiliary model. */
+export type TranslationProvider = AnonymousTranslationProvider | PaidTranslationProvider | 'llm'
 
 /** Text and provider-supported language tags supplied by a consumer. */
 export interface TranslationRequest {
@@ -46,8 +46,15 @@ export interface PaidTranslationSpec extends TranslationSpecFields {
   readonly sessionId: SessionId
 }
 
+/** Fully resolved auxiliary-model request with its required durable Session identity. */
+export interface LlmTranslationSpec extends TranslationSpecFields {
+  readonly provider: 'llm'
+  /** Existing durable Session; required before paid request admission. */
+  readonly sessionId: SessionId
+}
+
 /** Fully resolved routing and language choices for one provider request. */
-export type TranslationSpec = AnonymousTranslationSpec | PaidTranslationSpec
+export type TranslationSpec = AnonymousTranslationSpec | PaidTranslationSpec | LlmTranslationSpec
 
 /** Provider-independent identity of one reusable translation. */
 export interface TranslationIdentity {

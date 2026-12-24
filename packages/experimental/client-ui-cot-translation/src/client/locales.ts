@@ -6,7 +6,7 @@ export const NS = 'cotTranslation'
 
 /** English copy and key source. */
 export const en = {
-  provider: 'Translation service', google: 'Google', bing: 'Bing',
+  provider: 'Translation service', google: 'Google', bing: 'Bing', llm: 'Auxiliary model',
   deepseekAccount: 'DeepSeek Flash — account (paid)', deepseekOfficial: 'DeepSeek Flash — official API (paid)',
   providerUnavailableOption: '{provider} — unavailable',
   providerUnavailable: 'This provider is unavailable. Configure your DeepSeek account or official API provider, or choose an available service.',
@@ -27,7 +27,7 @@ export type CotTranslationKey = keyof typeof en
 
 /** Chinese copy. */
 export const zh: Record<CotTranslationKey, string> = {
-  provider: '翻译服务', google: 'Google', bing: 'Bing',
+  provider: '翻译服务', google: 'Google', bing: 'Bing', llm: '辅助模型',
   deepseekAccount: 'DeepSeek Flash · 账号（付费）', deepseekOfficial: 'DeepSeek Flash · 官方 API（付费）',
   providerUnavailableOption: '{provider} — 不可用',
   providerUnavailable: '此服务暂不可用，请配置 DeepSeek 账号或官方 API 服务，或选择可用的翻译服务',
@@ -57,6 +57,7 @@ export const ja = {
   'provider': '翻訳サービス',
   'google': 'Google',
   'bing': 'Bing',
+  'llm': '補助モデル',
   'deepseekAccount': 'DeepSeek Flash — アカウント (有料)',
   'deepseekOfficial': 'DeepSeek Flash — 公式 API (有料)',
   'providerUnavailableOption': '{provider} — 利用不可',
@@ -90,7 +91,7 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
-  provider: 'Servicio de traducción', google: 'google', bing: 'Bing',
+  provider: 'Servicio de traducción', google: 'google', bing: 'Bing', llm: 'Modelo auxiliar',
   deepseekAccount: 'DeepSeek Flash — cuenta (pago)', deepseekOfficial: 'Flash DeepSeek: API oficial (de pago)',
   providerUnavailableOption: '{provider} — no disponible',
   providerUnavailable: 'Este proveedor no está disponible. Configura tu cuenta DeepSeek o proveedor oficial de API, o elige un servicio disponible.',
@@ -108,7 +109,7 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
-  provider: 'Service de traduction', google: 'Google', bing: 'Bing',
+  provider: 'Service de traduction', google: 'Google', bing: 'Bing', llm: 'Modèle auxiliaire',
   deepseekAccount: 'DeepSeek Flash — compte (payant)', deepseekOfficial: 'DeepSeek Flash — API officiel (payant)',
   providerUnavailableOption: '{provider} — indisponible',
   providerUnavailable: "Ce fournisseur n'est pas disponible. Configurez votre compte DeepSeek ou votre fournisseur officiel API, ou choisissez un service disponible.",
@@ -126,7 +127,7 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
-  provider: 'Übersetzungsdienst', google: 'Google', bing: 'Bing',
+  provider: 'Übersetzungsdienst', google: 'Google', bing: 'Bing', llm: 'Hilfsmodell',
   deepseekAccount: 'DeepSeek Flash – Konto (kostenpflichtig)', deepseekOfficial: 'DeepSeek Flash – offizieller API (kostenpflichtig)',
   providerUnavailableOption: '{provider} – nicht verfügbar',
   providerUnavailable: 'Dieser Anbieter ist nicht verfügbar. Konfigurieren Sie Ihr DeepSeek-Konto oder Ihren offiziellen API-Anbieter oder wählen Sie einen verfügbaren Dienst.',
@@ -144,7 +145,7 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
-  provider: 'Услуги перевода', google: 'Гугл', bing: 'Бинг',
+  provider: 'Услуги перевода', google: 'Гугл', bing: 'Бинг', llm: 'Вспомогательная модель',
   deepseekAccount: 'DeepSeek Flash — аккаунт (платный)', deepseekOfficial: 'DeepSeek Flash — официальный API (платный)',
   providerUnavailableOption: '{provider} — недоступен',
   providerUnavailable: 'Этот провайдер недоступен. Настройте свою учетную запись DeepSeek или официального провайдера API или выберите доступную услугу.',
@@ -162,7 +163,7 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
-  provider: 'Serviço de tradução', google: 'Google', bing: 'Google',
+  provider: 'Serviço de tradução', google: 'Google', bing: 'Google', llm: 'Modelo auxiliar',
   deepseekAccount: 'DeepSeek Flash — conta (paga)', deepseekOfficial: 'DeepSeek Flash — oficial API (pago)',
   providerUnavailableOption: '{provider} — indisponível',
   providerUnavailable: 'Este provedor não está disponível. Configure sua conta DeepSeek ou provedor API oficial ou escolha um serviço disponível.',
