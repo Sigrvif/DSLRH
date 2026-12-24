@@ -23,7 +23,9 @@
  */
 
 import { INVALID_CREDENTIAL_CODE, LlmError, normalizeApiKey } from '@deepseek-ai/dsh-llm'
-import type { LlmDiscoveredModel, LlmModelDiscoveryOperation, ModelModality } from '@deepseek-ai/dsh-llm'
+import type {
+  LlmDiscoveredModel, LlmDiscoveredReasoning, LlmModelDiscoveryOperation, ModelModality,
+} from '@deepseek-ai/dsh-llm'
 import { attributionHeaders } from '@deepseek-ai/dsh-llm'
 import { catalogModels, SLR_RUNTIME_PROVIDER_ID } from './catalog.ts'
 
@@ -84,6 +86,13 @@ interface ListingProps {
   } | null
 }
 
+/** SLR Runtime's per-model reasoning capability report on the listing. */
+interface ListingReasoning {
+  supports_reasoning_effort?: unknown
+  effort_levels?: unknown
+  can_disable_thinking?: unknown
+}
+
 /** One entry of a supported `GET /models` reply. */
 interface ListingEntry {
   id?: unknown
@@ -104,6 +113,9 @@ interface ListingEntry {
   architecture?: ListingArchitecture | null
   modalities?: ListingModalities | null
   input_modalities?: unknown
+  reasoning_effort_levels?: unknown
+  reasoning_effort_rejected?: unknown
+  reasoning?: ListingReasoning | null
 }
 
 /** A positive integer field of a listing entry, or `undefined` when absent or unusable. */
@@ -120,6 +132,48 @@ function label(...candidates: readonly unknown[]): string | undefined {
     if (typeof candidate === 'string' && candidate.length > 0) return candidate
   }
   return undefined
+}
+
+/** A listing's non-empty string list, or undefined when absent or malformed. */
+function stringList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const out: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string' || item.length === 0) return undefined
+    if (!out.includes(item)) out.push(item)
+  }
+  return out
+}
+
+/**
+ * The reasoning capabilities a listing entry discloses. SLR Runtime reports
+ * both top-level `reasoning_effort_levels`/`reasoning_effort_rejected` and a
+ * `reasoning` capability object; other gateways may report only part of that
+ * shape. Rejected levels are removed from the offered list.
+ */
+function discoveredReasoning(entry: ListingEntry | null): LlmDiscoveredReasoning | undefined {
+  const reasoning = entry?.reasoning
+  const info = reasoning !== null && reasoning !== undefined
+    && typeof reasoning === 'object' && !Array.isArray(reasoning)
+    ? reasoning
+    : undefined
+  const rawLevels = stringList(entry?.reasoning_effort_levels) ?? stringList(info?.effort_levels)
+  const rejected = stringList(entry?.reasoning_effort_rejected) ?? []
+  const supportsEffort = typeof info?.supports_reasoning_effort === 'boolean'
+    ? info.supports_reasoning_effort
+    : undefined
+  const canDisableThinking = typeof info?.can_disable_thinking === 'boolean'
+    ? info.can_disable_thinking
+    : undefined
+  if (rawLevels === undefined && supportsEffort === undefined && canDisableThinking === undefined) {
+    return undefined
+  }
+  const levels = rawLevels?.filter(level => !rejected.includes(level))
+  return {
+    ...supportsEffort === undefined ? {} : { supportsEffort },
+    ...levels === undefined ? {} : { levels },
+    ...canDisableThinking === undefined ? {} : { canDisableThinking },
+  }
 }
 
 /**
@@ -348,12 +402,14 @@ function readListing(body: unknown): LlmDiscoveredModel[] {
       entry?.modalities?.input,
       entry?.input_modalities,
     )
+    const reasoning = discoveredReasoning(entry)
     models.push({
       id,
       name,
       ...contextWindow === undefined ? {} : { contextWindow },
       ...maxTokens === undefined ? {} : { maxTokens },
       ...modalities === undefined ? {} : { inputModalities: modalities },
+      ...reasoning === undefined ? {} : { reasoning },
     })
   }
   return models

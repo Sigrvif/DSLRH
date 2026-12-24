@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## SLR Runtime reported reasoning levels (2.4.78, testing build)
+
+Model discovery reads SLR Runtime's per-model reasoning metadata (`reasoning_effort_levels`, `reasoning_effort_rejected`, and the `reasoning` capability object) and carries it through the discovered-model reply. The Models page seeds each adopted SLR Runtime model's `reasoningEfforts` from that metadata instead of placeholder levels: reported levels become the offered levels (rejected levels are removed), Off maps to the explicit wire value `"none"` when the runtime can disable thinking (including its thinking-token bar), and a model with no reported levels but a working off switch gets an On/Off pair (`off: "none"`, `high: "high"`). Undisclosed levels seed nothing, and explicit declarations stay untouched. The release also ports upstream `#9778`: declaring `off` states the model can disable reasoning, pi-ai reports `off` as the default effort when the profile sets no `reasoning`, and the API protocol decides what an unnamed or Off request carries.
+
 ## Preserved x-log-id header for quota-reset clocks (2.4.77, testing build)
 
 Provider error messages now preserve the `x-log-id` response header (and timestamp-shaped request-id headers) as a `[log-id=…]` marker before the existing `[status=…]` trailer. Z.AI sends its timestamped request clock in `x-log-id`, so when a 429 quota message names a reset wall clock without a timezone the harness can infer the provider offset from that clock instead of discarding the header and falling back to UTC. Errors without these headers are unchanged.

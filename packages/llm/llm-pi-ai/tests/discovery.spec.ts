@@ -210,6 +210,82 @@ describe('draft-provider model discovery', () => {
     expect(server.paths).toEqual(['/v1/models', '/props?model=text.gguf'])
   })
 
+  it('reads SLR Runtime reasoning levels and capability flags from the listing', async () => {
+    const server = await listingServer({
+      body: JSON.stringify({
+        object: 'list',
+        data: [
+          {
+            id: 'effort.gguf',
+            object: 'model',
+            owned_by: 'slrcpp',
+            architecture: { input_modalities: ['text', 'image'] },
+            reasoning_effort_levels: ['low', 'medium', 'high'],
+            reasoning_effort_rejected: ['medium'],
+            reasoning: {
+              supports_reasoning_effort: true,
+              effort_levels: ['low', 'medium', 'high'],
+              can_disable_thinking: true,
+            },
+          },
+          {
+            id: 'unloaded.gguf',
+            object: 'model',
+            owned_by: 'slrcpp',
+            architecture: { input_modalities: ['text', 'image'] },
+            reasoning_effort_levels: null,
+            reasoning_effort_rejected: null,
+            reasoning: {
+              supports_reasoning_effort: false,
+              effort_levels: null,
+              can_disable_thinking: false,
+            },
+          },
+          {
+            id: 'nested.gguf',
+            object: 'model',
+            owned_by: 'slrcpp',
+            architecture: { input_modalities: ['text', 'image'] },
+            reasoning_effort_levels: null,
+            reasoning_effort_rejected: null,
+            reasoning: {
+              supports_reasoning_effort: true,
+              effort_levels: ['low', 'high'],
+              can_disable_thinking: true,
+            },
+          },
+        ],
+      }),
+    })
+    const ctx = await harness()
+
+    await expect(ctx.llm.discoverModels('llm-pi-ai', {
+      provider: 'slr-runtime',
+      baseURL: `${server.url}/v1`,
+      api: 'openai-completions',
+    })).resolves.toEqual([
+      {
+        id: 'effort.gguf',
+        name: 'effort.gguf',
+        inputModalities: ['text', 'image'],
+        reasoning: { supportsEffort: true, levels: ['low', 'high'], canDisableThinking: true },
+      },
+      {
+        id: 'unloaded.gguf',
+        name: 'unloaded.gguf',
+        inputModalities: ['text', 'image'],
+        reasoning: { supportsEffort: false, canDisableThinking: false },
+      },
+      {
+        id: 'nested.gguf',
+        name: 'nested.gguf',
+        inputModalities: ['text', 'image'],
+        reasoning: { supportsEffort: true, levels: ['low', 'high'], canDisableThinking: true },
+      },
+    ])
+    expect(server.paths).toEqual(['/v1/models'])
+  })
+
   it('reads vision from SLR Runtime /props when the listing reports text only', async () => {
     const server = await listingServer({
       body: JSON.stringify({

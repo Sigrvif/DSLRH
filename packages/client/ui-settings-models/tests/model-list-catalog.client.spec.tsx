@@ -105,11 +105,15 @@ it('restores inherited image input after a failed catalog read is retried manual
   expect(onChange).not.toHaveBeenCalled()
 })
 
-it('seeds reasoning levels and fills missing input types from an SLR Runtime fetch', async () => {
+it('seeds SLR reasoning levels from discovered metadata and keeps explicit declarations', async () => {
   const onChange = vi.fn()
   const levels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
   render(<ModelListEditor
-    models={[{ id: 'old' }]}
+    models={[
+      { id: 'kept' },
+      { id: 'explicit', reasoningEfforts: { high: 'deep' } },
+      { id: 'unknown' },
+    ]}
     onChange={onChange}
     reasoningLevels={levels}
     slrRuntime
@@ -117,26 +121,55 @@ it('seeds reasoning levels and fills missing input types from an SLR Runtime fet
     operations={operations(() => Promise.resolve({
       kind: 'found',
       models: [
-        { id: 'old', inputModalities: ['text', 'image'] },
-        { id: 'new', inputModalities: ['text', 'image'] },
+        {
+          id: 'kept',
+          inputModalities: ['text', 'image'],
+          reasoning: { supportsEffort: true, levels: ['low', 'high'], canDisableThinking: true },
+        },
+        {
+          id: 'explicit',
+          reasoning: { supportsEffort: true, levels: ['low', 'high'], canDisableThinking: false },
+        },
+        {
+          id: 'unknown',
+          reasoning: { supportsEffort: false, canDisableThinking: false },
+        },
+        {
+          id: 'onoff',
+          inputModalities: ['text', 'image'],
+          reasoning: { supportsEffort: false, canDisableThinking: true },
+        },
+        {
+          id: 'new',
+          inputModalities: ['text', 'image'],
+          reasoning: { supportsEffort: true, levels: ['low', 'high'], canDisableThinking: true },
+        },
       ],
     }))}
     disabled={false} t={key => en[key]} onBusyChange={() => {}}
   />)
   fireEvent.click(screen.getByRole('button', { name: en.fetchModels }))
   const picker = await screen.findByRole('dialog', { name: en.fetchTitle })
+  fireEvent.click(within(picker).getByRole('checkbox', { name: 'onoff' }))
   fireEvent.click(within(picker).getByRole('checkbox', { name: 'new' }))
   fireEvent.click(within(picker).getByRole('button', { name: en.fetchAdopt }))
   expect(onChange).toHaveBeenCalledWith([
     {
-      id: 'old',
+      id: 'kept',
       input: ['text', 'image'],
-      reasoningEfforts: { off: null, low: 'low', medium: 'medium', high: 'high' },
+      reasoningEfforts: { off: 'none', low: 'low', high: 'high' },
+    },
+    { id: 'explicit', reasoningEfforts: { high: 'deep' } },
+    { id: 'unknown' },
+    {
+      id: 'onoff',
+      input: ['text', 'image'],
+      reasoningEfforts: { off: 'none', high: 'high' },
     },
     {
       id: 'new',
       input: ['text', 'image'],
-      reasoningEfforts: { off: null, low: 'low', medium: 'medium', high: 'high' },
+      reasoningEfforts: { off: 'none', low: 'low', high: 'high' },
     },
   ])
 })

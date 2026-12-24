@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { IconPlusOutlineRegular, IconTrashOutlineRegular, Switch, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { LlmDiscoveredReasoning } from '@deepseek-ai/dsh-api-remotes/client'
 import type { DeepSeekModelDraft } from './DeepSeekModelsEditor.tsx'
 import { modelDrafts } from './DeepSeekModelsEditor.tsx'
 import type { ModelsKey } from './locales.ts'
@@ -11,25 +12,66 @@ import styles from './ModelsSection.module.css'
 /** Declared levels in stored order, each with the value stored for it, whatever a hand edit left there. */
 type Entries = readonly (readonly [string, unknown])[]
 
-/** Levels a model offers when the switch is turned on, where the schema lists them: Off plus the common OpenAI-compatible trio. */
-const INITIAL_LEVELS: readonly string[] = ['off', 'low', 'medium', 'high']
+/**
+ * Levels a model offers when the switch is turned on, where the schema lists
+ * them: the common OpenAI-compatible trio. Off is left for the user to add:
+ * declaring it states that the model can turn reasoning off, and pi-ai then
+ * sends the protocol's off instruction, where the protocol has one, for every
+ * request that names no effort. A model that always reasons rejects it.
+ */
+const INITIAL_LEVELS: readonly string[] = ['low', 'medium', 'high']
 
-/** The wire value a level sends unless its row says otherwise; `null` is the Off entry that sends nothing. */
-function defaultValue(level: string): string | null {
-  return level === 'off' ? null : level
+/** The wire value a level sends unless its row says otherwise; `null` is the Off entry, which names no value. */
+function defaultValue(level: string, offWireValue: string | null): string | null {
+  return level === 'off' ? offWireValue : level
 }
 
 /**
  * The default levels the Reasoning switch turns on for the schema's offered
- * levels: Off plus the common OpenAI-compatible trio when the adapter accepts
- * them. Used by the row switch and by SLR Runtime's fetched-model defaults.
+ * levels: the common OpenAI-compatible trio when the adapter accepts them.
  * @param levels - levels the adapter schema accepts, in escalation order.
+ * @param offWireValue - wire value an Off row carries; `null` names no value.
  * @returns the initial efforts map in display order.
  */
-export function initialReasoningEfforts(levels: readonly string[]): Record<string, string | null> {
+export function initialReasoningEfforts(
+  levels: readonly string[],
+  offWireValue: string | null = null,
+): Record<string, string | null> {
   return Object.fromEntries(
-    INITIAL_LEVELS.filter(level => levels.includes(level)).map(level => [level, defaultValue(level)]),
+    INITIAL_LEVELS.filter(level => levels.includes(level)).map(level => [level, defaultValue(level, offWireValue)]),
   )
+}
+
+/**
+ * Translate endpoint-disclosed reasoning capabilities into the
+ * `reasoningEfforts` declaration a pi-ai model uses. SLR Runtime reports the
+ * levels that change its rendered prompt, whether the model can disable
+ * thinking, and whether it accepts effort selection at all. Off maps to the
+ * explicit `"none"` wire value so an Off choice reaches the runtime even when
+ * its server-side default asks for thinking; a model with no reported levels
+ * but a working off switch still gets the On/Off pair, because SLR Runtime
+ * accepts any non-none effort as thinking on.
+ * @param reasoning - capabilities disclosed by discovery, or undefined when none were.
+ * @param levels - levels the adapter schema accepts as `reasoningEfforts` keys.
+ * @returns the declaration, or undefined when the model offers no thinking level.
+ */
+export function discoveredReasoningEfforts(
+  reasoning: LlmDiscoveredReasoning | undefined,
+  levels: readonly string[],
+): Record<string, string | null> | undefined {
+  if (reasoning === undefined) return undefined
+  const reported = reasoning.levels ?? []
+  const canDisable = reasoning.canDisableThinking === true || reported.includes('none')
+  const entries: [string, string | null][] = []
+  if (canDisable) entries.push(['off', 'none'])
+  for (const level of levels) {
+    if (level === 'off' || level === 'none') continue
+    if (reported.includes(level)) entries.push([level, level])
+  }
+  if (entries.every(([level]) => level === 'off') && canDisable && levels.includes('high')) {
+    entries.push(['high', 'high'])
+  }
+  return entries.some(([level]) => level !== 'off') ? Object.fromEntries(entries) : undefined
 }
 
 /**
@@ -103,6 +145,8 @@ interface ModelReasoningEffortsProps {
   model: DeepSeekModelDraft
   /** Levels the adapter's schema accepts as `reasoningEfforts` keys, in escalation order. */
   levels: readonly string[]
+  /** Wire value an Off row defaults to; `null` names no value (the protocol's own off instruction). */
+  offWireValue?: string | null | undefined
   /** One-based row position for accessible names. */
   position: number
   /** Prevent changes while read-only or saving. */
@@ -121,7 +165,9 @@ interface ModelReasoningEffortsProps {
  * @param props - model declaration and row replacement action.
  * @returns the reasoning-level group.
  */
-export function ModelReasoningEfforts({ model, levels, position, disabled, t, onChange }: ModelReasoningEffortsProps): ReactNode {
+export function ModelReasoningEfforts({
+  model, levels, offWireValue = null, position, disabled, t, onChange,
+}: ModelReasoningEffortsProps): ReactNode {
   const entries = readEfforts(model)
   // Only the focused field keeps its own text, so a field cleared while typing
   // stays empty although its level's name is stored. Leaving the field drops
@@ -139,7 +185,7 @@ export function ModelReasoningEfforts({ model, levels, position, disabled, t, on
     // Only a custom spelling between two thinking levels carries over; a value
     // still spelled as its old level, or one crossing to or from Off, resets.
     const carried = typeof wire === 'string' && wire.length > 0 && wire !== from && from !== 'off' && to !== 'off'
-    write(replaceAt(current, index, [to, carried ? wire : defaultValue(to)]))
+    write(replaceAt(current, index, [to, carried ? wire : defaultValue(to, offWireValue)]))
   }
 
   const addLevel = (current: Entries): void => {
@@ -148,19 +194,19 @@ export function ModelReasoningEfforts({ model, levels, position, disabled, t, on
       ?? levels.find(candidate => !used.includes(candidate))
     /* v8 ignore next -- the add button is disabled once every level has a row */
     if (level === undefined) return
-    write([...current, [level, defaultValue(level)]])
+    write([...current, [level, defaultValue(level, offWireValue)]])
   }
 
   const editValue = (current: Entries, index: number, level: string, text: string): void => {
     setTyping({ level, text })
     const trimmed = text.trim()
-    write(replaceAt(current, index, [level, trimmed.length === 0 ? defaultValue(level) : trimmed]))
+    write(replaceAt(current, index, [level, trimmed.length === 0 ? defaultValue(level, offWireValue) : trimmed]))
   }
 
   const leaveValue = (current: Entries, index: number, level: string, wire: unknown): void => {
     setTyping(undefined)
     // Leaving a field whose stored value the adapter refuses repairs it with the level name.
-    if (!acceptedValue(level, wire)) write(replaceAt(current, index, [level, defaultValue(level)]))
+    if (!acceptedValue(level, wire)) write(replaceAt(current, index, [level, defaultValue(level, offWireValue)]))
   }
 
   // A stored key the offered levels do not name stays selectable in its own row.
@@ -168,7 +214,7 @@ export function ModelReasoningEfforts({ model, levels, position, disabled, t, on
     ...levels.includes(level) ? [] : [level],
     ...levels.filter(choice => choice === level || !used.includes(choice)),
   ]
-  const initialEntries = Object.entries(initialReasoningEfforts(levels))
+  const initialEntries = Object.entries(initialReasoningEfforts(levels, offWireValue))
 
   const refused = entries?.some(([level, wire]) => !acceptedValue(level, wire)) === true
   const missingLevel = entries !== undefined && !used.some(level => level !== 'off')

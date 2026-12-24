@@ -251,6 +251,20 @@ describe('model discovery registry', () => {
     ])
   })
 
+  it('preserves discovered reasoning metadata and detaches its level list', async () => {
+    const ctx = await setup()
+    const levels = ['low', 'high']
+    ctx.llm.registerModelDiscovery('llm-example', () => Promise.resolve([
+      { id: 'reasoner', reasoning: { supportsEffort: true, levels, canDisableThinking: true } },
+    ] as never))
+
+    const models = await ctx.llm.discoverModels('llm-example', { baseURL: 'https://gateway.example/v1' })
+    expect(models).toEqual([
+      { id: 'reasoner', reasoning: { supportsEffort: true, levels: ['low', 'high'], canDisableThinking: true } },
+    ])
+    expect(models[0]?.reasoning?.levels).not.toBe(levels)
+  })
+
   it('carries cancellation into Remote discovery and maps provider failures', async () => {
     const ctx = await setup()
     const discover = vi.fn()

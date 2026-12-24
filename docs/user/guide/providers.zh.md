@@ -136,7 +136,7 @@ Pi-ai 的 `input` 接受 `text` 和 `image`，且只作用于该模型。显式�
 
 对于声明了推理等级的模型，模型选择器会提供**推理等级**菜单。内置提供商的模型从已安装目录继承其等级，DeepSeek 的模型沿用适配器提供的等级。手动录入的模型在添加等级之前不声明任何等级，因此模型菜单里不会出现推理等级项，由端点自身的默认值决定模型是否思考。
 
-自定义模型 API 提供商可以在**设置 → 模型**中声明等级：编辑该提供商，打开**自定义设置**，展开该模型的**模型选项**，然后打开**推理等级**。默认带有 off、low、medium、high 四行。每行把一个档位与发送给它的 **API 参数值**配成一对，参数值默认与档位名相同；只有模型提供商的 API 文档写法不同时才需要修改。按端点支持的档位增删行，至少保留一个 off 以外的档位，然后保存。关闭开关会删除该声明。
+自定义模型 API 提供商可以在**设置 → 模型**中声明等级：编辑该提供商，打开**自定义设置**，展开该模型的**模型选项**，然后打开**推理等级**。默认带有 low、medium、high 三行；只有模型支持关闭思考时才添加 off 行。每行把一个档位与发送给它的 **API 参数值**配成一对，参数值默认与档位名相同；只有模型提供商的 API 文档写法不同时才需要修改。按端点支持的档位增删行，至少保留一个 off 以外的档位，然后保存。关闭开关会删除该声明。
 
 模型页会把 `reasoningEfforts` 写入 `$DSH_HOME/profiles/<profile>/cordis.patch.yml`，也可以直接在其中声明等级：
 
@@ -157,9 +157,9 @@ Pi-ai 的 `input` 接受 `text` 和 `image`，且只作用于该模型。显式�
               max: max
 ```
 
-每个键都是菜单提供的一个等级，其值是在协议上以 `reasoning_effort` 发送的写法，因此 `max: xhigh` 可以为自有一套词汇的网关重命名某个等级。只有 `off` 可以留空，因为对多数端点来说，不思考就是不传该参数。路由的 `reasoning` 是会话尚未选择等级时采用的等级；在选择器中选定某个等级后，它会与模型一起保存为新会话的默认值。
+每个键都是菜单提供的一个等级，其值是在协议上以 `reasoning_effort` 发送的写法，因此 `max: xhigh` 可以为自有一套词汇的网关重命名某个等级。只有模型支持关闭思考时才声明 `off`；它是唯一可以留空值的档位。路由的 `reasoning` 是会话尚未选择等级时采用的等级。没有它时，声明了 `off` 的模型从 off 开始，其他模型没有起始档位。在选择器中选定某个等级后，它会与模型一起保存为新会话的默认值。
 
-留空的 `off` 什么都不发送，这只能让「按请求才思考」的模型停下来；给 `off` 一个值，则会把该值作为 `reasoning_effort` 发送。对于「不明确关闭就会思考」的模型——例如 OpenAI 兼容网关后面的 DeepSeek V4——需要 `compat.thinkingFormat: deepseek`：它让 `off` 发送 `thinking: {type: disabled}`，其他每个等级则在 effort 之外再发送 `thinking: {type: enabled}`：
+留空的 `off` 发送什么取决于路由的 API 协议：`openai-responses` 发送 `reasoning.effort: "none"`，`anthropic-messages` 发送 `thinking: {type: disabled}`，`openai-completions` 什么都不发送，这只能让「按请求才思考」的模型停下来。在两个 OpenAI 协议上，给 `off` 一个值就会发送该值。拒绝该指令的模型会在每次选择 off 或未指定等级时失败，因此请从该模型移除 `off`。没有 `off` 时，在 `openai-responses`、`anthropic-messages` 与 `openai-completions` 上，未指定等级的请求不携带任何推理参数，由端点决定等级。例外是 `compat.thinkingFormat` 的 `zai`、`qwen`、`qwen-chat-template` 以及 Gemini 协议：无论是否声明 `off`，它们都会发送自己的关闭或最低等级字段。在 `openai-completions` 上，对于「不明确关闭就会思考」的模型——例如 OpenAI 兼容网关后面的 DeepSeek V4——需要 `compat.thinkingFormat: deepseek`：它让 `off` 发送 `thinking: {type: disabled}`，其他每个等级则在 effort 之外再发送 `thinking: {type: enabled}`：
 
 ```yaml
         models:
@@ -226,7 +226,8 @@ Pi-ai 的 `input` 接受 `text` 和 `image`，且只作用于该模型。显式�
 - **密钥与地址都正确，网关却拒绝每一个请求**：它的请求形状与 OpenAI 不同。先在路由上设 `compat.supportsDeveloperRole: false` 与 `compat.maxTokensField: max_tokens`。
 - **只有推理模型失败**：pi-ai 把它们的系统提示词以 `developer` 角色发出，而网关拒绝该角色。设 `compat.supportsDeveloperRole: false`。
 - **手动录入的模型没有推理等级菜单**：该模型没有声明任何等级。如果是自定义模型 API 提供商，在该模型的**模型选项**中打开**推理等级**；其他提供商在 `cordis.patch.yml` 中给该模型加上 `reasoningEfforts`。
-- **`off` 无法让 DeepSeek 模型停止思考**：留空的 `off` 不发送任何推理字段，默认思考的端点就继续思考。请在模型或路由上设置 `compat.thinkingFormat: deepseek`。
+- **请求失败，因为模型拒绝 `none` 或禁用思考**：模型声明了 `off` 但无法关闭思考。在**模型选项**中删除它的 Off 行，或从 `reasoningEfforts` 中移除 `off`。然后在模型选择器中为该模型选择另一个推理等级：此前选过的 Off 会保持保存状态，在替换之前请求会以 `UNSUPPORTED_REASONING_EFFORT` 失败。
+- **`off` 无法让 DeepSeek 模型停止思考**：在 `openai-completions` 上，留空的 `off` 不发送任何推理字段，默认思考的端点就继续思考。请在模型或路由上设置 `compat.thinkingFormat: deepseek`。
 - **网关后的 Claude 模型在 skill 或插件添加工具后，以 thinking `signature` 无效拒绝请求**：路由在 `tools` 中发送了变化后的工具列表，端点拒绝在此前列表下生成的 thinking 块。网关转发 Anthropic 的 `tool_addition` 块和 `inline-tools-2026-09-15` beta 时，在路由或模型上设置 `compat.supportsMidConvoSystemMessages: true` 和 `compat.supportsMidConvoToolChanges: true`。此后工具列表保持不变，每次变化在后续消息中发送。
 - **内置 Anthropic 提供商后面的网关在工具变化后拒绝 `tool_addition` 或 `tool_removal`**：已安装目录声明该模型接受历史中的工具变化，而网关不转发它们。在路由上设置 `compat.supportsMidConvoToolChanges: false`；此后路由在每次请求中发送当前工具列表。
 - **某个 compat 开关因没有值而被拒绝**：冒号后什么都没写。给它一个值，或删掉该键以沿用已安装 catalog 的值。

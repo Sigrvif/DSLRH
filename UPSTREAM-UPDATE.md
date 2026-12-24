@@ -1294,9 +1294,9 @@ Upstream survey: `/run/media/veracrypt1/devpod/DSH/upstream-survey-267.md` (firs
 | #10198 `7f854303b4` | pi-ai estimates request-image tokens for context/compaction | adapted to this base's imports/model id/export list |
 | #10194 `cab3173e80` | keep unsent question answers and queued edits in the composer | adapted to this base's hook layout/queue scenario/test constructor |
 | #10493 `e15a8519cb` | pi-ai 2000px default image dimension limits | adapted fixture routes; source/docs whole |
-| #9778 `6f9ad20e34` | pi-ai Off follows provider; drop redundant default | not ported: maintainer excluded it pending the SLR reasoning-level redesign |
+| #9778 `6f9ad20e34` | pi-ai Off follows provider; drop redundant default | ported in 2.4.78: source/docs adapted to this base's UI wording and READMEs; web snapshots updated |
 
-**Skipped from this survey:** #9714 and #9017 (base incompatibilities above), #9778 (maintainer decision), and the Tier 2/Tier 3 lists in the survey file (not approved).
+**Skipped from this survey:** #9714 and #9017 (base incompatibilities above), and the Tier 2/Tier 3 lists in the survey file (not approved).
 
 ### 11.10 Ledger of the 2.4.69 port
 

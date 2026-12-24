@@ -27,7 +27,7 @@ import type { ModelsOperations } from './operations.ts'
 import type { DeepSeekModelDraft } from './DeepSeekModelsEditor.tsx'
 import type { en } from './locales.ts'
 import { ModelRow } from './ModelRow.tsx'
-import { initialReasoningEfforts } from './ModelReasoningEfforts.tsx'
+import { discoveredReasoningEfforts } from './ModelReasoningEfforts.tsx'
 import { useModelRows } from './useModelRows.ts'
 import type { CapacityField } from './useModelRows.ts'
 import styles from './ModelsSection.module.css'
@@ -82,9 +82,9 @@ export interface ModelListEditorProps {
   reasoningLevels?: readonly string[] | undefined
   /**
    * fork(slr-runtime): SLR Runtime's models are endpoint-discovered with no
-   * installed catalog metadata; fetched rows seed default reasoning levels
-   * (the runtime maps any non-off level to thinking on) and fill missing input
-   * modalities from the listing.
+   * installed catalog metadata; fetched rows adopt the reasoning levels the
+   * runtime reports (including an explicit Off when it can disable thinking)
+   * and fill missing input modalities from the listing.
    */
   slrRuntime?: boolean | undefined
   /** Route input types for models absent from the installed catalog. */
@@ -268,12 +268,10 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
   })
   // fork(slr-runtime): the SLR Runtime catalog is empty, so fetched metadata is
   // the only source for these rows; fill fields an existing row leaves absent.
-  const slrReasoningEfforts = props.slrRuntime === true
-    ? initialReasoningEfforts(props.reasoningLevels ?? [])
-    : undefined
-  const slrDefaultEfforts = slrReasoningEfforts !== undefined && Object.keys(slrReasoningEfforts).length > 0
-    ? slrReasoningEfforts
-    : undefined
+  const slrEffortsFor = (candidate: LlmDiscoveredModel | undefined): Record<string, string | null> | undefined =>
+    props.slrRuntime === true && candidate !== undefined
+      ? discoveredReasoningEfforts(candidate.reasoning, props.reasoningLevels ?? [])
+      : undefined
   const candidateById = new Map(activeCandidates.map(candidate => [candidate.id, candidate]))
   // A kept row the user already tuned wins over the provider's own numbers.
   const keptRows = models
@@ -287,8 +285,9 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
         next['input'] = [...candidate.inputModalities]
         changed = true
       }
-      if (next['reasoningEfforts'] === undefined && slrDefaultEfforts !== undefined) {
-        next['reasoningEfforts'] = { ...slrDefaultEfforts }
+      const discovered = slrEffortsFor(candidate)
+      if (next['reasoningEfforts'] === undefined && discovered !== undefined) {
+        next['reasoningEfforts'] = { ...discovered }
         changed = true
       }
       return changed ? next : model
@@ -296,7 +295,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
   const keptIds = new Set(keptRows.map(model => textOf(model, 'id')))
   const addedRows = activeCandidates
     .filter(candidate => isPicked(candidate.id) && !keptIds.has(candidate.id))
-    .map(candidate => adopt(candidate, slrDefaultEfforts))
+    .map(candidate => adopt(candidate, slrEffortsFor(candidate)))
   // An empty list serves the whole catalog, so emptying a non-empty list
   // would restore every model instead of removing the unchecked ones.
   const emptiesList = models.length > 0 && keptRows.length === 0 && addedRows.length === 0
@@ -390,6 +389,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
             inputFallback={inputDefaults.get(textOf(model, 'id')) ?? props.defaultInput}
             inputLoading={catalogProvider !== undefined && catalog === undefined}
             reasoningLevels={props.reasoningLevels}
+            offWireValue={props.slrRuntime === true ? 'none' : undefined}
             expanded={expanded}
             disabled={disabled}
             t={t}

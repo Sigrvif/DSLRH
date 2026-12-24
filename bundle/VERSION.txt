@@ -1,3 +1,21 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.78 (2026-12-24, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  SLR Runtime reported reasoning levels (2.4.78, testing)
+                      Model discovery now reads SLR Runtime's reported
+                      reasoning_effort_levels, reasoning_effort_rejected and
+                      reasoning capability object; the Models page seeds each
+                      model's reasoningEfforts from that metadata instead of
+                      placeholder levels, mapping Off to the explicit "none"
+                      wire value when the runtime can disable thinking and
+                      keeping an On/Off pair for models with no reported
+                      levels. Ports upstream #9778 so declaring off means the
+                      model can disable reasoning, a declared off is reported
+                      as the default effort, and the protocol decides what an
+                      unnamed or Off request carries.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.77 (2026-12-24, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

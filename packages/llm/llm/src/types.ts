@@ -334,6 +334,20 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 }
 
 /**
+ * Reasoning capabilities an endpoint disclosed for one discovered model.
+ * Fields stay absent when the listing did not disclose them, so an endpoint
+ * that reports only one fact is not mistaken for one that reported none.
+ */
+export interface LlmDiscoveredReasoning {
+  /** Whether the endpoint reports the model accepts reasoning-effort selection. */
+  supportsEffort?: boolean
+  /** Effort levels the endpoint reports, in escalation order; absent means unknown. */
+  levels?: readonly string[]
+  /** Whether the endpoint reports the model can disable thinking. */
+  canDisableThinking?: boolean
+}
+
+/**
  * One model an endpoint reports about itself. Every field but the id is
  * optional because most provider listings disclose an id and nothing else;
  * a surface adopting one of these still owes the capacities its adapter needs.
@@ -349,6 +363,8 @@ export interface LlmDiscoveredModel {
   maxTokens?: number
   /** Accepted input types when disclosed by the catalog or endpoint; absent means unknown. */
   inputModalities?: readonly ModelModality[]
+  /** Reasoning capabilities when disclosed by the catalog or endpoint; absent means unknown. */
+  reasoning?: LlmDiscoveredReasoning
 }
 
 /**

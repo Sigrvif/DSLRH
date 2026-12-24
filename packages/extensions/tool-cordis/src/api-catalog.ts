@@ -7040,7 +7040,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmDiscoveredModel',
-    declaration: 'export interface LlmDiscoveredModel {\n    id: string;\n    name?: string;\n    contextWindow?: number;\n    maxTokens?: number;\n    inputModalities?: readonly ModelModality[];\n}',
+    declaration: 'export interface LlmDiscoveredModel {\n    id: string;\n    name?: string;\n    contextWindow?: number;\n    maxTokens?: number;\n    inputModalities?: readonly ModelModality[];\n    reasoning?: LlmDiscoveredReasoning;\n}',
+  },
+  {
+    name: 'LlmDiscoveredReasoning',
+    declaration: 'export interface LlmDiscoveredReasoning {\n    supportsEffort?: boolean;\n    levels?: readonly string[];\n    canDisableThinking?: boolean;\n}',
   },
   {
     name: 'LlmFailure',

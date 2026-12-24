@@ -1209,7 +1209,7 @@ describe('hand-declared providers', () => {
       path: ['providers', 'slr-runtime', 'models'],
       value: [{
         id: 'qwen.gguf',
-        reasoningEfforts: { off: null, low: 'low', medium: 'medium', high: 'high' },
+        reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' },
       }],
     }])
   })

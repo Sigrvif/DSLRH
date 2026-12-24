@@ -6,25 +6,31 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DeepSeekModelDraft } from '../src/client/DeepSeekModelsEditor.tsx'
 import { validateDeepSeekModels } from '../src/client/DeepSeekModelsEditor.tsx'
 import { ModelListEditor } from '../src/client/ModelListEditor.tsx'
-import { ModelReasoningEfforts, validateReasoningEfforts } from '../src/client/ModelReasoningEfforts.tsx'
+import {
+  discoveredReasoningEfforts, ModelReasoningEfforts, validateReasoningEfforts,
+} from '../src/client/ModelReasoningEfforts.tsx'
 import type { ModelsOperations } from '../src/client/operations.ts'
 import { en } from '../src/client/locales.ts'
 
 afterEach(cleanup)
 
 const t = (key: keyof typeof en): string => en[key]
-const DEFAULTS = { off: null, low: 'low', medium: 'medium', high: 'high' }
+const DEFAULTS = { low: 'low', medium: 'medium', high: 'high' }
 /** The levels llm-pi-ai's schema lists today. */
 const LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
 /** Render the controlled group over local state, reporting every write. */
-function renderGroup(initial: DeepSeekModelDraft, options: { disabled?: boolean; levels?: readonly string[] } = {}) {
+function renderGroup(
+  initial: DeepSeekModelDraft,
+  options: { disabled?: boolean; levels?: readonly string[]; offWireValue?: string | null } = {},
+) {
   const writes: DeepSeekModelDraft[] = []
   function Harness() {
     const [model, setModel] = useState(initial)
     return (
       <ModelReasoningEfforts
-        model={model} levels={options.levels ?? LEVELS} position={1} disabled={options.disabled ?? false} t={t}
+        model={model} levels={options.levels ?? LEVELS} offWireValue={options.offWireValue}
+        position={1} disabled={options.disabled ?? false} t={t}
         onChange={(next) => { writes.push(next); setModel(next) }}
       />
     )
@@ -67,13 +73,13 @@ describe('ModelReasoningEfforts', () => {
     expect(screen.queryByText(en.modelReasoningValueRequired)).toBeNull()
   })
 
-  it('turns on with off, low, medium, and high while keeping other fields', () => {
+  it('turns on with low, medium, and high, leaving Off to be added, while keeping other fields', () => {
     const { writes } = renderGroup({ id: 'chat', contextWindow: 131072, compat: { supportsDeveloperRole: false } })
     fireEvent.click(toggle())
     expect(writes.at(-1)).toEqual({
       id: 'chat', contextWindow: 131072, compat: { supportsDeveloperRole: false }, reasoningEfforts: DEFAULTS,
     })
-    expect(levels()).toEqual(['off', 'low', 'medium', 'high'])
+    expect(levels()).toEqual(['low', 'medium', 'high'])
   })
 
   it('removes the field when switched off and starts from the defaults when switched back on', () => {
@@ -176,11 +182,24 @@ describe('ModelReasoningEfforts', () => {
   it('offers the levels it is given, seeding only the defaults the list names', () => {
     const { efforts } = renderGroup({ id: 'gateway' }, { levels: ['off', 'low', 'high', 'ultra'] })
     fireEvent.click(toggle())
-    expect(entriesOf(efforts())).toEqual([['off', null], ['low', 'low'], ['high', 'high']])
-    expect([...select(3).options].map(option => option.value)).toEqual(['high', 'ultra'])
+    expect(entriesOf(efforts())).toEqual([['low', 'low'], ['high', 'high']])
+    expect([...select(2).options].map(option => option.value)).toEqual(['off', 'high', 'ultra'])
     fireEvent.click(add())
-    expect(levels()).toEqual(['off', 'low', 'high', 'ultra'])
+    expect(levels()).toEqual(['low', 'high', 'ultra'])
+    fireEvent.click(add())
+    expect(entriesOf(efforts())).toEqual([['low', 'low'], ['high', 'high'], ['ultra', 'ultra'], ['off', null]])
     expect(add().disabled).toBe(true)
+  })
+
+  it('uses the supplied wire value when an Off row is added', () => {
+    const { efforts } = renderGroup({ id: 'chat' }, { offWireValue: 'none' })
+    fireEvent.click(toggle())
+    fireEvent.click(add())
+    fireEvent.click(add())
+    fireEvent.click(add())
+    expect(entriesOf(efforts())).toEqual([
+      ['low', 'low'], ['medium', 'medium'], ['high', 'high'], ['xhigh', 'xhigh'], ['max', 'max'], ['off', 'none'],
+    ])
   })
 
   it('keeps a stored key the offered levels do not name', () => {
@@ -202,6 +221,39 @@ describe('ModelReasoningEfforts', () => {
     remove('high').click()
     add().click()
     expect(writes).toEqual([])
+  })
+})
+
+describe('discoveredReasoningEfforts', () => {
+  it('maps reported levels and an explicit none off', () => {
+    expect(discoveredReasoningEfforts(
+      { supportsEffort: true, levels: ['low', 'high'], canDisableThinking: true },
+      LEVELS,
+    )).toEqual({ off: 'none', low: 'low', high: 'high' })
+    expect(discoveredReasoningEfforts(
+      { supportsEffort: true, levels: ['none', 'low', 'high'] },
+      LEVELS,
+    )).toEqual({ off: 'none', low: 'low', high: 'high' })
+  })
+
+  it('uses an On/Off pair when only disabling is known', () => {
+    expect(discoveredReasoningEfforts({ supportsEffort: false, canDisableThinking: true }, LEVELS))
+      .toEqual({ off: 'none', high: 'high' })
+    expect(discoveredReasoningEfforts({ supportsEffort: false, canDisableThinking: false }, LEVELS)).toBeUndefined()
+    expect(discoveredReasoningEfforts({ supportsEffort: false, canDisableThinking: true }, ['off', 'low']))
+      .toBeUndefined()
+  })
+
+  it('keeps levels without an off when disabling is unknown', () => {
+    expect(discoveredReasoningEfforts(
+      { supportsEffort: true, levels: ['minimal', 'high'], canDisableThinking: false },
+      LEVELS,
+    )).toEqual({ minimal: 'minimal', high: 'high' })
+  })
+
+  it('returns undefined when no reasoning metadata is disclosed', () => {
+    expect(discoveredReasoningEfforts(undefined, LEVELS)).toBeUndefined()
+    expect(discoveredReasoningEfforts({ supportsEffort: true, levels: ['ultra'] }, LEVELS)).toBeUndefined()
   })
 })
 
