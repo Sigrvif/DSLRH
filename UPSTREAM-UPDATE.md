@@ -1342,3 +1342,19 @@ Upstream survey: `/run/media/veracrypt1/devpod/DSH/upstream-survey-267.tsv` (Tie
 | #10535 `d2ae5475bd` | schedule task editor title/group/label hierarchy | skipped: base lacks `TaskEditorFields` and `schedule-manual.e2e.ts`; UI differs |
 
 **Skipped from this selection:** #10535 (base-incompatible schedule editor); the rest of Tier 3 was reviewed and not selected.
+
+### 11.12 Ledger of the 2.4.73 port
+
+Upstream survey: `/run/media/veracrypt1/devpod/DSH/upstream-survey-272.md` (first-parent commits `9e7a095561..dsh-v0.4.0-alpha.1`; base stays `0.2.2-alpha.2`). `sha` is the PR merge commit. **Whole** means every hunk on a file the fork has is byte-identical to upstream; adapted hunks carry `fork(upstream-port):` and a FORK.md §2 row.
+
+| PR — `sha` | What came in | State |
+|---|---|---|
+| #10962 `b03a45a715` | workspace-change snapshots disable repository/worktree Git filters, tolerate unresolvable filters, and renormalize filtered paths in the private index | `git.ts` whole; `recorder.ts` adapted around the fork watcher/log; tests and READMEs adapted to this base |
+| #10435 `e4b22b643b` | JSONL listing skips `.dsh-mkdir-*` staging directories and tolerates vanishing project directories | source whole; tests adapted to this base's `SessionId` constructor |
+| #10721 `a7cef9f30d` | paragraph quotes stay intact when the selection crosses folded tools | source adapted only at the existing `fork(upstream-port)` marker; tests/README whole on this base |
+| #10725 `77c54cdc51` | composer plus menu stays open while typing a path and does not reopen after dismissal on focus restoration | source/tests/README whole |
+| #10791 `7d91796806` | timeout-promoted foreground shell result stays generic instead of reporting exit code 0 | source whole; tests adapted to this base's BashRow DOM; skipped the unrequested PowerShell description bypass; README adapted |
+| #11024 `7d8b794294` | system-prompt identity, runtime-context, persona, and tool-order settings apply live without restarting the plugin | adapted to this base's older SystemPrompt (no section-retirement notices; all config fields volatile; invalid tool-order updates log and keep the running order); tests/READMEs and the agent-loop-testkit schema input type adapted |
+| #10359 `2857b87fad` | `ConnectionWebSocket.send` accepts binary payloads via the platform signature | source/docs whole; no test surface |
+
+**Skipped from this selection:** #10282 `5cfadce5f9` (PTC per-tool Markdown sections: targets the newer `tool-registry-ptc` package and regenerates the PTC snapshot corpus, not a low-effort port); `7443bbab02` user-questions pause fix (this base has no `agent/paused`/`agent/resumed` API); #10937 and #10736 were not selected by the maintainer; the Tier 3 list was not selected.

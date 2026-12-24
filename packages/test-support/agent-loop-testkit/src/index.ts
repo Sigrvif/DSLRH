@@ -14,7 +14,6 @@ import SessionStore from '@deepseek-ai/dsh-session'
 import type { SessionHeader, SessionId, UserMessage } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import type { Config as SystemPromptConfig } from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import * as PtcToolExecutor from '@deepseek-ai/dsh-tool-executor-ptc'
@@ -54,7 +53,7 @@ export interface AgentLoopTestDependenciesOptions {
   /** Mount the real directory owner and a local filesystem for directory-aware tests. */
   readonly workingDirectory?: boolean
   /** Configuration for the system-prompt registry. */
-  readonly systemPrompt?: SystemPromptConfig
+  readonly systemPrompt?: NonNullable<Parameters<typeof SystemPrompt.Config>[0]>
   /** Configuration for the tool registry. */
   readonly tools?: { mode?: 'native' | 'ptc'; maxParallelSubCalls?: number }
 }

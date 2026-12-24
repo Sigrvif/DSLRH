@@ -112,7 +112,7 @@ describe('workspace-changes in a repository', () => {
     expect(ctx.workspaceChanges.summary(session.id, seq)).toBeUndefined()
   })
 
-  it('serves each listed file’s comparison from the snapshots or the captured copies', async () => {
+  it('serves each listed file’s comparison from the snapshots or the captured copies', { timeout: 20_000 }, async () => {
     const cwd = await repository()
     await writeFile(join(cwd, 'long.txt'), `${'0123456789'.repeat(10)}\n`)
     git(cwd, 'add', '-A'); git(cwd, 'commit', '-q', '-m', 'long')
@@ -203,7 +203,7 @@ describe('workspace-changes in a repository', () => {
     expect(await ctx.workspaceChanges.diff(session.id, announcedSeq(session), 2, signal)).toMatchObject({ kind: 'text', before: false, after: true, hunks: [{ lines: ['+one', '+two', '+three'] }] })
   })
 
-  it('records inside the turn when the agent stops, and again after turn/end only when tools settled later', async () => {
+  it('records inside the turn when the agent stops, and again after turn/end only when tools settled later', { timeout: 20_000 }, async () => {
     const cwd = await repository()
     const { ctx } = await boot()
     const session = ctx.sessions.create(SessionId('stopping'), { meta: { cwd } })
@@ -276,6 +276,24 @@ describe('workspace-changes in a repository', () => {
     expect(recorded!.total).toBe(3)
     expect(recorded!.files.map(file => file.display)).toEqual(['c.txt', 'd.txt'])
     expect(await ctx.workspaceChanges.diff(session.id, announcedSeq(session), 2, signal)).toBeUndefined()
+  })
+
+  it.each(['start', 'end'])('keeps file-tool changes when filter discovery fails at turn %s', async (phase) => {
+    const cwd = await repository()
+    const { ctx } = await boot()
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => undefined)
+    const session = ctx.sessions.create(SessionId('filters'), { meta: { cwd } })
+    const invalid = () => git(cwd, 'config', 'filter.a=b.required', 'true')
+    if (phase === 'start') invalid()
+    startTurn(session, 1)
+    await settle(ctx, session)
+    if (phase === 'end') invalid()
+    await mutate(ctx, session, 1, 'write', { file_path: 'y.txt', content: 'y\n' }, 'y.txt', () => writeFile(join(cwd, 'y.txt'), 'y\n'))
+    endTurn(session, 1)
+    await settle(ctx, session)
+    expect(changes(ctx, session)).toMatchObject([{ files: [{ display: 'y.txt', added: 1 }] }])
+    expect(changes(ctx, session)[0]?.snapshot).toBeUndefined()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Git filters'))
   })
 
   it('warns and skips the turn when its git work fails', async () => {

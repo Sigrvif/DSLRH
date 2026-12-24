@@ -4067,31 +4067,41 @@ export interface Config {
 
 ## `@deepseek-ai/dsh-system-prompt`
 
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
 - `source`: [`packages/core/system-prompt/src/index.ts:270`](../packages/core/system-prompt/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */
 export interface Config {
-  /** Include the fixed DeepSeek Harness identity before the deployment persona (default true). */
-  includeHarnessIdentity?: boolean
-  /** Include optional runtime-context snapshots in model history (default true); required context remains. */
-  includeRuntimeContext?: boolean
+  // fork(upstream-port): #11024 reads every config field live; section-retirement notices do not exist on this base (2.4.73).
+  /**
+   * Include the fixed DSLRH identity before the deployment persona (default true). Each assembly reads the current
+   * value; a Session that received the identity sees it removed once the value turns false.
+   */
+  includeHarnessIdentity: Volatile<boolean>
+  /**
+   * Include optional runtime-context snapshots in model history (default true); required context remains. Each
+   * assembly and refresh reads the current value, and a configuration update keeps the plugin mounted.
+   */
+  includeRuntimeContext: Volatile<boolean>
   /**
    * Deployment-wide persona prefix template before first-party guidance. A scoped section named
    * `deployment:persona-prefix` shadows it; `{{variable}}` references are strict.
    */
-  personaPrefix?: string
+  personaPrefix: Volatile<string>
   /**
    * Persona suffix template after first-party guidance. A scoped `deployment:persona-suffix`
    * section shadows it; `{{variable}}` references are strict. Defaults to empty.
    */
-  personaSuffix?: string
+  personaSuffix: Volatile<string>
   /**
    * Model-facing tool names in order, with {@link TOOL_ORDER_REST} exactly once.
    * Invalid fields fail at load and unknown names fail at assembly; known names
-   * hidden in one scope may be absent there. Omitted means lexicographic order.
+   * hidden in one scope may be absent there. Omitted or null means lexicographic
+   * order. Each assembly reads the current value; an update with a duplicate
+   * name or without the rest entry is logged and the running order stays.
    */
-  toolOrder?: string[]
+  toolOrder: Volatile<string[] | null | undefined>
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-system-prompt -->

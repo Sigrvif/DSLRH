@@ -12,7 +12,7 @@ import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import {
-  localizeTerminalCardModel, terminalCardModel, terminalFailed, terminalExitLabel,
+  isStatuslessShellCall, localizeTerminalCardModel, terminalCardModel, terminalFailed, terminalExitLabel,
 } from '../src/client/tool/models/terminal-card-model.ts'
 import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.tsx'
 import { BashRow } from '../src/client/tool/toolviews/bash-sample.tsx'
@@ -45,6 +45,9 @@ const ARGS = '{"command":"ls -la","description":"List files"}'
 const shellArgs = (over: Record<string, unknown> = {}): string => JSON.stringify({
   command: 'ls -la', description: 'List files', ...over,
 })
+
+/** The text a one-shot shell tool returns when a foreground command outlives its timeout. */
+const PROMOTED = 'partial\n[still running after 120000ms; moved to background job bash-7]'
 
 const running = (over?: Partial<StartedToolCall>): StartedToolCall => {
   const argsRaw = over?.argsRaw ?? ARGS
@@ -296,6 +299,38 @@ describe('terminalCardModel', () => {
       call: { name, argsRaw: ARGS },
       content: [{ type: 'text', text: `${notice}\nordinary output` }],
     }))).not.toBeNull()
+  })
+
+  it.each(['bash', 'pwsh'])('does not infer %s exit status from a command moved to a background job', (name) => {
+    for (const parentCallId of [undefined, 'parent']) {
+      for (const argsRaw of [ARGS, JSON.stringify({ command: 'ls -la' })]) {
+        for (const text of [
+          PROMOTED,
+          PROMOTED.slice(PROMOTED.indexOf('[')),
+          '[still running after 1500.5ms; moved to background job pwsh-0123456789abcdef]',
+        ]) {
+          const block = settled({
+            ...parentCallId === undefined ? {} : { parentCallId },
+            call: { name, argsRaw }, meta: { cwd: '/work' },
+            content: [{ type: 'text', text }],
+          })
+          expect(isStatuslessShellCall(block)).toBe(true)
+          expect(terminalCardModel(block)).toBeNull()
+        }
+      }
+    }
+    const earlierLine = settled({
+      call: { name, argsRaw: ARGS },
+      content: [{ type: 'text', text: `${PROMOTED}\nordinary output` }],
+    })
+    expect(isStatuslessShellCall(earlierLine)).toBe(false)
+    expect(terminalCardModel(earlierLine)?.card.exitCode).toBe(0)
+    const launch = settled({
+      call: { name, argsRaw: shellArgs({ run_in_background: true }) },
+      content: [{ type: 'text', text: PROMOTED }],
+    })
+    expect(isStatuslessShellCall(launch)).toBe(false)
+    expect(terminalCardModel(launch)?.card).toMatchObject({ running: false, background: true })
   })
 
   it.each(['bash', 'pwsh'])('derives %s background launch commands without treating acknowledgement as output', (name) => {
@@ -595,6 +630,20 @@ describe('BashRow terminal card', () => {
     fireEvent.click(row)
     expect(view.container.querySelector('[data-terminal]')).toBeNull()
     expect(view.container.querySelectorAll('[class*="_ioText_"]')[1]?.textContent).toBe(output)
+  })
+
+  it.each([ARGS, JSON.stringify({ command: 'ls -la' })])('expands a command moved to a background job without a completion state: %s', (argsRaw) => {
+    const view = render(<BashRow {...rowProps(settled({
+      call: { name: 'bash', argsRaw }, meta: { cwd: '/work' },
+      content: [{ type: 'text', text: PROMOTED }],
+    }))} />)
+    expect(view.container.querySelector('[data-variant="bash"]')?.getAttribute('data-state')).toBe('ok')
+    const row = view.container.querySelector('[data-sample="bash"]')!
+    expect(row.getAttribute('role')).toBe('button')
+    fireEvent.click(row)
+    expect(view.container.querySelector('[data-terminal]')).toBeNull()
+    expect(view.queryByText(t('terminal.done'))).toBeNull()
+    expect(view.getByText(PROMOTED, RAW)).toBeTruthy()
   })
 
   it.each([

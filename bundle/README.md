@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Selected upstream fixes ported (2.4.73, testing build)
+
+2.4.73 ports the approved Tier 1 fixes from later upstream releases without moving the base: changed-files snapshots disable repository and worktree Git filters and renormalize their paths in the private index, JSONL session listing skips `.dsh-mkdir-*` staging directories and tolerates vanishing project directories, paragraph quotes keep working across folded tools, the composer plus menu survives focus restoration, a foreground shell result promoted to a background job stays generic without an inferred exit status, and system-prompt settings apply live without restarting the plugin. The connection WebSocket send signature also accepts binary payloads. Ported `#10282` was skipped because the fork's older PTC package and snapshot corpus make it more than a small port; the agent-pause user-questions fix was skipped because this base has no agent pause events.
+
 ## Request-rejection retries (2.4.72, testing build)
 
 `INVALID_REQUEST` is now in the default normal retry policy's retryable codes, so provider HTTP 400/413/422 rejections — including transient rejections from provider-routing gateways such as OpenRouter or NanoGPT, where the next attempt may reach a different upstream provider — retry with the existing bounded exponential backoff instead of ending the turn. It is also published as a Settings retry-policy choice and included in the manual Continue allowlist. The error classification itself is unchanged.

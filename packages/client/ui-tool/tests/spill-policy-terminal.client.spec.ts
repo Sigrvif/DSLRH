@@ -18,7 +18,7 @@ import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { defineContentToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { describe, expect, it } from 'vitest'
-import { isSpilledShellCall, terminalCardModel } from '../src/client/tool/models/terminal-card-model.ts'
+import { isStatuslessShellCall, terminalCardModel } from '../src/client/tool/models/terminal-card-model.ts'
 
 const spillReference = {
   locator: SpillLocator('/spill/shell.txt'),
@@ -150,7 +150,7 @@ describe.each([
       expect(preview.text).toContain('HEAD')
       if (marker !== '') expect(preview.text).toContain(marker)
       expect(terminalCardModel(block)).toBeNull()
-      expect(isSpilledShellCall(block)).toBe(true)
+      expect(isStatuslessShellCall(block)).toBe(true)
     })
 
     it('keeps a notice-only result generic when no preview fits', async () => {
@@ -161,7 +161,7 @@ describe.each([
       expect(saves).toHaveLength(1)
       expect(saves[0]!.bytes).toEqual(Buffer.from(original, 'utf8'))
       expect(terminalCardModel(block)).toBeNull()
-      expect(isSpilledShellCall(block)).toBe(true)
+      expect(isStatuslessShellCall(block)).toBe(true)
     })
 
     it('retains a terminal card when the result fits without spilling', async () => {
@@ -170,7 +170,7 @@ describe.each([
       expect(saves).toHaveLength(0)
       expect(block.content).toEqual([{ type: 'text', text: original }])
       expect(terminalCardModel(block)?.card).toMatchObject({ output: 'short output', exitCode: 7 })
-      expect(isSpilledShellCall(block)).toBe(false)
+      expect(isStatuslessShellCall(block)).toBe(false)
     })
   })
 })

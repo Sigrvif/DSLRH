@@ -248,7 +248,12 @@ describe('SystemPrompt', () => {
       })
 
       const assembly = await ctx.systemPrompt.assemble()
-      expect(assembly.sections.map(section => section.name)).toEqual(['deployment:persona-prefix', 'deployment:persona-suffix'])
+      // The identity keeps its section, which renders nothing while the switch is off.
+      expect(assembly.sections.map(section => [section.name, section.text])).toEqual([
+        ['harness:identity', ''],
+        ['deployment:persona-prefix', 'You are a helpful software engineer assistant.'],
+        ['deployment:persona-suffix', ''],
+      ])
       expect(renderPrompt(assembly)).toBe('You are a helpful software engineer assistant.')
     })
 
@@ -271,11 +276,9 @@ describe('SystemPrompt', () => {
       expect(providerCalls).toBe(0)
     })
 
-    it('tolerates a schema-bypassing direct construction (persona omitted)', async () => {
-      // ctx.plugin validates + defaults the config first; a direct construction
-      // skips the schema, so the ctor's `?? ''` narrowing is what fires.
+    it('includes the identity and runtime context for a direct construction with schema defaults', async () => {
       const ctx = new Context()
-      const service = new SystemPrompt(ctx, {})
+      const service = new SystemPrompt(ctx, SystemPrompt.Config({}))
       expect(renderPrompt(await service.assemble())).toBe(IDENTITY)
     })
   })

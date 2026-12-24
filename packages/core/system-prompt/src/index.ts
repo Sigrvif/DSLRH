@@ -4,7 +4,7 @@
  * @module @deepseek-ai/dsh-system-prompt
  */
 
-import { Context, Service } from '@deepseek-ai/cordis'
+import { Context, Service, type Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { AnonymousEntries, NamedEntries, ScopedLayers, scopeTarget } from '@deepseek-ai/dsh-scope'
 import type { ScopeKey, ScopeLayer, Scoped } from '@deepseek-ai/dsh-scope'
@@ -217,8 +217,8 @@ export const TOOL_ORDER_REST = '<unlisted-tools>'
  * Validate duplicate names and the required {@link TOOL_ORDER_REST} marker.
  * Registered names are checked later because plugins have not loaded yet.
  */
-function validateToolOrder(toolOrder: string[] | undefined): string[] | undefined {
-  if (toolOrder === undefined) return undefined
+function validateToolOrder(toolOrder: readonly string[] | null | undefined): readonly string[] | undefined {
+  if (toolOrder == null) return undefined
   const seen = new Set<string>()
   for (const name of toolOrder) {
     if (seen.has(name)) throw new Error(`toolOrder lists "${name}" more than once`)
@@ -235,7 +235,7 @@ function validateToolOrder(toolOrder: string[] | undefined): string[] | undefine
  * {@link TOOL_ORDER_REST}. Unknown configured names fail; known but restricted
  * names may be absent.
  */
-function orderTools(tools: ToolSchema[], toolOrder: string[] | undefined, knownNames: ReadonlySet<string>): ToolSchema[] {
+function orderTools(tools: ToolSchema[], toolOrder: readonly string[] | undefined, knownNames: ReadonlySet<string>): ToolSchema[] {
   const reserved = tools.find(tool => tool.name === TOOL_ORDER_REST)
   if (reserved !== undefined) {
     throw new Error(`tool provider returned reserved tool name "${TOOL_ORDER_REST}" (reserved for toolOrder's rest entry)`)
@@ -268,26 +268,35 @@ function compareToolNames(a: ToolSchema, b: ToolSchema): number {
 
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */
 export interface Config {
-  /** Include the fixed DeepSeek Harness identity before the deployment persona (default true). */
-  includeHarnessIdentity?: boolean
-  /** Include optional runtime-context snapshots in model history (default true); required context remains. */
-  includeRuntimeContext?: boolean
+  // fork(upstream-port): #11024 reads every config field live; section-retirement notices do not exist on this base (2.4.73).
+  /**
+   * Include the fixed DSLRH identity before the deployment persona (default true). Each assembly reads the current
+   * value; a Session that received the identity sees it removed once the value turns false.
+   */
+  includeHarnessIdentity: Volatile<boolean>
+  /**
+   * Include optional runtime-context snapshots in model history (default true); required context remains. Each
+   * assembly and refresh reads the current value, and a configuration update keeps the plugin mounted.
+   */
+  includeRuntimeContext: Volatile<boolean>
   /**
    * Deployment-wide persona prefix template before first-party guidance. A scoped section named
    * `deployment:persona-prefix` shadows it; `{{variable}}` references are strict.
    */
-  personaPrefix?: string
+  personaPrefix: Volatile<string>
   /**
    * Persona suffix template after first-party guidance. A scoped `deployment:persona-suffix`
    * section shadows it; `{{variable}}` references are strict. Defaults to empty.
    */
-  personaSuffix?: string
+  personaSuffix: Volatile<string>
   /**
    * Model-facing tool names in order, with {@link TOOL_ORDER_REST} exactly once.
    * Invalid fields fail at load and unknown names fail at assembly; known names
-   * hidden in one scope may be absent there. Omitted means lexicographic order.
+   * hidden in one scope may be absent there. Omitted or null means lexicographic
+   * order. Each assembly reads the current value; an update with a duplicate
+   * name or without the rest entry is logged and the running order stays.
    */
-  toolOrder?: string[]
+  toolOrder: Volatile<string[] | null | undefined>
 }
 
 /**
@@ -439,45 +448,63 @@ class PromptLayer implements ScopeLayer {
 
 /** Registry service for the prompt inputs assembled before each model step. */
 export class SystemPrompt extends Service {
-  static Config: z<Config> = z.object({
-    includeHarnessIdentity: z.boolean().default(true),
-    includeRuntimeContext: z.boolean().default(true),
-    personaPrefix: z.string().default(''),
-    personaSuffix: z.string().default(''),
+  static Config = z.object({
+    includeHarnessIdentity: z.boolean().default(true).volatile(),
+    includeRuntimeContext: z.boolean().default(true).volatile(),
+    personaPrefix: z.string().default('').volatile(),
+    personaSuffix: z.string().default('').volatile(),
     // Preserve omission because an explicit empty order lacks the rest marker.
-    toolOrder: z.array(z.string()).default(undefined as unknown as string[]),
+    toolOrder: z.array(z.string()).default(undefined as unknown as string[]).volatile(),
   })
 
   private readonly layers = new ScopedLayers(
     scope => new PromptLayer(scope),
     () => { this.ctx.emit('system-prompt/change') },
   )
-  private readonly toolOrder: string[] | undefined
+  private readonly configuredToolOrder: Volatile<string[] | null | undefined>
+  /** The configured value last read, valid or not, with the last valid order. */
+  private acceptedToolOrder: { configured: readonly string[] | null | undefined; order: readonly string[] | undefined }
+  private readonly includeRuntimeContext: Volatile<boolean>
 
   constructor(ctx: Context, config: Config) {
     super(ctx, 'systemPrompt')
-    this.toolOrder = validateToolOrder(config.toolOrder)
+    this.configuredToolOrder = config.toolOrder
+    const configured = config.toolOrder.get()
+    this.acceptedToolOrder = { configured, order: validateToolOrder(configured) }
+    this.includeRuntimeContext = config.includeRuntimeContext
     // Keep harness-owned openers independent of the selected loop plugin.
-    if (config.includeHarnessIdentity ?? true) {
-      this.section({
-        name: 'harness:identity',
-        order: this.getSectionOrder('HARNESS_IDENTITY'),
-        // fork(context-editor): the model-facing identity names the fork (2.4.28).
-        text: 'You are an AI agent powered by DSLRH.',
-      })
-    }
+    this.section({
+      name: 'harness:identity',
+      order: this.getSectionOrder('HARNESS_IDENTITY'),
+      // fork(context-editor): the model-facing identity names the fork (2.4.28).
+      text: () => config.includeHarnessIdentity.get() ? 'You are an AI agent powered by DSLRH.' : '',
+    })
     this.section({
       name: PERSONA_PREFIX_SECTION,
       order: this.getSectionOrder('DEPLOYMENT_PERSONA_PREFIX'),
-      // The fallback narrows the optional input type; the schema already defaults it.
-      text: config.personaPrefix ?? '',
+      text: () => config.personaPrefix.get(),
     })
     this.section({
       name: PERSONA_SUFFIX_SECTION,
       order: this.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX'),
-      text: config.personaSuffix ?? '',
+      text: () => config.personaSuffix.get(),
     })
-    if (!(config.includeRuntimeContext ?? true)) this.suppressRuntimeContext()
+  }
+
+  /** The configured tool order, or the last valid one while the configured value is invalid. */
+  private toolOrder(): readonly string[] | undefined {
+    // A reference keeps one snapshot until the Loader commits another value.
+    const configured = this.configuredToolOrder.get()
+    if (configured === this.acceptedToolOrder.configured) return this.acceptedToolOrder.order
+    let order = this.acceptedToolOrder.order
+    try {
+      order = validateToolOrder(configured)
+    } catch (error) {
+      this.ctx.logger.warn(`toolOrder update ignored, the running order stays: ${String(error)}`)
+    }
+    // Recording a rejected value reports it once.
+    this.acceptedToolOrder = { configured, order }
+    return order
   }
 
   /**
@@ -594,7 +621,7 @@ export class SystemPrompt extends Service {
    */
   refreshContext(assembly: PromptAssembly, context: AssembleContext = {}): PromptAssembly {
     const providers = this.layers.merge(context.scope, layer => layer.contexts)
-    const suppressed = !this.layers.global.runtimeContextSuppressors.isEmpty()
+    const suppressed = !this.includeRuntimeContext.get() || !this.layers.global.runtimeContextSuppressors.isEmpty()
       || this.layers.chainLayers(context.scope).some(layer => !layer.runtimeContextSuppressors.isEmpty())
     const required = new Map([...providers].filter(([, entry]) => entry.required === true))
     const contexts: AssembledContext[] = []
@@ -627,7 +654,8 @@ export class SystemPrompt extends Service {
   async assemble(context: AssembleContext = {}): Promise<PromptAssembly> {
     const scope = context.scope
     const scopeLayers = this.layers.chainLayers(scope)
-    const runtimeContextSuppressed = !this.layers.global.runtimeContextSuppressors.isEmpty()
+    const runtimeContextSuppressed = !this.includeRuntimeContext.get()
+      || !this.layers.global.runtimeContextSuppressors.isEmpty()
       || scopeLayers.some(layer => !layer.runtimeContextSuppressors.isEmpty())
     // Scoped variables shadow globals.
     const variables: Record<string, string | undefined> = {}
@@ -678,7 +706,7 @@ export class SystemPrompt extends Service {
         if (section.complete === true) completeSection = { ...assembled }
         return assembled
       })
-    const tools = orderTools(collected, this.toolOrder, knownNames)
+    const tools = orderTools(collected, this.toolOrder(), knownNames)
     const assembly: PromptPresentation = {
       sections,
       contexts: [...contextByName.values()]
