@@ -1,3 +1,16 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.75 (2026-12-24, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Web startup probe targets local listener (2.4.75, testing)
+                      The serving-readiness probe before the Web GUI URL line
+                      and browser handoff requests the listener's own origin
+                      rather than the advertised publicUrl, so external proxy
+                      roots no longer delay startup; local TLS probe accepts
+                      the fixture certificate while the printed/opened URL
+                      keeps normal browser TLS.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.74 (2026-12-24, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

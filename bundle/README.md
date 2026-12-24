@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Web startup probe targets the local listener (2.4.75, testing build)
+
+The serving probe before the Web GUI URL line and browser handoff now requests the listener's own origin instead of the advertised public URL. External `--public-url` proxies are no longer contacted by this process during startup, so startup proceeds once the local serving pipeline answers; the printed/opened URL stays the advertised root. The fork-side web tests now match the shipped Settings button, explicit dark/light preference, default-open right sidebar, removed permission presets, CodeMirror viewer and PDF.js page DOM.
+
 ## Document preview and auxiliary models (2.4.74, testing build)
 
 The document preview now renders PDFs with a bundled PDF.js worker and displays code files through a read-only CodeMirror viewer with syntax highlighting, local search and wrap controls; markdown, text, images, HTML, Excel and Office previews keep their existing behavior. Models settings gain an **Auxiliary models** section (shared default plus per-task overrides for Session titles, translation and Auto review); the base profile carries `auxiliary-model` and `auxiliary-model-{session-title,translation,auto-review}` rows. Session titles and Auto review route through the auxiliary selection, and the translator exposes an auxiliary-model provider alongside Bing, Google and the existing DeepSeek routes. The same provider catalogue and credentials apply; no endpoint is added.

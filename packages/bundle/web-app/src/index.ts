@@ -13,6 +13,8 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process'
+import { get as httpGet, type IncomingMessage } from 'node:http'
+import { get as httpsGet } from 'node:https'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
@@ -183,22 +185,43 @@ const PROBE_ATTEMPTS = 150
 const PROBE_PAUSE_MS = 200
 const PROBE_TIMEOUT_MS = 2000
 
+// fork(web-app): probe the local listener rather than the advertised root, and
+// accept the listener's own TLS certificate; the handoff URL keeps browser TLS.
+/** Send one GET to the serving pipeline; any HTTP response settles the probe. */
+function probeOnce(url: string, timeoutMs: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url)
+    const onResponse = (response: IncomingMessage): void => {
+      response.resume()
+      resolve()
+    }
+    // Trust the listener certificate for this local readiness probe only;
+    // the printed and opened advertised URL still uses normal browser TLS.
+    const request = target.protocol === 'https:'
+      ? httpsGet(target, { rejectUnauthorized: false, timeout: timeoutMs }, onResponse)
+      : httpGet(target, { timeout: timeoutMs }, onResponse)
+    request.once('timeout', () => { request.destroy(new Error('serving probe timed out')) })
+    request.once('error', reject)
+  })
+}
+
 /**
- * Wait until the advertised root answers an HTTP request. The listener
- * accepts connections before every serving dependency has finished mounting,
- * and a browser pointed into that first window loads an empty shell. Any
- * HTTP response — including the 303/401 of the unauthenticated root — proves
- * the serving pipeline is live. Bounded: past the budget the handoff
- * proceeds anyway (the previous behavior), with a warning.
+ * Wait until the listener answers an HTTP request. The listener accepts
+ * connections before every serving dependency has finished mounting, and a
+ * browser pointed into that first window loads an empty shell. Any HTTP
+ * response — including the 303/401 of the unauthenticated root — proves the
+ * serving pipeline is live. Bounded: past the budget the handoff proceeds
+ * anyway (the previous behavior), with a warning.
  *
- * @param url - The advertised root to probe.
+ * @param url - The listener's own origin to probe; an advertised public root
+ *   may not resolve or route to this process from here.
  * @param attempts - Probe count (tests override the budget).
  * @param pauseMs - Pause between probes (tests override the budget).
  */
 async function probeServing(url: string, attempts: number = PROBE_ATTEMPTS, pauseMs: number = PROBE_PAUSE_MS): Promise<void> {
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
-      await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) })
+      await probeOnce(url, PROBE_TIMEOUT_MS)
       return
     } catch {
       if (attempt === attempts) break
@@ -276,7 +299,10 @@ export function apply(ctx: Context, config: Config): void {
         // dependency is live, and a browser pointed into that first window
         // loads an empty shell. Print and hand off only once the root
         // demonstrably answers a request.
-        await internals.probeServing(webUrl)
+        // fork(web-app): the readiness probe targets the local listener origin.
+        let probeOrigin: string | undefined
+        try { probeOrigin = connectionCtx.get('webServer')?.getOrigin() } catch { probeOrigin = undefined }
+        if (probeOrigin !== undefined) await internals.probeServing(probeOrigin)
         if (config.printUrl) {
           console.log(`dsh web: ${authenticatedUrl}`)
         }

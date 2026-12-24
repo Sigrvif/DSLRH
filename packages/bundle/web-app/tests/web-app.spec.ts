@@ -187,6 +187,31 @@ describe('web-app runtime glue', () => {
     expect(ctx.webApp.getAdvertisedUrl()).toBe('https://proxy.example:8443/web/')
   })
 
+  it('probes the listener origin rather than an advertised external public root', async () => {
+    stageDist()
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    ctx.provide('webServer', fakeHttpServer().server)
+    provideConnection(ctx)
+    provideLoader(ctx)
+    const lifecycle: string[] = []
+    internals.probeServing = async (url) => { lifecycle.push(`probe:${url}`) }
+    vi.spyOn(console, 'log').mockImplementation((message) => { lifecycle.push(`log:${String(message)}`) })
+    internals.openBrowser = vi.fn(async () => {})
+    apply(ctx, new Config({
+      openBrowser: false,
+      printUrl: true,
+      surfaceContext: false,
+      publicUrl: 'https://gateway.example/tools/dsh/',
+    }))
+    await vi.waitFor(() => {
+      expect(lifecycle).toEqual([
+        'probe:http://127.0.0.1:4567',
+        'log:dsh web: https://gateway.example/tools/dsh/?token=test-token',
+      ])
+    })
+  })
+
   it('publishes no readiness side effect when printing and browser opening are disabled', async () => {
     stageDist()
     const ctx = new Context()

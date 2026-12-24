@@ -53,6 +53,8 @@ Everything else — sessions, settings, credentials, attachments, spill fallback
 | Ambient proxies (`HTTP(S)_PROXY`…) | All outbound requests, if the env names one | Unset the env |
 | Whatever your MCP servers name (2.4.14) | stdio server child processes (any local IPC/exec they do), `streamable-http` server URLs + headers | Don't configure the server |
 
+The web startup readiness probe requests the listener's own origin (`http(s)://<bind-host>:<port>/`) before printing or opening the Web GUI URL — never the advertised `publicUrl`, which might not route back from this host. Its local TLS probe accepts the listener certificate without verification, while the printed and opened URL still uses normal browser TLS. The probe is bounded at 150 attempts with a 2 s request timeout and 200 ms pause, then warns and proceeds.
+
 There is **no version or update check** anywhere in the harness.
 
 ### Telemetry, precisely

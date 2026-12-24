@@ -46,7 +46,9 @@ class CooperativeAdapter extends LlmAdapter {
     const signal = options.signal
     if (signal === undefined) throw new Error('expected title request signal')
     await new Promise<never>((_resolve, reject) => {
-      const rejectAbort = (): void => { reject(signal.reason) }
+      const rejectAbort = (): void => {
+        reject(signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)))
+      }
       if (signal.aborted) { rejectAbort(); return }
       signal.addEventListener('abort', rejectAbort, { once: true })
     })

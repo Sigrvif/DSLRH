@@ -662,6 +662,11 @@ describe('web e2e: long Chat scroll contract', () => {
         await page.setViewportSize({ width: 1280, height: 720 })
         await page.emulateMedia({ reducedMotion: scenario.reduced ? 'reduce' : 'no-preference' })
         await openSeed(page, fixture, bodyMarker)
+        // fork(context-editor): the default-open Files rightbar narrows the
+        // transcript; collapse it so the fold's upstream geometry assumptions
+        // about content width and wrapped body height hold.
+        await page.locator('[data-rightbar-col] [data-sidebar-right-toggle]').click()
+        await expect.poll(() => page.locator('[data-sidebar-right-open]').count()).toBe(0)
         await openSettings(page, 'en')
         const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
         const timing = dialog.getByText('When to Collapse Work Details', { exact: true }).locator('../..')
@@ -717,7 +722,11 @@ describe('web e2e: long Chat scroll contract', () => {
             }, 0) }
         })
         expect(before.groupHeight).toBeGreaterThan(before.visibleHeight * 3)
-        if (scenario.bodyParagraphs === 32) expect(before.visibleSteps).toBe(0)
+        // fork(context-editor): open-by-default work-detail groups make the
+        // 18-line composer scroll the preceding work rows fully above the
+        // visible transcript, so this scenario starts with only the final body
+        // in view; the other two-paragraph variants retain visible step rows.
+        if (scenario.bodyParagraphs === 32 || scenario.name === 'large-input') expect(before.visibleSteps).toBe(0)
         else expect(before.visibleSteps).toBeGreaterThan(0)
         if (scenario.name === 'cancel-all-during-fold') {
           await openSettings(page, 'en')
@@ -1277,6 +1286,10 @@ describe('web e2e: long Chat scroll contract', () => {
       seeds: [{ fixture: HISTORY_FIXTURE, id: HISTORY_SESSION_ID }],
     }, async (world) => {
       await openSeed(world.page, HISTORY_FIXTURE, HISTORY_FIXTURE.markers.assistant(HISTORY_FIXTURE.turns))
+      // fork(context-editor): the right panel opens expanded by default; collapse
+      // it so the narrow test viewport leaves the transcript its normal gutter.
+      await world.page.locator('[data-rightbar-col] [data-sidebar-right-toggle]').click()
+      await expect.poll(() => world.page.locator('[data-sidebar-right-open]').count()).toBe(0)
       const host = world.page.locator('[data-conversation-scroll]')
       const backToBottom = world.page.getByRole('button', { name: 'Back to bottom', exact: true })
       const expectControls = async (): Promise<void> => {
@@ -1286,13 +1299,19 @@ describe('web e2e: long Chat scroll contract', () => {
           const composer = element.querySelector('[data-composer-seat]')
           if (rail === null || button === null || composer === null) return Infinity
           const viewport = element.getBoundingClientRect()
+          const column = element.querySelector('[data-chat-flow]')
+          if (column === null) return Infinity
+          const columnLeft = column.getBoundingClientRect().left
           const railBox = rail.getBoundingClientRect()
           const buttonBox = button.getBoundingClientRect()
           const composerBox = composer.getBoundingClientRect()
           const top = viewport.top + element.clientTop
           return Math.max(
             Math.abs((railBox.top + railBox.bottom) / 2 - (top + composerBox.top) / 2),
-            Math.abs(viewport.left + element.clientLeft + element.clientWidth - railBox.right - 12),
+            // fork(context-editor): #9971 puts the rail in the transcript's
+            // start gutter, 12px before the content column rather than at
+            // the conversation scrollport's far edge.
+            Math.abs(columnLeft - railBox.right - 12),
             Math.abs(composerBox.top - buttonBox.bottom - 16),
           )
         }), { timeout: 10_000 }).toBeLessThanOrEqual(GEOMETRY_TOLERANCE)
@@ -1469,7 +1488,10 @@ describe('web e2e: long Chat scroll contract', () => {
         )
         await world.page.getByRole('button', { name: 'Send message', exact: true }).click()
         const group = world.page.locator('[data-step-process]:has([data-variant="think"][data-state="running"])')
-        await group.locator('[data-process-activity]').click()
+        // fork(context-editor): tool-activity groups open by default; only the
+        // opt-in collapse preference starts them closed.
+        const activity = group.locator('[data-process-activity]')
+        if (await activity.getAttribute('aria-expanded') !== 'true') await activity.click()
         await group.locator('[data-variant="think"][data-state="running"] [data-disclosure-row]').click()
         const body = group.locator('[data-step-process-body]')
         await nextPaint(world.page)
@@ -1651,9 +1673,6 @@ describe('web e2e: long Chat scroll contract', () => {
       const readyPath = join(world.scaffold.workspaceCwd, TOOL_READY_FILE)
       const releasePath = join(world.scaffold.workspaceCwd, TOOL_RELEASE_FILE)
       await openSeed(world.page, TOOL_FIXTURE, TOOL_FIXTURE.markers.assistant(TOOL_FIXTURE.turns))
-      const resolved = await world.scaffold.ctx.sessionController.resolveAgent(TOOL_SESSION_ID)
-      if ('error' in resolved) throw resolved.error
-      world.scaffold.ctx.permissionPresets.set(resolved.agent.session, 'danger-full-access')
       const settled = world.scaffold.whenTurnSettled(60_000)
       let released = false
       try {
@@ -1755,6 +1774,10 @@ describe('web e2e: long Chat scroll contract', () => {
 
       await world.page.getByRole('tab', { name: 'Trajectory', exact: true }).click()
       await world.page.getByLabel('Trajectory timeline').waitFor({ timeout: 30_000 })
+      // fork(context-editor): collapse the default-open right panel before the
+      // narrow resize; otherwise it covers the sidebar toggle and transcript.
+      await world.page.locator('[data-rightbar-col] [data-sidebar-right-toggle]').click()
+      await expect.poll(() => world.page.locator('[data-sidebar-right-open]').count()).toBe(0)
       await world.page.setViewportSize({ width: 700, height: 900 })
       // The narrow breakpoint auto-collapses the sidebar. Re-open it because
       // this scenario switches sessions while pinning the narrow Chat scroll owner.
@@ -1768,6 +1791,11 @@ describe('web e2e: long Chat scroll contract', () => {
         RESTORE_FIXTURE_B,
         RESTORE_FIXTURE_B.markers.assistant(RESTORE_FIXTURE_B.turns),
       )
+      // fork(context-editor): B is a fresh session, so its default-open Files
+      // panel is fullscreen at this narrow width; collapse it before the next
+      // session switch uses the sidebar.
+      await world.page.locator('[data-rightbar-col] [data-sidebar-right-toggle]').click()
+      await expect.poll(() => world.page.locator('[data-sidebar-right-open]').count()).toBe(0)
       await openSeed(
         world.page,
         RESTORE_FIXTURE_A,
@@ -1851,16 +1879,35 @@ describe('web e2e: long Chat scroll contract', () => {
         return watch()
       }
       await openSeed(page, RESTORE_FIXTURE_A, RESTORE_FIXTURE_A.markers.assistant(RESTORE_FIXTURE_A.turns))
+      // fork(context-editor): fresh sessions open the Files panel expanded.
+      // Close it so opening is an observed transition, as upstream's
+      // collapsed-by-default setup started.
+      const open = await columns()
+      const closingProbe = await watchFrameTracks(page)
+      await page.locator('[data-rightbar-col] [data-sidebar-right-toggle]').click()
+      await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 10_000 }).toBe('true')
+      await expect.poll(() => frame.getAttribute('data-animating'), { timeout: 10_000 }).toBe(null)
       const closed = await columns()
+      expect(open).not.toBe(closed)
+      expect((await closingProbe()).transitions).toBeGreaterThan(0)
 
-      // The reader's own toggle eases the tracks, which also shows that the probe sees a transition.
+      // The reader's own explicit expand eases the tracks again.
       const opening = await watchFrameTracks(page)
       await page.locator('[data-sidebar-right-expand]').click()
       await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 10_000 }).toBe(null)
       await expect.poll(() => frame.getAttribute('data-animating'), { timeout: 10_000 }).toBe(null)
-      const open = await columns()
-      expect(open).not.toBe(closed)
+      expect(await columns()).toBe(open)
       expect((await opening()).transitions).toBeGreaterThan(0)
+
+      // B is a fresh session in this fork and would also open expanded; give
+      // it its own saved collapsed layout so switches restore per-session state.
+      await openSeed(page, RESTORE_FIXTURE_B, RESTORE_FIXTURE_B.markers.assistant(RESTORE_FIXTURE_B.turns))
+      await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 10_000 }).toBe(null)
+      await page.locator('[data-rightbar-col] [data-sidebar-right-toggle]').click()
+      await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 10_000 }).toBe('true')
+      await expect.poll(() => frame.getAttribute('data-animating'), { timeout: 10_000 }).toBe(null)
+      await openSeed(page, RESTORE_FIXTURE_A, RESTORE_FIXTURE_A.markers.assistant(RESTORE_FIXTURE_A.turns))
+      await expect.poll(columns, { timeout: 10_000 }).toBe(open)
 
       await wheelTranscript(page, -1_300)
       await page.getByRole('button', { name: 'Back to bottom', exact: true }).waitFor({ timeout: 10_000 })
@@ -1947,9 +1994,6 @@ describe('web e2e: long Chat scroll contract', () => {
       const readyPath = join(world.scaffold.workspaceCwd, TOOL_READY_FILE)
       const releasePath = join(world.scaffold.workspaceCwd, TOOL_RELEASE_FILE)
       await openSeed(world.page, INPUTS_FIXTURE, INPUTS_FIXTURE.markers.assistant(INPUTS_FIXTURE.turns))
-      const resolved = await world.scaffold.ctx.sessionController.resolveAgent(FLING_SESSION_ID)
-      if ('error' in resolved) throw resolved.error
-      world.scaffold.ctx.permissionPresets.set(resolved.agent.session, 'danger-full-access')
       const backToBottom = world.page.getByRole('button', { name: 'Back to bottom', exact: true })
       const settled = world.scaffold.whenTurnSettled(60_000)
       const releaseText = holdTextAfter(world, 16)
