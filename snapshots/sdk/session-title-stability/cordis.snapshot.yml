@@ -1,6 +1,12 @@
 # Main responses derive from the session fixture; auxiliary title responses use
 # the explicit replay script. The SDK waits for each accepted title before sending
 # the next human message.
+- id: auxiliary-model-session-title
+  config:
+    model:
+      provider: title-replay
+      model: title-model
+
 - id: llm-deepseek
   name: '@deepseek-ai/dsh-llm-deepseek-api-key'
   disabled: true
@@ -58,5 +64,3 @@
         maxInputBytes: 4096
         maxOutputTokens: 32
         timeoutMs: 5000
-        provider: title-replay
-        model: title-model

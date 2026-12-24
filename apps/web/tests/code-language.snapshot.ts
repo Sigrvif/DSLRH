@@ -81,9 +81,13 @@ it('replays highlighted Python stubs, PowerShell and CSV reads with their docume
         await viewer.click()
         await page.getByRole('menuitem', { name: 'Code', exact: true }).click()
       }
-      await expect.poll(() => preview.locator('[data-code-preview] .shiki span[style*="color:"]').count()).toBeGreaterThan(0)
+      const code = preview.locator('[data-code-viewer]')
+      await expect.poll(() => code.locator('.cm-line').allTextContents()).toEqual(file.text.trimEnd().split('\n'))
+      const tokens = code.locator('.cm-line span:not([data-diff-marker])')
+      if (file.name === 'table.csv') expect(await tokens.count()).toBe(0)
+      else await expect.poll(() => tokens.count()).toBeGreaterThan(0)
       expect(await preview.getByText(file.previewLang, { exact: true }).count()).toBe(1)
-      snapshots.push(`## Preview ${file.name}\n\n${await captureStableAria(page, '[data-code-preview]', scaffold.workspaceCwd)}`)
+      snapshots.push(`## Preview ${file.name}\n\n${await captureStableAria(page, '[data-code-viewer]', scaffold.workspaceCwd)}`)
       await read.locator('[data-disclosure-row]').click()
     }
     if (MODE !== 'record') await compareOrRefreshGolden(join(DIR, 'ui.expected.md'), snapshots.join('\n\n'), MODE)

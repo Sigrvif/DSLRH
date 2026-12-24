@@ -1,6 +1,12 @@
 # Keyless session-title composition. Main-agent chunks derive from session.jsonl;
 # the auxiliary route consumes replay.override.json with pacing so its accepted
 # title commits only after the main turn has closed.
+- id: auxiliary-model-session-title
+  config:
+    model:
+      provider: title-replay
+      model: title-model
+
 - id: llm-deepseek
   name: '@deepseek-ai/dsh-llm-deepseek-api-key'
   disabled: true
@@ -59,5 +65,3 @@
         maxInputBytes: 4096
         maxOutputTokens: 32
         timeoutMs: 5000
-        provider: title-replay
-        model: title-model

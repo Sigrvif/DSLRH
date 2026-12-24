@@ -479,9 +479,9 @@
   },
   "packages/client/ui-conversation/tests/conversation-assembler.client.spec.ts": {
     "4f0372ca57fb46ff69e3e5b98c4159760f3efb72debc51704a17829e7559be0e": 1,
+    "9b14928f37c22acc9250f98dffdc7d2c46e42b7eeda500d6d0b6174f284b398c": 1,
     "a7d8cc8d42e37ad5cc4882241492ac572ed8163c7fb8663180e893c7178e906f": 2,
-    "e4cebb35a6cc2bbb575d30d8dabbf41bcd0e3b0614d216d8a3f4c14a190ad340": 5,
-    "9b14928f37c22acc9250f98dffdc7d2c46e42b7eeda500d6d0b6174f284b398c": 1
+    "e4cebb35a6cc2bbb575d30d8dabbf41bcd0e3b0614d216d8a3f4c14a190ad340": 5
   },
   "packages/client/ui-conversation/tests/history-transport.perf.client.ts": {
     "4f87e6fde86dc32832b0255e38a4239e92589bbac81e5655f1ed5e1a83243b1f": 1,
@@ -620,7 +620,6 @@
     "fd6a096d3e7b6ef3e57058b9246118020d10aab852ba64f3296ba07d9e8e7116": 1
   },
   "packages/client/ui-sidebar-documentpreview/tests/fixtures.client.ts": {
-    "410ac7f98f84d730fc008a23d09f26dd5e8d329c91df6e4d8977255b07935a4c": 1,
     "5fac996b1dd9ca4a26580c92e56a82ebe711af84cb711042265e4c03d1997a17": 1,
     "bccbd200429e3147b8602a65bc06d46264a54c0318232051adeac835deaa311b": 1
   },
@@ -628,17 +627,6 @@
     "22b3974b8491b34e461c2800076ba37bdc78d803305e0a5152f7439b8393653e": 1,
     "35eac0d83b9e2deeeaa8db085d1c9b2577255350e10e4d8b801846ae5a9aab3a": 2,
     "fb9804cc2774409af6935d5a1369497b433c34cd9305cac88e3400eae0f70936": 1
-  },
-  "packages/client/ui-sidebar-documentpreview/tests/pdf-body.client.spec.tsx": {
-    "6061de0a1e01547eb1abf9d4e1b5fa79fda112fa35dda980775491123413dcce": 1,
-    "daaeb704a25654054557bac941f940572d4259209a3a942e3c361a1ff2804ca9": 1
-  },
-  "packages/client/ui-sidebar-documentpreview/tests/pdf-document.client.spec.ts": {
-    "09acce5c2c2785f021136cb1c978ffa5f510a8ef67fab5b0631c7827eef39e24": 1,
-    "5eaaa9b0cae1c04d2337ddbd27b8c74b7d12135de8f41c15979c806653411f97": 1,
-    "69036e0e0cec68ee126ff5959248d79f4fe269928ec0973d08f7ad9efc26e7da": 1,
-    "9f526d0b33661620452eae71880c53105ea9e0b2da019cf8c32db9366edcfed7": 1,
-    "d219680b7bed32e9ed8e9e23797ae4d7640f6bde64226fd6a9c69f3e878fb259": 1
   },
   "packages/client/ui-sidebar-documentpreview/tests/pdf-smoke.client.spec.ts": {
     "193e777770c611bf1005e2d5ce574b13e1469926c169812107cf091c73772c0b": 1,
@@ -792,8 +780,8 @@
   },
   "packages/context/context-editor/src/projection.ts": {
     "272a02e5f77cc1867fac86cab117455ae90ac11f696e128ffa5d66226824c2d9": 1,
-    "b7131ed146587269ea8e3dee1de6efa88d1f13a6faae370b7509d254dc7eb1a3": 1,
-    "48a99bd71f12f0af1d430ae929c9c564017e32a73ed9e807cf07e00bc89b9daa": 1
+    "48a99bd71f12f0af1d430ae929c9c564017e32a73ed9e807cf07e00bc89b9daa": 1,
+    "b7131ed146587269ea8e3dee1de6efa88d1f13a6faae370b7509d254dc7eb1a3": 1
   },
   "packages/context/context-editor/tests/capture.spec.ts": {
     "d02f496b49771be2e9b15b001128edc6cee727d4049824d20be12a4043c0e4c8": 1
