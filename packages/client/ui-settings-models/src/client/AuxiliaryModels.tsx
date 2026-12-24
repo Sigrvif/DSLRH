@@ -1,3 +1,4 @@
+// fork(upstream-port): adapted model selectors for this base's older Models page store and model catalog.
 /** Auxiliary model and reasoning choices for the active tasks in Settings. */
 import { useState, type ReactNode } from 'react'
 import type { ModelCatalog, ModelCatalogModel } from '@deepseek-ai/dsh-api-session-controller/types'

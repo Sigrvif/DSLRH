@@ -1,3 +1,4 @@
+// fork(upstream-port): upstream alpha uses useDocumentPortal; this base renders the popover through createPortal.
 /** Shared toolbar warning trigger and non-modal anchored details list. */
 import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'

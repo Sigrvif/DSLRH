@@ -1,3 +1,4 @@
+// fork(auxiliary-models): loads auxiliary task settings alongside the provider directory.
 /**
  * Models settings page store: one snapshot joining the configurable-provider
  * directory (`llm/listProviders` joined with `llm/listConfigurableProviders`),

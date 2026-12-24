@@ -1,3 +1,4 @@
+// fork(auxiliary-models): optional auxiliary task descriptors and Automatic preview in the shared model catalog.
 /** Shared projection of the live LLM registry into the browser model catalog. */
 
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'

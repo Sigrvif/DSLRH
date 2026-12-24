@@ -8,6 +8,8 @@
  * @module @deepseek-ai/dsh-experimental-auto-review
  */
 
+// fork(upstream-port): routes Auto review through the auxiliary model slot (#10847).
+
 declare module '@deepseek-ai/dsh-llm/types' {
   interface LlmRequestPurposeMap {
     'auto-review': true

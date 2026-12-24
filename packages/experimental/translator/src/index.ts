@@ -1,4 +1,5 @@
 /** Anonymous text translation with optional durable provider-independent Session results. */
+// fork(upstream-port): adds the auxiliary-model llm provider; keeps this base's DeepSeek/anonymous providers and storage.
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { TranslationProvider, TranslationRequest, TranslationSpec } from './types.ts'

@@ -1,3 +1,4 @@
+// fork(upstream-port): keeps the optional RefCallback scrollportRef bridge used by this base's image preview.
 /** Shared zoom viewport, gesture handling, anchoring, and fit-width measurement. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent,
   type ReactNode, type RefCallback } from 'react'

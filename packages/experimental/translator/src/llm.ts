@@ -1,3 +1,4 @@
+// fork(upstream-port): adapted from upstream #10847 to this base's TranslationStorage API and primary-route reader.
 /** Independent, durably audited translation through the shared auxiliary route. */
 import { addAbortListener } from 'node:events'
 import type { Context } from '@deepseek-ai/cordis'

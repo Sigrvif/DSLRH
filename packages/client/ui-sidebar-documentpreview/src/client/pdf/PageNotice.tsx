@@ -1,3 +1,4 @@
+// fork(upstream-port): adapted to this base's slot props (no document portal hook).
 /** Toolbar warning and non-modal details for PDF pages that could not be displayed. */
 import type { ReactNode } from 'react'
 import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
