@@ -1,3 +1,17 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.77 (2026-12-24, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Preserved x-log-id header for quota-reset clocks (2.4.77, testing)
+                      Provider error formatting now preserves the x-log-id
+                      response header (and timestamp-shaped request-id
+                      headers) as a [log-id=...] marker before the status
+                      trailer, so quota-reset parsing can infer the provider
+                      wall clock when the reset time names no zone. Z.AI's
+                      429 messages no longer lose their timestamped request
+                      id; errors without these headers are unchanged.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.76 (2026-12-24, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

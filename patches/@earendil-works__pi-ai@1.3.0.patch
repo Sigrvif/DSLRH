@@ -1,5 +1,5 @@
 diff --git a/dist/api/anthropic-messages.js b/dist/api/anthropic-messages.js
-index befb18b..5ad4a11 100644
+index befb18b2e7d519b3731f6355921de1cb7892c7ac..5ad4a11d0d0acd774d3e5aaeb120228954321694 100644
 --- a/dist/api/anthropic-messages.js
 +++ b/dist/api/anthropic-messages.js
 @@ -3,6 +3,7 @@ import { ANTHROPIC_FEDERATION_RULE_ID_ENV, ANTHROPIC_IDENTITY_TOKEN_FILE_ENV, AN
@@ -28,7 +28,7 @@ index befb18b..5ad4a11 100644
              stream.end();
          }
 diff --git a/dist/api/bedrock-converse-stream.js b/dist/api/bedrock-converse-stream.js
-index 6ec62d0..abe5eee 100644
+index 6ec62d045eab17f1298c39962cbada2073cb1bd3..abe5eeee081f608be3a5eb7c866684e807c0521c 100644
 --- a/dist/api/bedrock-converse-stream.js
 +++ b/dist/api/bedrock-converse-stream.js
 @@ -461,7 +461,6 @@ function handleContentBlockDelta(event, blocks, output, stream) {
@@ -40,7 +40,7 @@ index 6ec62d0..abe5eee 100644
      }
      else if (delta?.reasoningContent) {
 diff --git a/dist/api/mistral-conversations.js b/dist/api/mistral-conversations.js
-index 9038a1c..afda5ea 100644
+index 9038a1c498e0ea0d305fcfdc946455e72714683b..afda5ea6c3bed6abee984d0cb308a769636d01a7 100644
 --- a/dist/api/mistral-conversations.js
 +++ b/dist/api/mistral-conversations.js
 @@ -570,7 +570,6 @@ async function consumeChatStream(model, output, stream, mistralStream, onProvide
@@ -52,7 +52,7 @@ index 9038a1c..afda5ea 100644
                  type: "toolcall_delta",
                  contentIndex: toolBlocksByKey.get(key),
 diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
-index 0eeaffa..2e13492 100644
+index 0eeaffa968628593cf6e9f8648650149a97ed55b..2e13492cacc0babbfc4fc64c301e70c3205d3918 100644
 --- a/dist/api/openai-completions.js
 +++ b/dist/api/openai-completions.js
 @@ -449,11 +449,15 @@ export const stream = (model, context, options) => {
@@ -91,7 +91,7 @@ index 0eeaffa..2e13492 100644
                  });
              }
 diff --git a/dist/api/openai-responses-shared.js b/dist/api/openai-responses-shared.js
-index af5f042..b9f00fb 100644
+index af5f042285334542b9b39239cd9ea540916a1c32..b9f00fbe3a2ba4e7dfabfe4bcca3c54cb2d55f9f 100644
 --- a/dist/api/openai-responses-shared.js
 +++ b/dist/api/openai-responses-shared.js
 @@ -561,7 +561,6 @@ export async function processResponsesStream(openaiStream, output, stream, model
@@ -103,7 +103,7 @@ index af5f042..b9f00fb 100644
          }
          else if (event.type === "response.function_call_arguments.done") {
 diff --git a/dist/api/pi-messages.js b/dist/api/pi-messages.js
-index 7da1c45..296d131 100644
+index 7da1c45de8a106a68411cf79bec75f553534a1c7..296d131b59b1cf75f2516c39e85bba72972b2c17 100644
 --- a/dist/api/pi-messages.js
 +++ b/dist/api/pi-messages.js
 @@ -155,8 +155,6 @@ function createEventConverter(model) {
@@ -116,23 +116,72 @@ index 7da1c45..296d131 100644
              }
              case "toolcall_end":
 diff --git a/dist/utils/error-body.js b/dist/utils/error-body.js
-index f44c3c4..9241081 100644
+index f44c3c47c2ec6178836f6c56aaba24e5a9d79a1d..e798506cc0c29f2005445c73c726080e203f04fa 100644
 --- a/dist/utils/error-body.js
 +++ b/dist/utils/error-body.js
-@@ -20,14 +20,60 @@ export function normalizeProviderError(error) {
+@@ -20,14 +20,93 @@ export function normalizeProviderError(error) {
      const sdkError = error;
      const status = extractStatus(sdkError);
      const body = extractBody(sdkError);
 +    const retryAfterMs = extractRetryAfterMs(sdkError);
++    const logId = extractLogId(sdkError);
      const messageCarriesBody = body === undefined || error.message.includes(body);
      return {
          status,
          body,
 +        retryAfterMs,
++        logId,
          message: error.message,
          messageCarriesBody,
      };
  }
++/**
++ * Read one response header from an SDK error, accepting both `Headers`
++ * instances and plain header objects.
++ */
++function readHeader(error, name) {
++    const headers = error?.headers;
++    if (!headers)
++        return undefined;
++    if (typeof headers.get === "function") {
++        const value = headers.get(name);
++        return value === null || value === undefined ? undefined : value;
++    }
++    if (typeof headers === "object") {
++        const lower = name.toLowerCase();
++        for (const [key, value] of Object.entries(headers)) {
++            if (key.toLowerCase() === lower && typeof value === "string")
++                return value;
++        }
++    }
++    return undefined;
++}
++/**
++ * Extract a provider request/log id from the error's HTTP headers. Z.AI sends
++ * its timestamped log id as `x-log-id` (for example
++ * `20261224224719a0f435f6c03b4233`), which the harness uses to infer the
++ * provider wall clock when a quota reset message names a time without a zone.
++ * Fall back to request-id headers only when they carry the same timestamp
++ * prefix, so unrelated UUID request ids stay out of the error text.
++ */
++function extractLogId(error) {
++    const read = (name) => {
++        const value = readHeader(error, name);
++        return value === undefined ? undefined : value.trim();
++    };
++    const sanitize = (value) => value.slice(0, 128).replace(/[^A-Za-z0-9._:-]/g, "_");
++    const direct = read("x-log-id");
++    if (direct !== undefined && direct.length > 0)
++        return sanitize(direct);
++    for (const name of ["x-request-id", "request-id"]) {
++        const value = read(name);
++        if (value !== undefined && /^20\d{12}/.test(value))
++            return sanitize(value);
++    }
++    if (typeof error?.requestID === "string" && /^20\d{12}/.test(error.requestID.trim()))
++        return sanitize(error.requestID.trim());
++    return undefined;
++}
 +/**
 + * Extract a provider-provided retry delay in milliseconds from the error's
 + * HTTP headers, accepting both `Headers` instances and plain header objects.
@@ -140,23 +189,7 @@ index f44c3c4..9241081 100644
 + * HTTP-date); a date in the past yields no delay.
 + */
 +function extractRetryAfterMs(error) {
-+    const headers = error?.headers;
-+    if (!headers)
-+        return undefined;
-+    const read = (name) => {
-+        if (typeof headers.get === "function") {
-+            const value = headers.get(name);
-+            return value === null || value === undefined ? undefined : value;
-+        }
-+        if (typeof headers === "object") {
-+            const lower = name.toLowerCase();
-+            for (const [key, value] of Object.entries(headers)) {
-+                if (key.toLowerCase() === lower && typeof value === "string")
-+                    return value;
-+            }
-+        }
-+        return undefined;
-+    };
++    const read = (name) => readHeader(error, name);
 +    const ms = read("retry-after-ms");
 +    if (ms !== undefined) {
 +        const value = Number.parseFloat(ms);
@@ -180,7 +213,7 @@ index f44c3c4..9241081 100644
  /**
   * Probe the HTTP status, first numeric hit wins, in SDK-field order:
   * `statusCode` (Mistral) → `status` (`openai`, `@google/genai`) →
-@@ -109,12 +155,21 @@ function isPlainNonEmptyObject(value) {
+@@ -109,12 +188,23 @@ function isPlainNonEmptyObject(value) {
   * - prefix:    `"<prefix> (<status>): <body>"`
   */
  export function formatProviderError(norm, prefix) {
@@ -195,6 +228,8 @@ index f44c3c4..9241081 100644
 +    else {
 +        text = prefix !== undefined ? `${prefix} (${norm.status}): ${norm.body}` : `${norm.status}: ${norm.body}`;
 +    }
++    if (norm.logId !== undefined)
++        text = `${text} [log-id=${norm.logId}]`;
 +    const markers = [];
 +    if (norm.status !== undefined)
 +        markers.push(`status=${norm.status}`);

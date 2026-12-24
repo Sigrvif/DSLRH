@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Preserved x-log-id header for quota-reset clocks (2.4.77, testing build)
+
+Provider error messages now preserve the `x-log-id` response header (and timestamp-shaped request-id headers) as a `[log-id=…]` marker before the existing `[status=…]` trailer. Z.AI sends its timestamped request clock in `x-log-id`, so when a 429 quota message names a reset wall clock without a timezone the harness can infer the provider offset from that clock instead of discarding the header and falling back to UTC. Errors without these headers are unchanged.
+
 ## Global default retry policy (2.4.76, testing build)
 
 The Models page gains a **Default retry policy** card that edits the `llm` service's volatile `defaultRetryPolicy`. Providers without their own retry policy inherit it live on later requests, while an explicit per-provider policy still overrides it; provider cards show the inherited global mode and values in their placeholders. Z.AI routes (`zai`, `zai-coding-cn`) also default wall-clock quota-reset parsing to `Asia/Shanghai` instead of UTC, so their 429 reset delays are waited for correctly within the retry cap; an explicit profile `quotaResetTimezone` still overrides it.

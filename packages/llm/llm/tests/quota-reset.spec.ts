@@ -126,6 +126,16 @@ describe('parseQuotaResetAt', () => {
     expect(ist!.timeZone).toBe('UTC+05:30 (inferred)')
   })
 
+  it('infers the provider clock from a preserved x-log-id marker', () => {
+    const now = Date.parse('2026-12-24T13:55:00Z')
+    const message = '429: {"code":"1308","message":"Usage limit reached for 5 hour. Your limit will reset at 2026-12-24 22:37:52"} [log-id=20261224215500a0f435f6c03b4233] [status=429]'
+    const reset = parseQuotaResetAt(message, undefined, now)
+    expect(reset).toBeDefined()
+    expect(reset!.resetAtMs).toBe(Date.parse('2026-12-24T14:37:52Z'))
+    expect(reset!.delayMs).toBe(42 * 60_000 + 52_000)
+    expect(reset!.timeZone).toBe('UTC+08:00 (inferred)')
+  })
+
   it('reads Chinese reset copy', () => {
     const reset = parseQuotaResetAt('您的配额已用尽，将于 2026-11-01 02:00:00 重置。', 'Asia/Shanghai', NOW)
     expect(reset).toBeDefined()

@@ -429,6 +429,51 @@ describe('PiAiAdapter provider routing', () => {
     expect(server.paths).toEqual(['/v1/responses'])
   })
 
+  it('preserves a provider x-log-id header and infers the quota reset time from it', async () => {
+    const wall = (ms: number): string => {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Shanghai',
+        hour12: false,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }).formatToParts(ms)
+      const read = (type: string): string => parts.find(part => part.type === type)!.value
+      return `${read('year')}-${read('month')}-${read('day')} ${read('hour')}:${read('minute')}:${read('second')}`
+    }
+    const now = Date.now()
+    const logId = `${wall(now).replace(/[-: ]/g, '')}a0f435f6c03b4233`
+    const resetAt = now + (42 * 60 + 52) * 1000
+    const server = await mockServer([{
+      status: 429,
+      headers: { 'x-log-id': logId },
+      body: JSON.stringify({
+        error: {
+          code: '1308',
+          message: `Usage limit reached for 5 hour. Your limit will reset at ${wall(resetAt)}`,
+        },
+      }),
+    }])
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(LlmPiAi, {
+      providers: { openai: { apiKeyEnv: 'PI_TEST_KEY', baseURL: `${server.url}/v1` } },
+    })
+
+    const result = await assemble(ctx, { provider: 'openai', model: 'gpt-4.1', messages: [] })
+
+    expect(result.finish).toMatchObject({ kind: 'error', failure: { code: 'RATE_LIMIT' } })
+    if (result.finish.kind !== 'error') return
+    expect(result.finish.failure.message).toContain(`[log-id=${logId}]`)
+    expect(result.finish.failure.message).toContain('provider time zone: UTC+08:00 (inferred)')
+    const delay = 'providerRetryAfterMs' in result.finish.failure ? result.finish.failure.providerRetryAfterMs : undefined
+    expect(delay).toBeGreaterThanOrEqual(42 * 60_000 + 50_000)
+    expect(delay).toBeLessThanOrEqual(42 * 60_000 + 53_000)
+  })
+
   it('uses OpenAI Responses against an Azure project v1 path with its API key header', async () => {
     const server = await mockServer([{ status: 401, body: JSON.stringify({ error: { message: 'expected mock failure' } }) }])
     const ctx = new Context()
