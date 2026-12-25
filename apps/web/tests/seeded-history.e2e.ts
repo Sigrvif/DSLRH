@@ -5,8 +5,7 @@
 // events — with ZERO model calls in replay (no replay fixture; a stray stream
 // fails loud on the open llm seam). The cold session also carries keyless
 // command-row surfaces: the seeded manual `/compact` lifecycle folds into its
-// checkpoint, an Access-chip pick later runs `/permission` on the host, and
-// `/feedback` pins its expandable correlation ids. The seed is a recorded
+// checkpoint and `/feedback` pins its expandable correlation ids. The seed is a recorded
 // fixture under the same record discipline as every other: DSH_SNAPSHOT=record drives the turn
 // live through the composer (real read tool against seeded workspace files)
 // and harvests session.v3.jsonl; replay/refresh seed it cold and only render.
@@ -47,11 +46,7 @@ const UI_EXPECTED = fileURLToPath(new URL('../../../snapshots/web/seeded-history
 const UI_EXPANDED_EXPECTED = fileURLToPath(
   new URL('../../../snapshots/web/seeded-history/ui-expanded.expected.md', import.meta.url),
 )
-const THINKING_EXPECTED = join(SNAPSHOT_DIR, 'thinking-expanded.expected.md')
-// Command-row goldens over the same conversation after direct host commands.
-const COMMAND_ROW_EXPECTED = fileURLToPath(new URL('../../../snapshots/web/seeded-history/command-row.expected.md', import.meta.url))
 const FEEDBACK_ROW_EXPECTED = fileURLToPath(new URL('../../../snapshots/web/seeded-history/feedback-row.expected.md', import.meta.url))
-const FILE_PREVIEW_EXPECTED = join(SNAPSHOT_DIR, 'file-preview.expected.md')
 // The pinned-header geometry golden: a pure-CSS, user-visible behavior that
 // changes no DOM and no accessible name, so the aria goldens cannot capture it
 // (docs/testing.md, "when a snapshot test is required", still requires a
@@ -438,44 +433,6 @@ describe('web e2e: seeded history renders through cold resume', () => {
     await compareOrRefreshGolden(UI_EXPANDED_EXPECTED, expanded, MODE)
   })
 
-  // fork(context-editor): the recorded reasoning lives inside the compacted
-  // range, which Chat now hides behind its summary; the reasoning renderer is
-  // covered by ui-chat component tests.
-  it.skip('renders recorded reasoning as secondary Markdown when expanded', async () => {
-    onTestFailed(() => saveFailureShot(page, 'web-e2e-seeded-thinking'))
-    const turnProcess = page.locator('[data-turn-process]').first()
-    const wasExpanded = await turnProcess.getAttribute('aria-expanded') === 'true'
-    if (!wasExpanded) await turnProcess.click()
-    const thinking = page.locator('[data-variant="think"]').first()
-    await expandOwningTurnProcess(page, thinking)
-    const toggle = thinking.getByRole('button').first()
-    const secondarySize = await thinking.locator('[class*="summaryText"]').evaluate(element => getComputedStyle(element).fontSize)
-    await toggle.click()
-    try {
-      await thinking.locator('p').waitFor({ timeout: 10_000 })
-      const snapshot = await captureStableAria(page, '[data-variant="think"][data-expanded]', scaffold.workspaceCwd)
-      const typography = await thinking.locator('p').evaluate((paragraph, expectedSize) => {
-        const style = getComputedStyle(paragraph)
-        return {
-          secondarySize: style.fontSize === expectedSize,
-          wraps: style.whiteSpace === 'normal',
-          contained: paragraph.scrollWidth <= paragraph.clientWidth + 1,
-        }
-      }, secondarySize)
-      expect(typography).toEqual({ secondarySize: true, wraps: true, contained: true })
-      await compareOrRefreshGolden(THINKING_EXPECTED, [
-        snapshot,
-        '',
-        `- Secondary font size: ${String(typography.secondarySize)}`,
-        `- Markdown paragraph wrapping: ${String(typography.wraps)}`,
-        `- Content stays within the reasoning column: ${String(typography.contained)}`,
-      ].join('\n'), MODE)
-    } finally {
-      await toggle.click()
-      if (!wasExpanded) await turnProcess.click()
-    }
-  })
-
   it.skipIf(MODE === 'record')('omits ordinary instructions from Chat while retaining their logged content', async () => {
     const session = scaffold.ctx.sessions.get(SessionId(SEED_ID))
     if (session === undefined) throw new Error('seeded session is unavailable')
@@ -502,48 +459,6 @@ describe('web e2e: seeded history renders through cold resume', () => {
     await expect.poll(() => current.getAttribute('aria-label')).toBe(active)
     await expect.poll(async () => Math.abs(await scroller.evaluate(element => element.scrollTop) - top)).toBeLessThanOrEqual(2)
     expect(tripwire.pageErrors).toEqual([])
-  })
-
-  // fork(context-editor): tool rows inside the compacted range are hidden from
-  // Chat; the file preview surface is exercised through the Files tab below.
-  it.skip('file-path tool rows rebuilt from the cold log open the right Sidebar', async () => {
-    onTestFailed(async () => {
-      await mkdir(fileURLToPath(new URL('../../../.artifacts/screenshots/0907-2205-sidebar', import.meta.url)), { recursive: true })
-      await saveFailureShot(page, `screenshots/0907-2205-sidebar/seeded-toolrow-${process.pid}`)
-    })
-    // Interaction over cold-resumed history: read summaries are file links
-    // that open a text-preview tab in the right Sidebar (not expand-in-place).
-    // Runs after the golden capture; still zero model calls.
-    const fileLink = page.locator('[data-variant="read"] button').first()
-    await expandOwningTurnProcess(page, fileLink)
-    await fileLink.waitFor({ timeout: 10_000 })
-    const frame = page.locator('[style*="grid-template-columns"]').first()
-    expect(await frame.getAttribute('data-rightbar-collapsed')).toBe('true')
-    const column = page.locator('[data-rightbar-col]')
-    try {
-      await fileLink.click()
-      await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 5_000 }).toBe(null)
-      await expect.poll(() => column.locator('[data-dockkit-tab-title]').allTextContents(), { timeout: 5_000 }).toEqual(['a.txt'])
-      // Path label survives from the recorded args (a.txt).
-      await expect.poll(() => page.getByText('a.txt', { exact: false }).count(), { timeout: 5_000 }).toBeGreaterThan(0)
-      const path = column.locator('[data-textpreview-path]')
-      const absolutePath = join(scaffold.workspaceCwd, 'a.txt')
-      await expect.poll(() => path.textContent()).toBe(absolutePath)
-      expect(await path.getAttribute('title')).toBe(absolutePath)
-      await expect.poll(() => column.locator('[data-textpreview-line="1"]').textContent()).toBe('alpha\n')
-      await column.getByRole('button', { name: 'Show file location', exact: true }).waitFor({ timeout: 5_000 })
-      await expect.poll(() => column.locator('[data-open-path-open]').isEnabled()).toBe(true)
-      const preview = await captureStableAria(page, '[data-textpreview-state="text"]', scaffold.workspaceCwd)
-      await compareOrRefreshGolden(FILE_PREVIEW_EXPECTED, preview, MODE)
-    } finally {
-      // Later cases share this page and require the sidebar closed even after a failed assertion.
-      if (await frame.getAttribute('data-rightbar-collapsed') !== 'true') {
-        await column.locator('[data-sidebar-right-toggle]').click()
-        await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 5_000 }).toBe('true')
-      }
-      await page.getByRole('button', { name: 'Open right sidebar', exact: true }).waitFor({ state: 'visible' })
-      await page.getByRole('navigation', { name: 'Turn navigation', exact: true }).waitFor({ state: 'visible' })
-    }
   })
 
   it.skipIf(MODE === 'record')('expands the cold-resumed compact summary and pins its header while scrolling', async () => {
@@ -738,27 +653,6 @@ describe('web e2e: seeded history renders through cold resume', () => {
     if (bodyError !== undefined) throw bodyError
   })
 
-  // fork(sandbox-removal): the Access mode chip and permission presets are removed.
-  it.skip('an Access-chip switch persists its command without adding a Chat row', async () => {
-    onTestFailed(() => saveFailureShot(page, 'web-e2e-seeded-command-row'))
-    await page.getByRole('button', { name: 'Access mode, current: Workspace Write' }).click()
-    await page.getByRole('menuitem', { name: 'Read Only' }).click()
-    const access = page.getByRole('button', { name: 'Access mode, current: Read Only' })
-    await expect.poll(() => access.isEnabled(), { timeout: 10_000 }).toBe(true)
-    const row = page.locator('[data-variant="others"]').filter({ hasText: 'preset read-only' })
-    expect(await row.count()).toBe(0)
-    const agent = scaffold.ctx.agents.get(SessionId(SEED_ID))
-    if (agent === undefined) throw new Error('seeded session did not attach an agent')
-    const events = agent.session.snapshotEvents()
-    const run = events.findLast(event => event.type === 'command/run' && event.data.name === 'permission')
-    if (run?.type !== 'command/run') throw new Error('permission command was not persisted')
-    expect(events.find(event => event.type === 'command/done' && event.data.commandId === run.data.commandId)?.data)
-      .toMatchObject({ kind: 'success', text: 'preset read-only' })
-    const snapshot = (await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd))
-      .split(SEED_ID).join('{{seededId}}')
-    await compareOrRefreshGolden(COMMAND_ROW_EXPECTED, snapshot, MODE)
-  }, 60_000)
-
   it.skipIf(MODE === 'record')('reports full feedback correlation ids in an expandable two-line row', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-seeded-feedback-row'))
     const previousDshHome = process.env.DSH_HOME
@@ -930,8 +824,7 @@ describe('web e2e: seeded history renders through cold resume', () => {
     expect(tripwire.warnings).toEqual([])
     await assertFixtureInventory(REASONING_EXPECTED_DIR, ['blank-reasoning.expected.md'])
     await assertFixtureInventory(SNAPSHOT_DIR, [
-      'command-row.expected.md', 'feedback-row.expected.md', 'file-preview.expected.md',
-      'session.v3.jsonl', 'sticky-geometry.expected.md', 'thinking-expanded.expected.md',
+      'feedback-row.expected.md', 'session.v3.jsonl', 'sticky-geometry.expected.md',
       'ui.expected.md', 'ui-expanded.expected.md',
     ])
   })
