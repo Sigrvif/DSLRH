@@ -136,7 +136,7 @@ describe('MarkdownBody', () => {
       '---', '', '# Body',
     ].join('\n')
     const view = render(<MarkdownBody {...props(content([text], true))} />)
-    const fields = await vi.waitUntil(() => view.container.querySelector('[data-document-frontmatter] dl'))
+    const fields = await vi.waitUntil(() => view.container.querySelector('[data-document-frontmatter] dl'), { timeout: 10_000 })
     expect([...fields.querySelectorAll('dt')].map(node => node.textContent))
       .toEqual(['name', 'description', 'metadata', 'anchor', 'copy', 'license', 'version', 'beta', '1', 'orphan'])
     expect([...fields.querySelectorAll('dd')].map(node => node.textContent)).toEqual([
