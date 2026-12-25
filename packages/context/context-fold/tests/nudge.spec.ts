@@ -23,9 +23,11 @@ const CONFIG: ResolvedFoldConfig = {
   searchLimit: 8,
   nudgeGrowthRatio: 0.1,
   pressureNudgeRatio: 0.75,
-  nudgeAdviseRatio: 0.4,
-  nudgeInfoMaxTokens: 200000,
+  nudgeMinRatio: 0.2,
+  nudgeAdviseRatio: 0.5,
+  nudgeInfoMaxTokens: 300000,
   nudgeDemandRatio: 0.7,
+  nudgeDemandTokens: 600000,
 }
 
 const SIGNAL = new AbortController().signal
@@ -57,14 +59,16 @@ function nudges(decision: PreStepDecision): number {
 }
 
 describe('installNudge', () => {
-  it('uses a window-relative growth threshold', async () => {
+  it('does not nudge below the minimum usage floor', async () => {
     const { step } = await mounted()
     window = 1000000
     const session = plainSession('nudge-quiet')
     await step(session)
-    pressure = 99999
-    expect(nudges(await step(session))).toBe(0)
     pressure = 100000
+    expect(nudges(await step(session))).toBe(0)
+    pressure = 199999
+    expect(nudges(await step(session))).toBe(0)
+    pressure = 200000
     expect(nudges(await step(session))).toBe(1)
   })
 
@@ -72,13 +76,13 @@ describe('installNudge', () => {
     const { step } = await mounted()
     const session = plainSession('nudge-growth')
     await step(session)
-    pressure = 15000
+    pressure = 20000
     const decision = await step(session)
     expect(nudges(decision)).toBe(1)
     const text = JSON.stringify(decision.kind === 'enter' ? decision.messages : [])
     expect(text).toContain('compress')
     expect(nudges(await step(session))).toBe(0)
-    pressure = 20000
+    pressure = 21000
     expect(nudges(await step(session))).toBe(0)
   })
 
@@ -86,11 +90,11 @@ describe('installNudge', () => {
     const { step } = await mounted()
     const session = plainSession('nudge-rearm')
     await step(session)
-    pressure = 15000
-    await step(session)
-    pressure = 24999
+    pressure = 20000
+    expect(nudges(await step(session))).toBe(1)
+    pressure = 29999
     expect(nudges(await step(session))).toBe(0)
-    pressure = 25000
+    pressure = 30000
     expect(nudges(await step(session))).toBe(1)
   })
 
@@ -186,18 +190,32 @@ describe('installNudge', () => {
 
   it('stops being informational on absolute token count, not just ratio', async () => {
     const { step } = await mounted()
-    // A million-token window: 25% usage is below the advise ratio, but the
-    // absolute usage passed the informational cap, so the wording escalates -
-    // "wait until 400k" is no useful advice for a model that size.
+    // A million-token window: 30% usage is below the advise ratio, but the
+    // absolute usage reached the 300k informational cap, so the wording
+    // escalates even before half the window is used.
     window = 1000000
     const large = plainSession('nudge-tier-absolute')
     pressure = 2000
     await step(large)
-    pressure = 250000
+    pressure = 300000
     const decision = await step(large)
     const text = JSON.stringify(decision.kind === 'enter' ? decision.messages : [])
     expect(text).toContain('Consider calling compress on older consumed ranges once you no longer need them verbatim')
     expect(text).not.toContain('no action is needed yet')
+  })
+
+  it('escalates to demanding at the absolute demand token threshold', async () => {
+    const { step } = await mounted()
+    window = 1000000
+    const large = plainSession('nudge-demand-tokens')
+    pressure = 2000
+    await step(large)
+    pressure = 600000
+    const decision = await step(large)
+    expect(nudges(decision)).toBe(1)
+    const text = JSON.stringify(decision.kind === 'enter' ? decision.messages : [])
+    expect(text).toContain('Compress the oldest consumed ranges you no longer need verbatim now')
+    expect(text).not.toContain('Call compress NOW')
   })
 
   it('resets the baseline when a fold lands', async () => {
@@ -223,7 +241,7 @@ describe('installNudge', () => {
     const { step } = await mounted()
     const started = plainSession('nudge-baseline-start')
     await step(started)
-    pressure = 15000
+    pressure = 25000
     const startDecision = await step(started)
     const startText = JSON.stringify(startDecision.kind === 'enter' ? startDecision.messages : [])
     expect(startText).toContain('since this session began')
@@ -277,18 +295,18 @@ describe('installNudge', () => {
     window = 400000
     const session = plainSession('nudge-drift')
     await step(session)
-    pressure = 60000
-    await step(session) // first nudge: 60000 growth over the step-1 baseline
-    pressure = 61000
+    pressure = 100000
+    await step(session) // first nudge: 100000 growth over the step-1 baseline
+    pressure = 101000
     await step(session) // quiet: barely past the fired nudge
     // The pruner rewrote a result and estimates moved: pressure ticks down a
     // little. That is not an event - the baseline must survive it, or the
     // growth cadence goes silent for the rest of the session (the final
     // pressure is only 54500 above the drifted value, but 115000 above the
     // real one).
-    pressure = 60500
+    pressure = 100500
     await step(session)
-    pressure = 115000
+    pressure = 155000
     expect(nudges(await step(session))).toBe(1)
   })
 

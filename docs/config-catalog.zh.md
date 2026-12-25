@@ -934,10 +934,12 @@ export interface ResolvedFoldConfig {
   nudgeGrowthRatio: number
   /** Visible-context pressure fraction that arms a pressure nudge. */
   pressureNudgeRatio: number
+  /** Usage fraction below which no nudge fires. */
+  nudgeMinRatio: number
   /**
-   * Usage fraction below which a fired nudge is informational — but only
-   * while the absolute usage is also below {@link nudgeInfoMaxTokens}, so a
-   * million-token window still escalates once real token counts accumulate.
+   * Usage fraction below which a fired nudge is informational — together with
+   * {@link nudgeInfoMaxTokens}, so a million-token window still escalates once
+   * real token counts accumulate.
    */
   nudgeAdviseRatio: number
   /** Absolute usage cap (tokens) on the informational tier, independent of the window fraction. */
@@ -947,6 +949,8 @@ export interface ResolvedFoldConfig {
    * instead of suggesting it; past 0.9 the wording turns urgent.
    */
   nudgeDemandRatio: number
+  /** Absolute usage threshold (tokens) at or above which a fired nudge demands compression. */
+  nudgeDemandTokens: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-context-fold -->

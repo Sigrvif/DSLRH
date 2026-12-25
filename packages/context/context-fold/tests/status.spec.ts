@@ -12,7 +12,7 @@ import TokenMeter from '@deepseek-ai/dsh-token-meter'
 import ToolRuntime, { type ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { FoldRecord } from '../src/fold.ts'
-import { foldUsage, renderStatus } from '../src/status.ts'
+import { foldUsage, reminderTier, renderStatus } from '../src/status.ts'
 import type { FoldUsage } from '../src/status.ts'
 import { registerFoldTools, type ResolvedFoldConfig } from '../src/tools.ts'
 import { MODEL, addTurn, plainSession } from './fixtures.ts'
@@ -45,9 +45,10 @@ const USAGE: FoldUsage = {
 }
 
 const STATUS_POLICY = {
-  nudgeAdviseRatio: 0.4,
-  nudgeInfoMaxTokens: 200000,
+  nudgeAdviseRatio: 0.5,
+  nudgeInfoMaxTokens: 300000,
   nudgeDemandRatio: 0.7,
+  nudgeDemandTokens: 600000,
 }
 
 describe('renderStatus', () => {
@@ -83,6 +84,14 @@ describe('renderStatus', () => {
     const urgent = renderStatus({ ...USAGE, pressureTokens: 920000, contextWindow: 1000000 }, STATUS_POLICY)
     expect(urgent.toLowerCase()).toContain('now')
     expect(urgent).not.toContain('healthy')
+  })
+
+  it('escalates reminder tiers at either the percentage or absolute token threshold', () => {
+    expect(reminderTier(299999, 1000000, STATUS_POLICY)).toBe('informational')
+    expect(reminderTier(300000, 1000000, STATUS_POLICY)).toBe('advisory')
+    expect(reminderTier(599999, 1000000, STATUS_POLICY)).toBe('advisory')
+    expect(reminderTier(600000, 1000000, STATUS_POLICY)).toBe('demanding')
+    expect(reminderTier(900000, 1000000, STATUS_POLICY)).toBe('urgent')
   })
 
   it('shows topic previews, seq spans, signed deltas, and preserved labels in the ledger', () => {
@@ -194,9 +203,11 @@ const CONFIG: ResolvedFoldConfig = {
   searchLimit: 8,
   nudgeGrowthRatio: 0.1,
   pressureNudgeRatio: 0.75,
-  nudgeAdviseRatio: 0.4,
-  nudgeInfoMaxTokens: 200000,
+  nudgeMinRatio: 0.2,
+  nudgeAdviseRatio: 0.5,
+  nudgeInfoMaxTokens: 300000,
   nudgeDemandRatio: 0.7,
+  nudgeDemandTokens: 600000,
 }
 
 async function mounted() {

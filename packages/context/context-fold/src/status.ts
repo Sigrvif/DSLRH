@@ -12,7 +12,7 @@ import type { ResolvedFoldConfig } from './tools.ts'
 
 /** Tier thresholds shared by nudges and `acp_status`. */
 export type FoldReminderPolicy = Pick<ResolvedFoldConfig,
-  'nudgeAdviseRatio' | 'nudgeInfoMaxTokens' | 'nudgeDemandRatio'>
+  'nudgeAdviseRatio' | 'nudgeInfoMaxTokens' | 'nudgeDemandRatio' | 'nudgeDemandTokens'>
 
 /**
  * Which reminder tier applies to a measured pressure.
@@ -27,10 +27,10 @@ export function reminderTier(
   config: FoldReminderPolicy,
 ): 'informational' | 'advisory' | 'demanding' | 'urgent' {
   const ratio = pressureTokens / contextWindow
-  if (ratio < config.nudgeAdviseRatio && pressureTokens < config.nudgeInfoMaxTokens) return 'informational'
   if (ratio >= 0.9) return 'urgent'
-  if (ratio >= config.nudgeDemandRatio) return 'demanding'
-  return 'advisory'
+  if (ratio >= config.nudgeDemandRatio || pressureTokens >= config.nudgeDemandTokens) return 'demanding'
+  if (ratio >= config.nudgeAdviseRatio || pressureTokens >= config.nudgeInfoMaxTokens) return 'advisory'
+  return 'informational'
 }
 
 /** Everything acp_status and nudges report, derived live. */

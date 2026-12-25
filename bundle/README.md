@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Fold reminder timing balances small and large windows (2.4.79, testing build)
+
+Fold reminders keep their 10%-of-window growth cadence but no longer fire below 20% usage (`nudgeMinRatio`). Wording changes at whichever bound comes first: informational while usage is below 50% and under 300k tokens; advisory from either 50% or 300k; demanding from either 70% or 600k; urgent from 90%. The phrases, tokens-free line, baseline-cause reporting, and `acp_status` guidance keep their previous wording.
+
 ## SLR Runtime reported reasoning levels (2.4.78, testing build)
 
 Model discovery reads SLR Runtime's per-model reasoning metadata (`reasoning_effort_levels`, `reasoning_effort_rejected`, and the `reasoning` capability object) and carries it through the discovered-model reply. The Models page seeds each adopted SLR Runtime model's `reasoningEfforts` from that metadata instead of placeholder levels: reported levels become the offered levels (rejected levels are removed), Off maps to the explicit wire value `"none"` when the runtime can disable thinking (including its thinking-token bar), and a model with no reported levels but a working off switch gets an On/Off pair (`off: "none"`, `high: "high"`). Undisclosed levels seed nothing, and explicit declarations stay untouched. The release also ports upstream `#9778`: declaring `off` states the model can disable reasoning, pi-ai reports `off` as the default effort when the profile sets no `reasoning`, and the API protocol decides what an unnamed or Off request carries.
@@ -331,7 +335,8 @@ removed. Reminder wording now follows the usage fraction at the same
 boundaries for every window size: informational below 40% while absolute usage
 is under 200k tokens, advisory from 40%, demanding from 70%, and urgent from
 90%. The 10%-of-window growth cadence, the tokens-free line, the baseline-cause
-wording, and `acp_status`'s shared tiers are unchanged.
+wording, and `acp_status`'s shared tiers are unchanged. The 20% floor and
+300k/600k absolute token boundaries were added in 2.4.79 above.
 
 ## Workspace-change watcher is opt-in (2.4.66, testing build)
 

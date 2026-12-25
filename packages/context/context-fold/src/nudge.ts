@@ -101,6 +101,7 @@ function decide(
   if (contextWindow === undefined || contextWindow <= 0) return undefined
   const growth = pressureTokens - state.baseline
   const ratio = pressureTokens / contextWindow
+  if (ratio < config.nudgeMinRatio) return undefined
   const threshold = contextWindow * config.nudgeGrowthRatio
   const triggered = growth >= threshold || ratio >= config.pressureNudgeRatio
   if (!triggered) return undefined
@@ -124,11 +125,11 @@ function decide(
 }
 
 /**
- * The reminder's urgency follows the measured usage fraction: informational
- * while the window is mostly free AND absolute usage is small, advisory once
- * either bound is crossed, demanding past the demand ratio, and urgent from
- * 90%. The same percentages apply to every window size, so a large window
- * escalates at the same usage levels as a small one.
+ * The reminder's urgency follows measured usage: informational until either
+ * the advise ratio or the info token cap is reached, advisory until either the
+ * demand ratio or the demand token threshold is reached, and urgent from 90%.
+ * The same boundaries apply to every window size, so a large window escalates
+ * at the same usage levels as a small one.
  */
 function nudgeInstruction(tier: 'informational' | 'advisory' | 'demanding' | 'urgent', remaining: number): string {
   if (tier === 'urgent') {

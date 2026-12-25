@@ -16,13 +16,16 @@ export const Config: z<ResolvedFoldConfig> = z.object({
   // ~26k on a 262k window and 100k on a 1M window.
   nudgeGrowthRatio: z.number().default(0.1),
   pressureNudgeRatio: z.number().default(0.75),
-  // Nudge phrasing escalates with the usage fraction: informational below
-  // nudgeAdviseRatio and below nudgeInfoMaxTokens (small models otherwise fold
-  // needlessly early), advisory from there, demanding from nudgeDemandRatio,
-  // and urgent at 90%. The same percentages apply to every window size.
-  nudgeAdviseRatio: z.number().default(0.4),
-  nudgeInfoMaxTokens: z.number().step(1).default(200000),
+  // No nudge fires until usage reaches nudgeMinRatio; small models otherwise
+  // fold needlessly early on the first 10% growth step.
+  nudgeMinRatio: z.number().default(0.2),
+  // Nudge phrasing escalates with usage: informational until either
+  // nudgeAdviseRatio or nudgeInfoMaxTokens is reached, advisory until either
+  // nudgeDemandRatio or nudgeDemandTokens is reached, and urgent at 90%.
+  nudgeAdviseRatio: z.number().default(0.5),
+  nudgeInfoMaxTokens: z.number().step(1).default(300000),
   nudgeDemandRatio: z.number().default(0.7),
+  nudgeDemandTokens: z.number().step(1).default(600000),
 })
 
 /**
@@ -46,9 +49,17 @@ export function resolveConfig(input: unknown): ResolvedFoldConfig {
   if (!(resolved.pressureNudgeRatio > 0 && resolved.pressureNudgeRatio <= 1)) {
     throw new TypeError(`context-fold: pressureNudgeRatio must be positive and at most 1 (got ${String(resolved.pressureNudgeRatio)})`)
   }
+  if (!(resolved.nudgeMinRatio > 0 && resolved.nudgeMinRatio <= 1)) {
+    throw new TypeError(`context-fold: nudgeMinRatio must be positive and at most 1 (got ${String(resolved.nudgeMinRatio)})`)
+  }
   if (!Number.isSafeInteger(resolved.nudgeInfoMaxTokens) || resolved.nudgeInfoMaxTokens <= 0) {
     throw new TypeError(
       `context-fold: nudgeInfoMaxTokens must be a positive integer (got ${String(resolved.nudgeInfoMaxTokens)})`,
+    )
+  }
+  if (!Number.isSafeInteger(resolved.nudgeDemandTokens) || resolved.nudgeDemandTokens <= 0) {
+    throw new TypeError(
+      `context-fold: nudgeDemandTokens must be a positive integer (got ${String(resolved.nudgeDemandTokens)})`,
     )
   }
   return resolved

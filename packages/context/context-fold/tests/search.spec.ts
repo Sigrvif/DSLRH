@@ -120,9 +120,11 @@ const CONFIG: ResolvedFoldConfig = {
   searchLimit: 8,
   nudgeGrowthRatio: 0.1,
   pressureNudgeRatio: 0.75,
-  nudgeAdviseRatio: 0.4,
-  nudgeInfoMaxTokens: 200000,
+  nudgeMinRatio: 0.2,
+  nudgeAdviseRatio: 0.5,
+  nudgeInfoMaxTokens: 300000,
   nudgeDemandRatio: 0.7,
+  nudgeDemandTokens: 600000,
 }
 
 describe('search_context tool', () => {

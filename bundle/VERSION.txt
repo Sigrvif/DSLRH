@@ -1,3 +1,17 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.79 (2026-12-25, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Fold reminder timing balances small and large windows (2.4.79, testing)
+                      Fold reminders keep their 10%-of-window growth cadence
+                      but no longer fire below 20% usage. Wording changes at
+                      whichever bound comes first: informational while usage
+                      is below 50% and under 300k tokens; advisory from either
+                      50% or 300k; demanding from either 70% or 600k; urgent
+                      from 90%. The phrases, tokens-free line, baseline-cause
+                      reporting, and acp_status guidance keep their wording.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.78 (2026-12-24, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 
