@@ -66,7 +66,9 @@ describe('published code viewer licenses', () => {
       expect(client).not.toContain('class EditorView')
       expect(code).toContain('class EditorView')
       expect([...code.matchAll(/\bclass EditorState\b/gu)]).toHaveLength(1)
-      const codeMap = run('tar', ['-xOf', resolve(packageRoot, packed.filename), 'package/lib/client.editor.js.map'], packageRoot, task.timeout)
+      // JS maps stay out of the published tarball (fork publication policy);
+      // read the build artifact beside the packed chunk to inspect its sources.
+      const codeMap = readFileSync(`${editorChunkPath}.map`, 'utf8')
       const { sources } = JSON.parse(codeMap) as { sources: string[] }
       const bundled = (module: string): boolean => sources.some(source => source.endsWith(`/node_modules/@codemirror/${module}`))
       // The .sql suffix selects SQL, whose loader imports its grammar through a helper that every SQL dialect shares.
