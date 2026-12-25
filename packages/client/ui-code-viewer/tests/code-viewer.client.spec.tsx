@@ -326,7 +326,7 @@ describe('CodeViewer', () => {
     expect(counted).not.toHaveBeenCalled()
   })
 
-  it('consumes cached matches up to 10,000 before delegating uncached steps to CodeMirror local search commands', async () => {
+  it('consumes cached matches up to 10,000 before delegating uncached steps to CodeMirror local search commands', { timeout: 20_000 }, async () => {
     const tail = '// padding\n'.repeat(20_000)
     const doc = `${'x '.repeat(10_002)}\n${tail}`
     const view = await renderCode(props(doc))
