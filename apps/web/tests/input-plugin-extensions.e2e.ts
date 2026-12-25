@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium, type Browser } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
 import {
-  captureStableAria, compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
+  captureStableAria, collapseRightSidebar, compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage } from './support.ts'
 
@@ -27,6 +27,7 @@ async function fixture(enabled: boolean) {
 it('expands an input activity and inserts one undoable result without overwriting subsequent edits', async () => {
   const { scaffold, page, tripwire } = await fixture(true)
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
+  await collapseRightSidebar(page)
   const input = page.locator('[data-composer-input]')
   const start = page.getByRole('button', { name: 'Input activity', exact: true })
   const model = page.getByRole('button', { name: /^Select model, current/ })

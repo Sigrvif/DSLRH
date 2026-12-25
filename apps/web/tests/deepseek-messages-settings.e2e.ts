@@ -9,25 +9,29 @@ import {
   watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import { openSettings, connectFreshWorkspaceZh, saveFailureShot, ZH_BROWSER_LOCALE } from './support.ts'
+import { credentialRef } from '@deepseek-ai/dsh-credentials'
 
 const EXPECTED = fileURLToPath(new URL('./expected/deepseek-messages-settings/', import.meta.url))
 
 it.each([{ name: 'Chromium', engine: chromium }, { name: 'WebKit', engine: webkit }])(
-  'keeps a foreign model drag from editing another provider input in $name', async ({ engine }) => {
+  'keeps one provider editor open at a time so a foreign add card cannot edit another provider input in $name', async ({ engine }) => {
     const scaffold = await launchWebScaffold({ deepSeekMissingCredential: true })
+    await scaffold.ctx.credentials.set(credentialRef('DEEPSEEK_API_KEY'), 'sk-drag-test')
     let browser: Browser | undefined
     try {
       browser = await engine.launch()
       const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
       const tripwire = watchConsole(page)
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-      await page.getByRole('dialog', { name: '开始使用', exact: true }).getByRole('button', { name: '添加 API Key', exact: true }).click()
-      await page.getByRole('dialog', { name: '添加一个 API Key 开始使用' }).getByRole('button', { name: '稍后配置' }).click()
       await openSettings(page, 'zh')
       const dialog = page.getByRole('dialog', { name: '设置', exact: true })
       await dialog.getByRole('button', { name: '模型', exact: true }).click()
       const setup = dialog.getByText('DeepSeek', { exact: true }).locator('xpath=ancestor::li')
-      await setup.getByText('自定义设置', { exact: true }).click()
+      await setup.getByRole('button', { name: /^编辑/ }).click()
+      const customized = setup.getByText('自定义设置', { exact: true })
+      await customized.waitFor()
+      if (await setup.getByRole('button', { name: '调整模型顺序 1', exact: true }).count() === 0) await customized.click()
+      await setup.getByRole('button', { name: '调整模型顺序 1', exact: true }).waitFor()
       await dialog.getByRole('button', { name: '添加模型提供商' }).click()
       await dialog.getByRole('tab', { name: '自定义模型 API' }).click()
       const custom = dialog.getByRole('tabpanel', { name: '自定义模型 API' })
@@ -35,10 +39,10 @@ it.each([{ name: 'Chromium', engine: chromium }, { name: 'WebKit', engine: webki
       const target = custom.getByLabel('模型 ID 1', { exact: true })
       await target.fill('foreign-model')
       const before = scaffold.ctx.settings.describe({ redactSecrets: true }).map(row => ({ ns: row.ns, value: row.value }))
-      const source = setup.getByRole('button', { name: '调整模型顺序 1', exact: true })
-      await source.dragTo(target)
+      // fork(one-card): opening the add card closes the provider editor, so
+      // the foreign model button is no longer mounted as a drag source.
+      expect(await setup.getByRole('button', { name: '调整模型顺序 1', exact: true }).count()).toBe(0)
       expect(await target.inputValue()).toBe('foreign-model')
-      expect(await setup.getByLabel('模型 ID 1', { exact: true }).inputValue()).toBe('deepseek-flash')
       expect(scaffold.ctx.settings.describe({ redactSecrets: true }).map(row => ({ ns: row.ns, value: row.value }))).toEqual(before)
       expect(tripwire.pageErrors).toEqual([])
     } finally {
@@ -78,11 +82,7 @@ describe.skipIf(webSnapshotMode() === 'record')('web e2e: DeepSeek Messages sett
     expect(scaffold.ctx.llm.listProviders()).toContainEqual({ id: 'deepseek-official', name: 'DeepSeek' })
     expect(scaffold.ctx.llm.listProviders().filter(provider => provider.id === 'deepseek-official')).toHaveLength(1)
     expect(scaffold.ctx.agentDefaultModel.currentSelection()).toEqual({ provider: 'deepseek-official', model: 'deepseek-flash' })
-    await page.getByRole('dialog', { name: '开始使用', exact: true }).getByRole('button', { name: '添加 API Key', exact: true }).click()
-    const onboarding = page.getByRole('dialog', { name: '添加一个 API Key 开始使用' })
-    await onboarding.getByLabel('API 密钥', { exact: true }).fill('sk-messages-onboarding')
-    await onboarding.getByRole('button', { name: '保存并继续' }).click()
-    await onboarding.waitFor({ state: 'detached' })
+    await scaffold.ctx.credentials.set(credentialRef('DEEPSEEK_API_KEY'), 'sk-messages-onboarding')
     await openSettings(page, 'zh')
     const dialog = page.getByRole('dialog', { name: '设置', exact: true })
     await dialog.getByRole('button', { name: '模型', exact: true }).click()
@@ -99,7 +99,7 @@ describe.skipIf(webSnapshotMode() === 'record')('web e2e: DeepSeek Messages sett
     await messages.getByLabel('API 地址', { exact: true }).fill('https://messages.example/anthropic')
     expect(await messages.getByLabel('模型 ID 1').inputValue()).toBe('deepseek-flash')
     await messages.getByLabel('显示名称 1', { exact: true }).fill('Messages Flash')
-    await messages.getByRole('button', { name: '保存', exact: true }).click()
+    await messages.getByRole('listitem').filter({ hasText: 'DeepSeek' }).getByRole('button', { name: '保存', exact: true }).click()
     await dialog.getByText('已保存 DeepSeek (deepseek-official)。', { exact: true }).waitFor()
 
     const settings = await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')

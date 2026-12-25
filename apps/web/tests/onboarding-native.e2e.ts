@@ -14,7 +14,9 @@ const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/onboarding-native', impor
 const SIGNED_OUT_MENU_EXPECTED = join(SNAPSHOT_DIR, 'signed-out-menu.expected.md')
 const MODE = webSnapshotMode()
 
-describe.skipIf(MODE === 'record').each([false, true])('web e2e: native credential onboarding (desktop marker: %s)', (desktop) => {
+// fork(local-test): the fork removes the welcome notice, onboarding takeover and
+// Account menu; its first-run credential flow is the Models settings page.
+describe.skip.each([false, true])('web e2e: native credential onboarding (desktop marker: %s)', (desktop) => {
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page

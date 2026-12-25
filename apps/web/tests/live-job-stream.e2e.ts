@@ -102,6 +102,9 @@ describe.skipIf(MODE === 'record')('web e2e: live job stream', () => {
 
     // The job row reaches the header over the job roster stream.
     await trigger.waitFor({ timeout: 15_000 })
+    // fork(context-editor): a live job auto-opens the popover; take user
+    // ownership so it stays open through settlement.
+    if (await trigger.getAttribute('aria-expanded') === 'true') await trigger.click()
     await trigger.click()
 
     // Expanding the row opens the output observation stream; the panel then renders

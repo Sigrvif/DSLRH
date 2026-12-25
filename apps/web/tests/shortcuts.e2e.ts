@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { chromium, type Browser } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openSettings } from './support.ts'
-import { captureStableAria, compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
+import { captureStableAria, compareOrRefreshGolden, launchWebScaffold, setThemePreference, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
 
 const expected = fileURLToPath(new URL('./expected/shortcuts', import.meta.url))
 const mode = webSnapshotMode()
@@ -14,14 +14,15 @@ describe('web e2e: shortcut reference', () => {
   let browser: Browser
   beforeAll(async () => {
     scaffold = await launchWebScaffold({ developerTools: false })
+    await setThemePreference(scaffold, 'system')
     browser = await chromium.launch()
   }, 120_000)
   afterAll(async () => { await browser?.close(); await scaffold?.close() })
 
   it.each([
-    { locale: 'zh-CN', platform: 'MacIntel', title: '快捷键', accountMenu: '账号菜单', settings: '设置', view: '编辑快捷键', search: '搜索快捷键', key: 'Meta' },
-    { locale: 'en-US', platform: 'Win32', title: 'Keyboard shortcuts', accountMenu: 'Account menu', settings: 'Settings', view: 'Edit shortcuts', search: 'Search shortcuts', key: 'Control' },
-  ])('opens, searches, and restores nested focus in $locale', async ({ locale, platform, title, accountMenu, settings, view, search, key }) => {
+    { locale: 'zh-CN', platform: 'MacIntel', title: '快捷键', settings: '设置', view: '编辑快捷键', search: '搜索快捷键', key: 'Meta' },
+    { locale: 'en-US', platform: 'Win32', title: 'Keyboard shortcuts', settings: 'Settings', view: 'Edit shortcuts', search: 'Search shortcuts', key: 'Control' },
+  ])('opens, searches, and restores nested focus in $locale', async ({ locale, platform, title, settings, view, search, key }) => {
     const referenceKey = platform === 'Win32' ? 'Control+Slash' : 'Meta+Slash'
     const context = await browser.newContext({ locale, colorScheme: 'light', viewport: { width: 1440, height: 1000 } })
     try {
@@ -31,12 +32,8 @@ describe('web e2e: shortcut reference', () => {
       const console = watchConsole(page)
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
       await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
-      const trigger = page.getByRole('button', { name: accountMenu, exact: true })
-      await trigger.click()
-      const settingsItem = page.getByRole('menuitem', { name: settings, exact: true })
-      expect(await settingsItem.getAttribute('aria-keyshortcuts')).toBe(key === 'Meta' ? 'Alt+Meta+,' : 'Control+Alt+,')
-      expect(await settingsItem.innerText()).toMatch(key === 'Meta' ? /⌥\s*⌘\s*,$/ : /Ctrl\s*\+\s*Alt\s*\+\s*,$/)
-      await settingsItem.click()
+      const settingsTrigger = page.getByRole('button', { name: settings, exact: true })
+      await settingsTrigger.click()
       await page.getByRole('button', { name: view, exact: true }).click()
       const dialog = page.getByRole('dialog', { name: title, exact: true })
       await dialog.waitFor()
@@ -208,9 +205,9 @@ describe('web e2e: shortcut reference', () => {
       await page.keyboard.press(`${key}+Alt+Comma`)
       await page.getByRole('dialog', { name: settings, exact: true }).waitFor({ state: 'hidden' })
       expect(await page.getByRole('dialog').count()).toBe(0)
-      expect(await trigger.evaluate(element => element === document.activeElement)).toBe(true)
-      expect(await trigger.getAttribute('data-dsh-automatic-focus')).toBe('')
-      expect(await trigger.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none')
+      expect(await settingsTrigger.evaluate(element => element === document.activeElement)).toBe(true)
+      expect(await settingsTrigger.getAttribute('data-dsh-automatic-focus')).toBe('')
+      expect(await settingsTrigger.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none')
       await page.keyboard.press(referenceKey)
       await dialog.waitFor()
       await page.keyboard.press(`${key}+Alt+Comma`)
@@ -297,22 +294,18 @@ describe('web e2e: shortcut reference', () => {
       await page.keyboard.press(`${key}+Shift+Comma`)
       await dialog.getByRole('group').waitFor({ state: 'hidden' })
       await page.keyboard.press('Escape')
-      await trigger.click()
-      expect(await settingsItem.getAttribute('aria-keyshortcuts')).toBe(key === 'Meta' ? 'Shift+Meta+,' : 'Control+Shift+,')
-      expect(await settingsItem.innerText()).toMatch(key === 'Meta' ? /⇧\s*⌘\s*,$/ : /Ctrl\s*\+?\s*Shift\s*\+?\s*,$/)
-      await settingsItem.click()
+      await settingsTrigger.click()
       await page.getByRole('dialog', { name: settings, exact: true }).waitFor()
       await page.keyboard.press('Escape')
-      expect(await trigger.evaluate(element => element === document.activeElement)).toBe(true)
+      expect(await settingsTrigger.evaluate(element => element === document.activeElement)).toBe(true)
       await page.keyboard.press(referenceKey)
       await dialog.getByRole('button', { name: locale === 'zh-CN' ? `修改${settingsCommand}快捷键` : `Edit shortcut for ${settingsCommand}`, exact: true }).click()
       await dialog.getByRole('button', { name: locale === 'zh-CN' ? '恢复默认' : 'Restore default', exact: true }).click()
       await dialog.getByRole('group').waitFor({ state: 'hidden' })
       await page.keyboard.press('Escape')
-      await trigger.click()
-      expect(await settingsItem.getAttribute('aria-keyshortcuts')).toBe(key === 'Meta' ? 'Alt+Meta+,' : 'Control+Alt+,')
+      await settingsTrigger.click()
       await page.keyboard.press('Escape')
-      await settingsItem.waitFor({ state: 'detached' })
+      await page.getByRole('dialog', { name: settings, exact: true }).waitFor({ state: 'detached' })
       const sidebar = page.getByRole('button', { name: locale === 'zh-CN' ? '收起侧边栏' : 'Collapse sidebar', exact: true })
       expect(await sidebar.getAttribute('aria-keyshortcuts')).toBe(key === 'Meta' ? 'Alt+Meta+B' : 'Control+Alt+B')
       await page.reload({ waitUntil: 'load' })
@@ -392,7 +385,7 @@ describe('web e2e: shortcut reference', () => {
       await context.addInitScript((value) => { Object.defineProperty(navigator, 'platform', { value }) }, platform)
       const page = await context.newPage()
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-      await page.getByRole('button', { name: 'Account menu', exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Settings', exact: true }).waitFor()
       const referenceKey = `${modifier}+Slash`
       const open = async () => {
         await page.keyboard.press(referenceKey)
@@ -414,7 +407,7 @@ describe('web e2e: shortcut reference', () => {
       await page.keyboard.press(sidebarKey)
       await page.getByRole('button', { name: 'Open sidebar', exact: true }).waitFor()
       await page.reload({ waitUntil: 'load' })
-      await page.getByRole('button', { name: 'Account menu', exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Settings', exact: true }).waitFor()
       const toggleAfterReload = page.getByRole('button', { name: /^(Open|Collapse) sidebar$/ })
       await expect.poll(() => toggleAfterReload.getAttribute('aria-keyshortcuts'))
         .toBe(modifier === 'Meta' ? 'Shift+Meta+.' : 'Control+Shift+.')
@@ -429,7 +422,7 @@ describe('web e2e: shortcut reference', () => {
       await editor.getByRole('button', { name: 'Press a shortcut', exact: true }).focus()
       const other = await context.newPage()
       await other.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-      await other.getByRole('button', { name: 'Account menu', exact: true }).waitFor()
+      await other.getByRole('button', { name: 'Settings', exact: true }).waitFor()
       await other.keyboard.press(referenceKey)
       await other.getByRole('button', { name: 'Edit shortcut for Toggle left sidebar', exact: true }).click()
       await other.getByRole('button', { name: 'Remove', exact: true }).click()

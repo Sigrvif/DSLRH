@@ -131,7 +131,7 @@ it.skipIf(webSnapshotMode() === 'record').each(['inbox-first', 'transcript-first
       await page.locator('[role="treeitem"]').first().click()
       await page.locator('[role="treeitem"]').nth(1).click()
       await page.locator('[data-chat-flow-kind="user"]').first().waitFor()
-      await page.getByRole('button', { name: 'Send message', exact: true }).waitFor()
+      await page.locator('[data-composer-input]').first().waitFor({ state: 'visible' })
       const cdp = await page.context().newCDPSession(page)
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 })
       const trace: Array<{ phase: string } & Awaited<ReturnType<typeof placement>>> = []

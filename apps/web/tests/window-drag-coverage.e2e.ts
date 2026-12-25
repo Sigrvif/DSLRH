@@ -23,8 +23,8 @@ import { initialShortcutConfig } from '@deepseek-ai/dsh-client-shortcuts/protoco
 import {
   INTERACTIVE_SELECTOR, RECALL_MARK, isDraggableAt, type RegionRect,
 } from '@deepseek-ai/dsh-client-web/src/window-drag/regions.ts'
-import { launchWebScaffold, watchConsole, type WebScaffold } from './scaffold.ts'
-import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
+import { collapseRightSidebar, launchWebScaffold, watchConsole, type WebScaffold } from './scaffold.ts'
+import { connectFreshWorkspace, newEnglishPage, openSettings, saveFailureShot } from './support.ts'
 
 /** One collected box: its app-region value, whether it is interactive, and where it is. */
 interface CollectedRegion extends RegionRect {
@@ -360,6 +360,7 @@ describe('web e2e: macOS window drag coverage', () => {
     const { page, tripwire } = await desktopPage()
     try {
       await connectFreshWorkspace(page, scaffold.workspaceCwd)
+      await collapseRightSidebar(page)
       const agent = scaffold.ctx.agents.list()[0]
       if (agent === undefined) throw new Error('connected workspace did not create an Agent')
       agent.session.append('turn/start', { turn: 1 })
@@ -395,6 +396,7 @@ describe('web e2e: macOS window drag coverage', () => {
       // The sidebar column drags through its own rows (ui-sidebar), so its
       // coverage is the rows' geometry rather than a frame band's height.
       const toggle = await rectOf(page, 'button[aria-label="Collapse sidebar"]')
+      const logo = await rectOf(page, '[class*="logoRow"]')
 
       const probes: CoverageProbe[] = [
         {
@@ -441,7 +443,7 @@ describe('web e2e: macOS window drag coverage', () => {
           {
             row: 'sidebar column',
             what: 'the content run below the chrome rows',
-            at: () => [toggle.x - 40, toggle.y + toggle.height + 70],
+            at: () => [toggle.x - 40, logo.y + logo.height + 6],
             drag: false,
           },
         )
@@ -612,8 +614,7 @@ describe('web e2e: macOS window drag coverage', () => {
   it('keeps a covering overlay out of the drag surface', async () => {
     const { page, tripwire } = await desktopPage()
     try {
-      await page.getByRole('button', { name: 'Account menu', exact: true }).click()
-      await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
+      await openSettings(page, 'en')
       const dialog = page.locator('[role="dialog"]').first()
       await dialog.waitFor({ timeout: 15_000 })
       await settled(page)

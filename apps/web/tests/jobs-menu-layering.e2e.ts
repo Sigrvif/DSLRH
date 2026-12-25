@@ -11,7 +11,7 @@ import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { JobId } from '@deepseek-ai/dsh-jobs'
 import {
-  assertFixtureInventory, compareOrRefreshGolden, launchWebScaffold, seedSession,
+  assertFixtureInventory, compareOrRefreshGolden, ensureRightSidebarOpen, launchWebScaffold, seedSession,
   watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import { newEnglishPage, saveFailureShot } from './support.ts'
@@ -139,7 +139,7 @@ describe.skipIf(MODE === 'record')('web e2e: jobs menu layering', () => {
     const readyOutput = scaffold.ctx.jobs.readAt(startedJobId, 0, agent.id).chunks.map(chunk => chunk.text).join('')
     expect(readyJob.status, `${readyJob.detail ?? ''}\n${readyOutput}`).toBe('running')
 
-    await page.locator('[data-sidebar-right-expand]').click()
+    await ensureRightSidebarOpen(page)
     const column = page.locator('[data-rightbar-col]')
     await column.locator('[data-sidebar-right-guide-entry="browser"]').click()
     const address = column.getByRole('textbox', { name: 'Enter an HTTP(S) address' })
@@ -147,6 +147,20 @@ describe.skipIf(MODE === 'record')('web e2e: jobs menu layering', () => {
     await address.press('Enter')
     await page.frameLocator('[data-sidebar-browser-frame]')
       .getByRole('heading', { name: 'Jobs menu browser fixture' }).waitFor()
+
+    // fork(local-test): the fork's default right panel is 30% wide and starts
+    // right of the anchored jobs list; widen it so the list crosses the dock.
+    const grip = page.locator('[data-side="rightbar"]').first()
+    const gripBox = await grip.boundingBox()
+    if (gripBox !== null) {
+      const gx = gripBox.x + gripBox.width / 2
+      const gy = gripBox.y + gripBox.height / 2
+      await page.mouse.move(gx, gy)
+      await page.mouse.down()
+      await page.mouse.move(gx - 300, gy, { steps: 8 })
+      await page.mouse.up()
+      await expect.poll(() => column.evaluate(element => element.parentElement?.hasAttribute('data-animating'))).toBe(false)
+    }
 
     const trigger = page.getByRole('button', { name: '1 background job running', exact: true })
     await trigger.waitFor({ timeout: 15_000 })

@@ -6,13 +6,15 @@
     - text: /
     - 'button "Switch subagent: example editor"': example editor
   - button "More actions"
-  - button "Open right sidebar"
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
+    - tab "Context"
   - button "More conversation views"
 - text: Give one concrete event sourcing example. {{clock}}
 - button "Copy"
+- button "Edit & resend"
+- button "Branch into a new conversation"
 - status: Completed
 - button "Completed in {{duration}}" [disabled]
 - status:

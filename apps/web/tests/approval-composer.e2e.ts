@@ -32,7 +32,9 @@ const PROMPT = `Write a file named notes.txt in the workspace containing exactly
 /** Draft used to measure the composer's own text cap: enough lines to pass it. */
 const CAP_PROBE = Array.from({ length: 40 }, (_, index) => `line ${index}`).join('\n')
 
-describe.each(MODE === 'record' ? ['button'] as const : ['button', 'keyboard'] as const)('web e2e: approval takeover through %s', (method) => {
+// fork(sandbox-removal): approval takeover was driven by the removed Read Only
+// permission preset and sandbox escalation; the panel has no trigger here.
+describe.skip.each(MODE === 'record' ? ['button'] as const : ['button', 'keyboard'] as const)('web e2e: approval takeover through %s (fork: sandbox removed)', (method) => {
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page

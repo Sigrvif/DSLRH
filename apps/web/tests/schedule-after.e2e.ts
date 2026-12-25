@@ -939,6 +939,15 @@ describe.skipIf(MODE === 'record')('web e2e: active Schedule catalog', () => {
     await page.getByRole('navigation', { name: 'Session hierarchy' })
       .getByText(CATALOG_TITLE, { exact: true }).waitFor({ timeout: 15_000 })
 
+    // The fork opens the right sidebar by default; collapse it so the header
+    // trigger sits at the viewport's right edge and the popover must clamp.
+    const frame = page.locator('[style*="grid-template-columns"]').first()
+    if (await frame.getAttribute('data-rightbar-collapsed') !== 'true') {
+      const toggle = page.locator('[data-sidebar-right-toggle]').first()
+      if (await toggle.count() > 0) await toggle.click()
+      await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 5_000 }).toBe('true')
+    }
+
     const trigger = page.getByRole('button', { name: '3 reminders' })
     await trigger.waitFor({ timeout: 15_000 })
     await trigger.click()

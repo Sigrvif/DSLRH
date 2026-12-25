@@ -11,7 +11,7 @@ import { SessionId } from '@deepseek-ai/dsh-session'
 import { formatSessionReferenceMention } from '@deepseek-ai/dsh-session-reference'
 import { formatQuoteText } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
-  assertFixtureInventory, captureStableAria, compareOrRefreshGolden, launchWebScaffold,
+  assertFixtureInventory, captureStableAria, collapseRightSidebar, compareOrRefreshGolden, launchWebScaffold,
   parseSeedFixture, renderSeedFixture, seedSession, selectedSessionFixture, watchConsole, webSnapshotMode,
   type WebScaffold,
 } from './scaffold.ts'
@@ -328,10 +328,12 @@ describe.skipIf(MODE === 'record')('web e2e: rich-text quotes', () => {
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
+    await collapseRightSidebar(page)
     const group = page.getByRole('treeitem', { name: /Ungrouped/ })
     await group.waitFor({ timeout: 15_000 })
     if (await group.getAttribute('aria-expanded') !== 'true') await group.click()
     await openQuoteSession(page)
+    await collapseRightSidebar(page)
   }, 120_000)
 
   afterAll(async () => {

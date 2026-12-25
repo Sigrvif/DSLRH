@@ -82,7 +82,7 @@ describe('web e2e: recommended multi-select options', () => {
       .flatMap(event => event.data.message.content.filter(item => item.type === 'text').map(item => item.text))
       .at(-1)
     expect(JSON.parse(answerText ?? '')).toEqual({
-      answers: [{ id: 'checks', selected: ['Unit tests (Recommended)', 'Type check (Recommended)'] }],
+      answers: [{ id: 'checks', selected: ['Unit tests', 'Type check'] }],
     })
     await expect.poll(() => page.getByText('DONE', { exact: true }).count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(1)
     expect(tripwire.pageErrors).toEqual([])

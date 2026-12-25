@@ -105,7 +105,7 @@ it.each([
       }
       expect(await card.getByRole('button', { name: 'Inspect', exact: true }).count()).toBe(1)
       for (const colorScheme of ['light', 'dark'] as const) {
-        await page.emulateMedia({ colorScheme })
+        await scaffold.ctx.settings.update('ui-theme', { preference: colorScheme })
         await expect.poll(() => page.locator('body').evaluate(element => element.hasAttribute('data-ds-dark-theme'))).toBe(colorScheme === 'dark')
         for (const width of ['', '380px', '']) {
           await card.evaluate((element, value) => { element.style.width = value }, width)
@@ -128,7 +128,6 @@ it.each([
         }
         await card.evaluate((element) => { element.style.width = '' })
       }
-      await page.emulateMedia({ colorScheme: null })
       const expected = fileURLToPath(new URL(`./expected/shell-command-details/${name}.expected.md`, import.meta.url))
       await compareOrRefreshGolden(expected,
         await captureStableAria(page, '[data-chat-call-id="shell-command-details-background"]', scaffold.workspaceCwd), webSnapshotMode())
@@ -205,7 +204,7 @@ it.each([
           await scaffold.ctx.sessions.flush(session)
         }
         for (const colorScheme of ['light', 'dark'] as const) {
-          await page.emulateMedia({ colorScheme })
+          await scaffold.ctx.settings.update('ui-theme', { preference: colorScheme })
           await expect.poll(() => page.locator('body').evaluate(element =>
             element.hasAttribute('data-ds-dark-theme'))).toBe(colorScheme === 'dark')
           if (background && state === 'done') {

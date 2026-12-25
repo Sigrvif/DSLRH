@@ -60,7 +60,8 @@ function callArgs(event: Extract<SessionEvent, { type: 'tool/call' }>): Record<s
   return JSON.parse(event.data.arguments) as Record<string, unknown>
 }
 
-describe('web e2e: current sandbox policy reaches the model before tools', () => {
+// fork(sandbox-removal): sandbox permission presets are unmounted in this fork.
+describe.skip('web e2e: current sandbox policy reaches the model before tools', () => {
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page

@@ -26,7 +26,9 @@ const AUTO_CONFIRMATION_EXPECTED = join(SNAPSHOT_DIR, 'auto-confirmation.expecte
 const UI_EXPECTED = join(SNAPSHOT_DIR, 'ui.expected.md')
 const MODE = webSnapshotMode()
 
-describe('web e2e: experimental Auto and Full access confirmation', () => {
+// fork(sandbox-removal): permission presets and the access-mode pickers are
+// not mounted in this fork; the sandbox/approval UI is gone.
+describe.skip('web e2e: experimental Auto and Full access confirmation (fork: permission presets removed)', () => {
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page
@@ -282,7 +284,7 @@ describe('web e2e: experimental Auto and Full access confirmation', () => {
 })
 
 
-describe('web e2e: default permission choices', () => {
+describe.skip('web e2e: default permission choices (fork: permission presets removed)', () => {
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page

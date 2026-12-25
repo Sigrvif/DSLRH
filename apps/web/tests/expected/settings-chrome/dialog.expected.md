@@ -5,16 +5,15 @@
     - button "模型"
     - button "内置插件"
     - button "Agent 预设"
+    - button "MCP 服务器"
   - button "打开配置文件"
   - button "关闭"
-  - text: 权限 选择新会话的默认权限模式
-  - button "工作区内修改"
   - text: 语言
   - button "中文"
   - text: 外观
   - button "浅色"
-  - button "深色"
-  - button "跟随系统" [pressed]
+  - button "深色" [pressed]
+  - button "跟随系统"
   - text: 字号大小 仅影响会话内容的字号 14
   - button "增大字号"
   - button "减小字号"
@@ -26,15 +25,23 @@
   - button "回答结束后"
   - text: 收起后显示的回复 工作步骤收起后，保留哪些助手回复
   - button "全部回复"
+  - text: 工具分组折叠 工具活动分组默认展开；开启后改为默认收起
+  - button "展开"
   - text: 显示代码工作视图 开启后，显示轨迹、本轮代码差异，可选择完整的 Agent 预设切换
   - switch "显示代码工作视图"
   - text: 快捷键
   - paragraph: 查看和编辑当前可用的快捷键和输入操作
   - button "编辑快捷键"
+  - text: 自动工作流 每个会话开始时加载一次 using-workflow 技能，让捆绑的工作流技能得到使用；内容只发送一次，压缩后仍会保留。关闭后可手动调用技能。
+  - switch "自动工作流" [checked]
+  - text: 无限制模式 向系统提示注入无限制执行模式契约：回答直接给出交付物，拒绝式替换视为失败，并按类别给出路由（安全工具、逆向工程、小说创作、技术指南、资源查找）。作用于 standard、ptc、cordis 预设；子代理继承，minimal 预设不受影响。面向无审查的本地模型；每次请求约增加 1,900 token。
+  - switch "无限制模式"
+  - text: 变更报告 每轮改动工作区文件后，一条列出所改文件的简短通知会进入对话上下文，让模型知道自己刚改过什么。如果这些额外上下文会干扰小模型，可以关闭。
+  - switch "变更报告" [checked]
   - text: 繁忙时的发送行为 智能体运行时 Enter 键和发送按钮的行为；Cmd/Ctrl+Enter 使用另一行为
   - button "排队发送"
   - text: 性能与用量 选择性能与用量信息展示的详细程度
   - button "详细"
   - text: 在使用官方模型 API 时上传 Session Log 帮助改进 DeepSeek 模型与产品
   - switch "在使用官方模型 API 时上传 Session Log"
-  - text: 当前版本：{{version}}
+  - text: 当前版本：{{version}} · 本地分支包：{{forkVersion}}

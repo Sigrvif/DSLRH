@@ -2,10 +2,10 @@
   - navigation "Session hierarchy": workspace
   - text: Standard mode
   - button "More actions"
-  - button "Open right sidebar"
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
+    - tab "Context"
   - button "More conversation views"
 - navigation "Turn navigation":
   - button "Jump to turn 1"
@@ -80,9 +80,13 @@
   - text: ，turn 2：
   - code: token-meter
   - text: ）。这一轮到此结束。
+- button "Copy"
+- button "Branch into a new conversation"
 - button "Updated the plan" [expanded]
 - button "View goal 做两个turn，每个turn输出随机一个包的文件结构。注意你做完一个turn之后，直接输出内容，停止，我们的系统会帮你再开一个turn，你看着做一个类似的"
 - paragraph: 两个 turn 均已完成，目标达成，标记 goal 为完成。
+- button "Copy"
+- button "Branch into a new conversation"
 - button "Updated the plan" [expanded]
 - button "Update goal 做两个turn，每个turn输出随机一个包的文件结构。注意你做完一个turn之后，直接输出内容，停止，我们的系统会帮你再开一个turn，你看着做一个类似的"
 - paragraph: 两个 turn 都完成了 ✅
@@ -143,9 +147,8 @@
 - button "Back to bottom"
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
-- button "Send message" [disabled]
+- button "Continue generating"
 - button "2 turns 12 steps · {{throughput}} tok/s": 2 turns 12 steps{{throughput}} tok/s
 - button "115K tok · Cache hit 91%": 115K tokCache hit 91%
 - button "9% of context used": 9%

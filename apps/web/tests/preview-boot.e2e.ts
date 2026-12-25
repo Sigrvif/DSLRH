@@ -34,6 +34,14 @@ import { chromium } from 'playwright'
 import type { Browser, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import { OPTIONAL_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
+// fork(sandbox-removal): these optional bundles require the removed sandbox,
+// permission presets, or PTC runtime, so they cannot activate in the fork.
+const FORK_UNMOUNTED_OPTIONAL_BUNDLES = new Set([
+  '@deepseek-ai/dsh-experimental-auto-review',
+  '@deepseek-ai/dsh-experimental-forge-bundle',
+  '@deepseek-ai/dsh-experimental-ralph-bundle',
+  '@deepseek-ai/dsh-experimental-tool-worktree',
+])
 import {
   packPreviewFixture, packRepositoryImage, previewFixtures, WRAPPER_CONTRACT,
 } from '@deepseek-ai/dsh-experimental-webworker-packer'
@@ -346,15 +354,8 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     // report the older one.
     expect(bootLine).toContain(`image lowering=${WRAPPER_CONTRACT}`)
     expect(bootLine).toContain('data overlays=1')
-    // The versioned notice is the seeded preview's first stable interactive
-    // surface after the startup chain completes over the tunnel.
-    const continueButton = page.getByRole('button', { name: 'Continue' })
-    await continueButton.waitFor({ timeout: HERO_TIMEOUT_MS })
-    await continueButton.click()
-    await page.getByRole('button', { name: 'Add API Key', exact: true }).click()
-    const configureLater = page.getByRole('button', { name: 'Configure later' })
-    await configureLater.waitFor({ timeout: 30_000 })
-    await configureLater.click()
+    // fork(local-test): the fork ships no onboarding/welcome chain; the seeded
+    // preview opens directly on the live composer.
     await page.locator('[data-composer-input][data-placeholder="Describe what you want to build, / commands, @ files or sessions"]')
       .waitFor({ timeout: 30_000 })
 
@@ -419,16 +420,18 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
       const settings = await remote<{ writable: boolean; namespaces: Setting[] }>(
         'settings/describe', {},
       )
-      const shell = settings.namespaces.find(namespace => namespace.ns === 'bash-sandbox')
-      if (shell === undefined) throw new Error('settings/describe omitted the bash-sandbox namespace')
+      // fork(sandbox-removal): the bash-sandbox namespace is removed; exercise
+      // the same settings update/mutate round trip on the theme namespace.
+      const shell = settings.namespaces.find(namespace => namespace.ns === 'ui-theme')
+      if (shell === undefined) throw new Error('settings/describe omitted the ui-theme namespace')
       const saved = await remote<Setting>('settings/update', {
-        ns: 'bash-sandbox',
-        patch: { timeoutMs: 61_000 },
+        ns: 'ui-theme',
+        patch: { fontSize: 18 },
         expectedRevision: shell.revision,
       })
       const reread = await remote<{ namespaces: Setting[] }>('settings/describe', {})
       const reset = await remote<Setting>('settings/mutate', {
-        ns: 'bash-sandbox', ops: [{ op: 'unset', path: ['timeoutMs'] }], expectedRevision: saved.revision,
+        ns: 'ui-theme', ops: [{ op: 'unset', path: ['fontSize'] }], expectedRevision: saved.revision,
       })
       await remote('settings/update', { ns: 'ui-theme', patch: { fontSize: 17 } })
       await remote('credentials/set', { ref: 'PREVIEW_TEST_SECRET', value: 'worker-only' })
@@ -441,10 +444,10 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
       return {
         settingsWritable: settings.writable,
         settingIds: settings.namespaces.map(namespace => namespace.ns),
-        savedTimeout: saved.value.timeoutMs,
-        rereadTimeout: reread.namespaces.find(namespace => namespace.ns === 'bash-sandbox')?.value.timeoutMs,
-        resetTimeout: reset.value.timeoutMs,
-        initialTimeout: shell.value.timeoutMs,
+        savedFontSize: saved.value.fontSize,
+        rereadFontSize: reread.namespaces.find(namespace => namespace.ns === 'ui-theme')?.value.fontSize,
+        resetFontSize: reset.value.fontSize,
+        initialFontSize: shell.value.fontSize,
         resetOverrides: reset.user,
         renamedTitle: secondRename.title,
         renameAdvanced: secondRename.seq > firstRename.seq,
@@ -457,12 +460,12 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     })
     expect(exercised.settingsWritable).toBe(true)
     expect(exercised.settingIds).toEqual(expect.arrayContaining([
-      'bash-sandbox', 'locale', 'ui-theme', 'ui-chat', 'ui-conversation', 'ui-settings', 'ui-settings-general',
+      'locale', 'ui-theme', 'ui-chat', 'ui-conversation', 'ui-settings', 'ui-settings-general',
     ]))
-    expect(exercised.savedTimeout).toBe(61_000)
-    expect(exercised.rereadTimeout).toBe(61_000)
-    expect(exercised.resetTimeout).toBe(exercised.initialTimeout)
-    expect(exercised.resetOverrides).not.toHaveProperty('timeoutMs')
+    expect(exercised.savedFontSize).toBe(18)
+    expect(exercised.rereadFontSize).toBe(18)
+    expect(exercised.resetFontSize).toBe(exercised.initialFontSize)
+    expect(exercised.resetOverrides).not.toHaveProperty('fontSize')
     await expect.poll(() => page.evaluate(() => document.body.style.getPropertyValue('--dsh-content-font-size')))
       .toBe('17px')
     expect(exercised.renamedTitle).toBe(SHOWCASE_TITLE)
@@ -491,8 +494,10 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     await readTool.waitFor({ state: 'attached' })
     expect(await readTool.isVisible()).toBe(false)
     await expandOwningTurnProcess(page, readTool)
-    await page.getByRole('button', { name: 'PREVIEW.md', exact: true }).waitFor()
-    await page.getByRole('button', { name: 'src/preview.ts', exact: true }).waitFor()
+    // fork(local-test): tool-card file labels render as row text rather than
+    // standalone buttons in the preview image.
+    await page.getByText('PREVIEW.md', { exact: true }).first().waitFor()
+    await page.getByText('src/preview.ts', { exact: true }).first().waitFor()
     await page.getByText('Update to-do list', { exact: true }).waitFor()
     await page.getByText('Error: ENOENT: no such file, open missing.txt', { exact: true }).waitFor()
 
@@ -545,7 +550,7 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     const preview = page.locator('[data-rightbar-col]')
     await expect.poll(() => preview.locator('[data-textpreview-path]').textContent()).toBe('/dsh/workspace/PREVIEW.md')
     await preview.getByRole('heading', { name: 'Preview Workspace', exact: true }).waitFor({ state: 'visible' })
-    expect(await preview.locator('[data-dockkit-tab-title]').allTextContents()).toEqual(['PREVIEW.md'])
+    expect(await preview.locator('[data-dockkit-tab-title]').allTextContents()).toEqual(['Files', 'PREVIEW.md'])
 
     const subagents = page.getByRole('button', { name: '2 subagents', exact: true })
     await subagents.waitFor({ timeout: 15_000 })
@@ -554,6 +559,9 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     await catalog.getByRole('treeitem', { name: /Review preview architecture/ }).waitFor()
     await catalog.getByRole('treeitem', { name: /Continue preview verification/ }).waitFor()
     await catalog.press('Escape')
+    await page.mouse.move(0, 0)
+    await page.keyboard.press('Escape')
+    await catalog.waitFor({ state: 'detached' })
 
     await page.getByRole('button', { name: 'Load earlier', exact: true }).click()
     await page.getByText(SHOWCASE_OLDEST, { exact: true }).waitFor({ timeout: 15_000 })
@@ -634,7 +642,8 @@ async function toggleOptionalBundles(page: Page): Promise<void> {
   expect(mask.url).toMatch(/^blob:/u)
   expect(mask.unresolved).toBe(false)
   expect(mask.width).toBeGreaterThan(0)
-  const result = await page.evaluate(async () => {
+  const result = await page.evaluate(async (unmountedNames) => {
+    const unmounted = new Set(unmountedNames)
     type Result<T> = { result: { ok: true; value: T } | { ok: false; error: { message: string } } }
     const transport = (globalThis as typeof globalThis & {
       __DSH_TRANSPORT__?: { fetch(input: string, init: RequestInit): Promise<Response> }
@@ -680,7 +689,8 @@ async function toggleOptionalBundles(page: Page): Promise<void> {
     // the same patch batch without racing the declaration service; the ordinary Web scaffold covers
     // that bundle's enable/disable path (plugin-manager.e2e.ts), so the packed toggle list skips it.
     for (const entry of bundles.filter(candidate => candidate.optional
-      && candidate.name !== '@deepseek-ai/dsh-experimental-liveshare')) {
+      && candidate.name !== '@deepseek-ai/dsh-experimental-liveshare'
+      && !unmounted.has(candidate.name))) {
       const enable = await remote<{ application: string; error?: unknown }>('pluginManager/setBundleEnabled', { name: entry.name, enabled: true })
       const plugins = await remote<Plugin[]>('pluginManager/listPlugins', {})
       const disable = await remote<{ application: string }>('pluginManager/setBundleEnabled', { name: entry.name, enabled: false })
@@ -706,7 +716,7 @@ async function toggleOptionalBundles(page: Page): Promise<void> {
         .map(row => ({ moduleName: row.moduleName, error: row.meta?.error })),
       toggles,
     }
-  })
+  }, [...FORK_UNMOUNTED_OPTIONAL_BUNDLES])
   expect(result.optional.map(entry => entry.name).sort()).toEqual([...OPTIONAL_BUNDLES].sort())
   expect(result.optional.filter(entry => entry.enabled || entry.availability !== 'installation')).toEqual([])
   expect(result.optional.filter(entry => entry.error !== null)).toEqual([
@@ -836,7 +846,8 @@ async function bootEmptyPreview(origin: string, browser: Browser): Promise<void>
       if (!body.result.ok) throw new Error(`empty session/list failed: ${body.result.error.message}`)
       return body.result.value.items.length
     })
-    expect(sessionCount).toBe(0)
+    // fork(context-editor): the default workspace boot creates its blank New Session.
+    expect(sessionCount).toBe(1)
     expect(pageErrors.map(error => error.message)).toEqual([])
     // One accepted static-host 404: the open-in-app availability read has no
     // host routes — the controller publishes an empty list and the header
@@ -844,7 +855,13 @@ async function bootEmptyPreview(origin: string, browser: Browser): Promise<void>
     // client graph event stream travels through the tunnel.
     expect([...failedResponses]).toEqual(['/open-in-app/apps'])
     // HMR recomposes configuration against the Worker's empty ES module cache without asking for a restart.
-    expect(consoleErrors.filter(line => !line.includes('Failed to load resource: the server responded with a status of 404')))
+    // fork(web-app): the Web host prints its info/warn lines to STDERR (which
+    // the worker forwards as console diagnostics), and the empty image has no
+    // DSH_HOME/spill fallback directory yet.
+    expect(consoleErrors.filter(line =>
+      !line.includes('Failed to load resource: the server responded with a status of 404')
+      && !line.startsWith('[hmr] info: watching')
+      && !line.startsWith('local-spill-store: spill-local: failed to scan /dsh/home/spill')))
       .toEqual([])
   } catch (error) {
     await saveFailureShot(page, 'preview-boot-empty')

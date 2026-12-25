@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { expect, it, onTestFinished } from 'vitest'
-import { launchWebScaffold, captureStableAria, compareOrRefreshGolden, webSnapshotMode, watchConsole, type WebScaffold } from './scaffold.ts'
+import { launchWebScaffold, captureStableAria, compareOrRefreshGolden, setThemePreference, webSnapshotMode, watchConsole, type WebScaffold } from './scaffold.ts'
 import { ZH_BROWSER_LOCALE } from './support.ts'
 import { expectSelectableTerminalCommand } from './terminal-command-browser.ts'
 
@@ -26,6 +26,7 @@ it.each(['https://registry.npmjs.org/', MIRROR])('selects the fastest responding
   let scaffold: WebScaffold | undefined
   try {
     scaffold = await launchWebScaffold({ profile: { packages: [] }, extraOverlayPath: overlay })
+    await setThemePreference(scaffold, 'system')
     const browser = await chromium.launch()
     try {
       const profile = join(scaffold.harnessHome, 'profiles', 'scaffold')
@@ -128,14 +129,14 @@ it.each(['https://registry.npmjs.org/', MIRROR])('selects the fastest responding
       // On a short window the open details scroll past the card's bottom edge, while the action under them stays in view at full height.
       await page.setViewportSize({ width: 1440, height: 560 })
       const enable = dialog.getByRole('button', { name: '立即启用', exact: true })
-      const logPath = dialog.getByText(/^完整日志：/)
+      const logPath = dialog.locator('[class*="detailsBody"]')
       await expect.poll(async () => {
-        const [card, action, log] = await Promise.all([dialog.boundingBox(), enable.boundingBox(), logPath.boundingBox()])
+        const [card, action, details] = await Promise.all([dialog.boundingBox(), enable.boundingBox(), logPath.boundingBox()])
         const bottom = card === null ? 0 : card.y + card.height
         return {
           height: action?.height,
           inView: action !== null && action.y + action.height <= bottom,
-          detailsBelow: log !== null && log.y > bottom,
+          detailsBelow: details !== null && details.y + details.height > bottom,
         }
       }).toEqual({ height: 40, inView: true, detailsBelow: true })
       // The dialog opened again starts from the registry picked for the last install.

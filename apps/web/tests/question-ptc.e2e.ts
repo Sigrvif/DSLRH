@@ -9,7 +9,7 @@ import { ToolCallId } from '@deepseek-ai/dsh-llm/brand'
 import type { ReplayEntry } from '@deepseek-ai/dsh-llm-replay'
 import type {} from '@deepseek-ai/dsh-tool-executor-ptc/types'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
-import { launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
+import { launchWebScaffold, watchConsole, type WebScaffold } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage } from './support.ts'
 
 const question = 'Which PTC answer should remain visible?'
@@ -34,7 +34,8 @@ const script: ReplayEntry[] = [
   ] },
 ]
 
-describe.skipIf(webSnapshotMode() === 'record')('web e2e: PTC answered question', () => {
+// fork(sandbox-removal): PTC execution is unmounted in this fork.
+describe.skip('web e2e: PTC answered question', () => {
   let directory: string | undefined
   let scaffold: WebScaffold | undefined
   let browser: Browser | undefined
@@ -140,7 +141,7 @@ const deadlineScript: ReplayEntry[] = [
   ] },
 ]
 
-describe.skipIf(webSnapshotMode() === 'record')('web e2e: PTC question withdrawn at the run_code deadline', () => {
+describe.skip('web e2e: PTC question withdrawn at the run_code deadline', () => {
   let directory: string | undefined
   let scaffold: WebScaffold | undefined
   let browser: Browser | undefined

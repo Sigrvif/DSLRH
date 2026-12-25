@@ -5,10 +5,36 @@
     - button "模型"
     - button "内置插件"
     - button "Agent 预设"
+    - button "MCP 服务器"
   - button "打开配置文件"
   - button "关闭"
   - heading "模型" [level=2]
   - paragraph: 填入各提供商的 API 密钥即可使用其模型。
+  - button "添加模型提供商"
+  - region "默认重试策略":
+    - heading "默认重试策略" [level=3]
+    - paragraph: 适用于所有未自定义重试策略的提供商。
+    - group "重试策略":
+      - text: 重试策略
+      - combobox "重试策略":
+        - option "默认（仅临时错误）" [selected]
+        - option "仅临时错误"
+        - option "所有错误"
+    - button "取消"
+    - button "保存" [disabled]
+  - region "辅助模型":
+    - heading "辅助模型" [level=3]
+    - paragraph: 辅助模型用于生成会话标题、自动审查等任务。可在下方为每项任务选择模型。
+    - text: 默认辅助模型
+    - combobox "默认辅助模型":
+      - option "自动" [selected]
+    - text: 默认辅助模型 · 推理等级
+    - combobox "默认辅助模型 · 推理等级":
+      - option "默认" [selected]
+      - option "Off"
+      - option "Low"
+      - option "High"
+      - option "Max"
   - list:
     - listitem:
       - text: DeepSeek
@@ -23,6 +49,12 @@
         - textbox "API 地址":
           - /placeholder: https://api.deepseek.com/anthropic（默认使用环境 DEEPSEEK_BASE_URL）
         - text: 请填写兼容 Anthropic Messages 协议的 API 地址。
+        - group "重试策略":
+          - text: 重试策略
+          - combobox "重试策略":
+            - option "默认（仅临时错误）" [selected]
+            - option "仅临时错误"
+            - option "所有错误"
         - region "模型目录":
           - text: 模型目录 正在使用适配器默认模型
           - button "调整模型顺序 1"
@@ -57,6 +89,9 @@
           - button "模型选项 2"
           - button "删除模型 2"
           - button "添加模型"
+        - text: 流空闲超时（毫秒）
+        - textbox "流空闲超时（毫秒）":
+          - /placeholder: "7200000"
+        - text: 当提供方在此时间内没有发送任何内容时中止请求。本地大上下文预填充在首个词元之前不会有任何输出，慢速本地运行时应调大此值。默认：7200000。
       - button "取消"
       - button "保存"
-  - button "添加模型提供商"

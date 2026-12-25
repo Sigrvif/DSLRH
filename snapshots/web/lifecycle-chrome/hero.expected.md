@@ -2,9 +2,9 @@
 - button "Collapse sidebar"
 - button "New session": New Session
 - navigation "Global panels":
+  - button "Models"
   - button "Plugins"
   - button "Automation tasks"
-  - button "More"
 - text: Workspaces
 - button "Search sessions"
 - textbox "Search session names"
@@ -13,15 +13,25 @@
 - tree "Sessions":
   - treeitem "workspace" [expanded]
   - treeitem "New Session" [selected]
-- button "Account menu": More
-- banner:
-  - button "Open right sidebar"
-- text: Into the Unknown Preview
+- button "Settings"
+- banner
 - button "Choose workspace": workspace
 - button "Standard mode"
 - textbox "Describe what you want to build, / commands, @ files or sessions":
   - paragraph
 - button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
+- tablist:
+  - tab "Files Close" [selected]:
+    - text: Files
+    - button "Close"
+  - button "New tab"
+  - button "Split" [disabled]
+  - button "Fullscreen"
+  - button "Collapse right sidebar"
+- text: {{cwd}}/workspace
+- button "Reload"
+- searchbox "Search files"
+- list:
+  - listitem: Empty directory

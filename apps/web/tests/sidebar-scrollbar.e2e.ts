@@ -10,7 +10,7 @@ import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import {
-  assertFixtureInventory, compareOrRefreshGolden, launchWebScaffold, seedSession, watchConsole,
+  assertFixtureInventory, compareOrRefreshGolden, launchWebScaffold, seedSession, setThemePreference, watchConsole,
   webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import { newEnglishPage, saveFailureShot } from './support.ts'
@@ -292,6 +292,7 @@ describe('web e2e: sidebar session list scrollbar (reserved gutter / themed thum
 
   beforeAll(async () => {
     scaffold = await launchWebScaffold({})
+    await setThemePreference(scaffold, 'light')
     const fixture = await readFile(SEED, 'utf8')
     for (let index = 0; index < SEED_COUNT; index += 1) {
       await seedSession(scaffold, fixture, `sidebar-scrollbar-web-e2e-${String(index).padStart(2, '0')}`)

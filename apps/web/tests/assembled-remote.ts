@@ -231,6 +231,10 @@ export function createAssembledRemote(options: AssembledRemoteOptions = {}): Ass
   // client reads the catalog and the per-Session list over this mock.
   mock.unary('schedule/catalog', () => ok([]))
   mock.unary('schedule/list', () => ok([]))
+  mock.unary('workspaceFiles/list', () => ok({ path: '', entries: [], truncated: false }))
+  mock.stream('workspaceFiles/changes', (_args, stream) => {
+    stream.push({ kind: 'ready' })
+  })
   mock.unary('session/projections', (request: unknown) => {
     const sessionId = recordString(recordValue(request, 'request'), 'sessionId')
     const summary = sessions.find(candidate => candidate.sessionId === sessionId)

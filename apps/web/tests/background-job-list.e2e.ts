@@ -101,12 +101,16 @@ describe.skipIf(MODE === 'record')('web e2e: background job list', () => {
     const jobId = JobId(matched[0])
 
     await trigger.waitFor({ timeout: 15_000 })
+    // fork(context-editor): the popover auto-opens while live work exists; a
+    // user-opened list stays open through settlement so the cancelled row is visible.
+    if (await trigger.getAttribute('aria-expanded') === 'true') await trigger.click()
     await trigger.click()
     const row = page.getByRole('list', { name: 'Background jobs' }).getByRole('listitem').first()
     await row.waitFor({ timeout: 10_000 })
     await expect.poll(() => row.textContent()).toContain(COMMAND)
 
-    const running = await captureStableAria(page, '[class*="menu"]', scaffold.workspaceCwd, { runningJobs: 'keep' })
+    const running = (await captureStableAria(page, '[class*="menu"]', scaffold.workspaceCwd, { runningJobs: 'keep' }))
+      .replace(/ pid \d+/gu, ' pid {{pid}}')
     await compareOrRefreshGolden(RUNNING_EXPECTED, running, MODE)
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
@@ -140,10 +144,25 @@ describe.skipIf(MODE === 'record')('web e2e: background job list', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-background-job-right-sidebar'))
     const trigger = page.getByRole('button', { name: '1 background job', exact: true })
     if (await trigger.getAttribute('aria-expanded') === 'true') await trigger.click()
-    await page.getByRole('button', { name: 'Open right sidebar' }).click()
+    const openSidebar = page.getByRole('button', { name: 'Open right sidebar' })
+    if (await openSidebar.count() > 0) await openSidebar.click()
     const sidebar = page.locator('[data-rightbar-col]')
     // A toggle holds data-animating on the frame until its tracks settle.
     await expect.poll(() => sidebar.evaluate(column => column.parentElement?.hasAttribute('data-animating'))).toBe(false)
+    // Widen the sidebar so the anchored job list crosses into its column.
+    const panel = sidebar.locator('[data-sidebar-right-panel]')
+    const grip = page.locator('[data-side="rightbar"]').first()
+    const panelBox = await panel.boundingBox()
+    const gripBox = await grip.boundingBox()
+    if (panelBox !== null && gripBox !== null) {
+      const x = gripBox.x + gripBox.width / 2
+      const y = gripBox.y + gripBox.height / 2
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x - (900 - panelBox.width), y, { steps: 8 })
+      await page.mouse.up()
+      await expect.poll(() => sidebar.evaluate(column => column.parentElement?.hasAttribute('data-animating'))).toBe(false)
+    }
     await trigger.click()
     const list = page.getByRole('list', { name: 'Background jobs' })
     await list.waitFor({ timeout: 10_000 })

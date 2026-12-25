@@ -173,8 +173,8 @@ describe('web e2e: assistant IconActions wait for the turn to end', () => {
     // copy + branch); the streaming narration has no durable answer yet.
     // fork(fork-anywhere): the durable user row carries the branch action.
     const copyButtons = page.getByRole('button', { name: 'Copy' })
-    await expect.poll(() => copyButtons.count(), { timeout: 10_000 }).toBe(1)
-    expect(await page.getByRole('button', { name: 'Branch into a new conversation' }).count()).toBe(1)
+    await expect.poll(() => copyButtons.count(), { timeout: 10_000 }).toBe(2)
+    expect(await page.getByRole('button', { name: 'Branch into a new conversation' }).count()).toBe(2)
     await expectFocusTooltip(page, copyButtons.first())
     const running = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
     await compareOrRefreshGolden(RUNNING_EXPECTED, running, MODE)
@@ -186,7 +186,7 @@ describe('web e2e: assistant IconActions wait for the turn to end', () => {
     await settled
     expect(sessionEvents.filter(e => e.type === 'turn/end').map(e => e.data.reason.kind)).toEqual(['aborted'])
     await page.locator('[data-turn-process]').waitFor({ timeout: 10_000 })
-    await expect.poll(() => copyButtons.count(), { timeout: 10_000 }).toBe(2)
+    await expect.poll(() => copyButtons.count(), { timeout: 10_000 }).toBe(3)
     await expect.poll(() => page.locator('[data-streaming="true"]').count(), { timeout: 10_000 }).toBe(0)
     // The settled golden records no bubble: this focus follows the Stop click,
     // which leaves the pointer owning the last input.

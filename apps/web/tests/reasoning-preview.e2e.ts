@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import { LlmAdapter, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import {
-  captureStableAria, compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode,
+  captureStableAria, collapseRightSidebar, compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode,
 } from './scaffold.ts'
 import { connectFreshWorkspace, expandOwningTurnProcess, newEnglishPage, writeComposerDraft } from './support.ts'
 
@@ -55,6 +55,7 @@ it('shows completed paragraph first lines across blank lines with a right-edge f
       const console = watchConsole(page)
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
       await connectFreshWorkspace(page, scaffold.workspaceCwd)
+      await collapseRightSidebar(page)
       await page.setViewportSize({ width: 480, height: 1000 })
       const input = page.locator('[data-composer-input]').first()
       const settled = scaffold.whenTurnSettled()

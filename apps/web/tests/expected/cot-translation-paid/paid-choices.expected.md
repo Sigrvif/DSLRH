@@ -18,6 +18,7 @@
   - option "Bing"
   - option "Google"
   - option "DeepSeek Flash · 账号（付费）" [selected]
+  - option "辅助模型"
 - text: 目标语言 已覆盖
 - button "恢复默认"
 - textbox "目标语言":

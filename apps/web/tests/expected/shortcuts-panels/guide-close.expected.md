@@ -1,10 +1,14 @@
 - tablist:
-  - tab "Start" [selected]
+  - tab "Files Close" [selected]:
+    - text: Files
+    - button "Close"
+  - button "New tab"
   - button "Split"
   - button "Exit fullscreen"
   - button "Collapse right sidebar"
-- button "Workspace files Browse files in this session's workspace"
-- button "New terminal Run commands in the Session workspace"
-- button "Choose shell"
-- button "Browser Browse web pages"
-- button "More tools"
+- text: {{cwd}}/workspace
+- button "Reload"
+- searchbox "Search files"
+- list:
+  - listitem:
+    - button "t6-refresh.txt"

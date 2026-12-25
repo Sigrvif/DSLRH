@@ -1553,7 +1553,7 @@ export async function readPersistedEvents(scaffold: WebScaffold, id: SessionId):
 }
 
 /**
- * Normalize an aria snapshot: uuid, cwd, workspace-basename, duration,
+ * Normalize an aria snapshot: uuid, cwd, workspace-basename, duration, pid,
  * decode-throughput, and path-sensitive compaction estimates collapse to
  * stable tokens.
  *
@@ -1591,6 +1591,8 @@ function normalizeAria(snapshot: string, workspaceCwd: string, age: boolean): st
       duration => duration.startsWith('~') ? duration : '{{duration}}',
     )
     .replace(/\b\d[\d,]*(?:\.\d+)? ms\b/g, '{{duration}}')
+    // Background job rows include the live process id, which changes per run.
+    .replace(/\b(pid )\d+/g, '$1{{pid}}')
     .replace(
       /约\d+(?:年(?:\d+个月)?|个月(?:\d+天)?)|\d+(?:天(?:\d+小时(?:\d+分\d+秒)?)?|小时\d+分\d+秒|分\d+秒|(?:\.\d+)?秒)/g,
       duration => duration.startsWith('约') ? duration : '{{duration}}',
@@ -1797,4 +1799,49 @@ export function acknowledgeReloadConnectionLoss(
 ): void {
   const reloadWarnings = tripwire.warnings.splice(warningStart)
   tripwire.warnings.push(...reloadWarnings.filter(text => !/connection lost/i.test(text)))
+}
+
+// fork(local-test): collapse the fork's default-open right Sidebar when a
+// scenario expects the upstream collapsed column layout.
+export async function collapseRightSidebar(page: Page): Promise<void> {
+  if (await page.locator('[data-sidebar-right-open]').count() === 0) {
+    // The fork's default right Sidebar opens asynchronously after the workspace
+    // and file tree resolve; give that first open a moment to arrive.
+    await page.locator('[data-sidebar-right-open]').waitFor({ timeout: 1_000 }).catch(() => undefined)
+  }
+  if (await page.locator('[data-sidebar-right-open]').count() === 0) return
+  const toggle = page.locator('[data-sidebar-right-toggle]').first()
+  if (await toggle.count() === 0) return
+  await toggle.click()
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-sidebar-right-open]').length === 0,
+    undefined,
+    { timeout: 5_000 },
+  )
+}
+
+// fork(local-test): open the fork's right Sidebar when a scenario expects it
+// but the default-open host already mounted it (no expand control rendered).
+export async function ensureRightSidebarOpen(page: Page): Promise<void> {
+  if (await page.locator('[data-sidebar-right-open]').count() === 0) {
+    const expand = page.locator('[data-sidebar-right-expand]')
+    if (await expand.count() > 0) await expand.click()
+    await page.locator('[data-sidebar-right-open]').waitFor({ timeout: 5_000 })
+  }
+  // The fork's default-open right sidebar starts on the Files tab; the guide
+  // entries older scenarios click live behind the add-tab control.
+  if (await page.locator('[data-sidebar-right-guide-entry]').count() === 0) {
+    const add = page.locator('button[class*="addTab"]').first()
+    if (await add.count() === 0) await page.waitForSelector('button[class*="addTab"]', { timeout: 5_000 })
+    if (await add.count() > 0) await add.click()
+  }
+}
+
+// fork(local-test): set the persisted theme preference explicitly because the
+// fork defaults to dark while upstream tests emulate the OS color scheme.
+export async function setThemePreference(
+  scaffold: WebScaffold,
+  preference: 'light' | 'dark' | 'system',
+): Promise<void> {
+  await scaffold.ctx.settings.update('ui-theme', { preference })
 }

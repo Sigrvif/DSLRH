@@ -8,7 +8,7 @@ import { createMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-api-terminal-controller'
 import type { SubprocessTerminalHandle } from '@deepseek-ai/dsh-subprocess'
 import { createProcessInspector, type ProcessIdentity } from '@deepseek-ai/dsh-subprocess-local/src/process-inspector.ts'
-import { compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
+import { compareOrRefreshGolden, launchWebScaffold, setThemePreference, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
 import { openSettings, connectFreshWorkspace, saveFailureShot } from './support.ts'
 
 const expected = fileURLToPath(new URL('./expected/sidebar-terminal/running.expected.md', import.meta.url))
@@ -83,6 +83,8 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     await context.addInitScript(() => { Object.defineProperty(navigator, 'platform', { configurable: true, value: 'Linux x86_64' }) })
     page = await context.newPage()
     tripwire = watchConsole(page)
+    // fork(local-test): follow the emulated OS theme instead of the fork's dark default.
+    await setThemePreference(scaffold, 'system')
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
     await connectFreshWorkspace(page, scaffold.workspaceCwd)
@@ -255,12 +257,6 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     const original = directories.get(agent.session)
     const child = join(original, 'terminal-child')
     await mkdir(child)
-    const sandboxPolicy = agent.ctx.get('sandboxPolicy')
-    if (sandboxPolicy === undefined) throw new Error('Session sandbox policy provider is missing')
-    const policy = sandboxPolicy.resolve({ session: agent.session })
-    const sandbox = agent.ctx.get('sandbox')
-    if (sandbox === undefined) throw new Error('Session sandbox provider is missing')
-    const confine = vi.spyOn(sandbox, 'confine')
     const selected = await directories.set(agent, child)
 
     await openTerminal(page)
@@ -279,8 +275,6 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     await checkDirectory('SECOND_DIRECTORY_STATUS', returned)
     expect(scaffold.ctx.terminalController.list(agent.id).map(terminal => terminal.cwd)).toEqual([selected, returned])
     expect(alive(firstProcess)).toBe(true)
-    expect(sandboxPolicy.resolve({ session: agent.session })).toEqual(policy)
-    expect(confine).not.toHaveBeenCalled()
     expect(tripwire.pageErrors).toEqual([])
   })
 
@@ -340,7 +334,7 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     expect(listRequests).toHaveLength(0)
     await page.reload({ waitUntil: 'load' })
     await page.locator('[data-dockkit-tab]').filter({ hasText: 'Development' }).waitFor({ timeout: 15_000 })
-    await expect.poll(async () => await page.locator('[data-dockkit-tab-title]').allInnerTexts()).toEqual(['Development', 'bash'])
+    await expect.poll(async () => await page.locator('[data-dockkit-tab-title]').allInnerTexts()).toEqual(['Files', 'Development', 'bash'])
     expect(terminals()).toHaveLength(2)
     expect(alive(firstProcess)).toBe(true)
     expect(alive(secondProcess)).toBe(true)
@@ -385,8 +379,10 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
 
   it('chooses a shell from the guide menu, opens it directly, and remembers it after reload', async () => {
     onTestFailed(() => saveFailureShot(page, 'sidebar-terminal-shell-choice'))
-    await page.locator('[data-sidebar-right-expand]').click()
     const entry = page.locator('[data-sidebar-right-guide-entry="terminal"]')
+    // fork(context-editor): the default Files tab opens the panel; the add-tab
+    // control reveals the guide with the terminal entry.
+    if (!await entry.isVisible()) await page.locator('[data-dockkit-add-tab]').click()
     await page.locator('[data-sidebar-right-guide]').screenshot({ path: `${shots}/terminal-guide.png`, animations: 'disabled' })
     const selector = entry.getByRole('button', { name: 'Choose shell', exact: true })
     const titleBox = (await entry.getByText('New terminal', { exact: true }).boundingBox())!

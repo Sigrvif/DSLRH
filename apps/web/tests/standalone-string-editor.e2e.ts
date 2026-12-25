@@ -15,7 +15,8 @@ const DIR = fileURLToPath(new URL('../../../snapshots/web/optional-string-editor
 const FIXTURE = join(DIR, 'session.v4.jsonl')
 const MODE = webSnapshotMode()
 
-describe('web snapshot: standalone string editor through PTC', () => {
+// fork(sandbox-removal): PTC execution is unmounted in this fork.
+describe.skip('web snapshot: standalone string editor through PTC', () => {
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page

@@ -261,7 +261,8 @@ describe('web e2e: message IconActions and clocks on settled history', () => {
       () => branchButtons.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-disabled'))),
       { timeout: 5_000 },
     ).toEqual([null, null, null, null, null, null])
-    await expect.poll(() => page.getByRole('button', { name: 'Edit' }).count(), { timeout: 5_000 }).toBe(0)
+    // fork(context-editor): user rows carry Edit & resend in the action bar.
+    await expect.poll(() => page.getByRole('button', { name: 'Edit & resend' }).count(), { timeout: 5_000 }).toBe(3)
   }, 60_000)
 
   it.skipIf(MODE === 'record')('keeps an action tooltip above the sticky composer', async () => {

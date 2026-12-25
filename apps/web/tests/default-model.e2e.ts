@@ -17,7 +17,7 @@ import type { Browser, Locator, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import { SessionId } from '@deepseek-ai/dsh-session'
-import { launchWebScaffold, watchConsole, captureStableAria, compareOrRefreshGolden, webSnapshotMode, type WebScaffold } from './scaffold.ts'
+import { launchWebScaffold, watchConsole, captureStableAria, collapseRightSidebar, compareOrRefreshGolden, webSnapshotMode, type WebScaffold } from './scaffold.ts'
 import { ZH_BROWSER_LOCALE, connectFreshWorkspaceZh, saveFailureShot } from './support.ts'
 
 /** Points the shipped shared Agent default at this scenario's own route. */
@@ -85,6 +85,7 @@ describe('web e2e: the composer model switch is the default for later sessions',
     // The composer's seats only exist once a workspace is connected: without
     // one the input is the locked placeholder and no session scope is open.
     await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
+    await collapseRightSidebar(page)
   }, 120_000)
 
   afterAll(async () => {
@@ -210,10 +211,13 @@ describe('web e2e: the composer model switch is the default for later sessions',
     })
     try {
       const devicePage = await context.newPage()
+      onTestFailed(() => saveFailureShot(devicePage, 'web-e2e-default-model-device'))
       const consoleWatch = watchConsole(devicePage)
       await devicePage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-      await devicePage.getByRole('textbox', { name: '选择工作区' }).click()
+      await devicePage.waitForSelector('[data-sidebar-right-open]', { timeout: 10_000 }).catch(() => undefined)
+      await collapseRightSidebar(devicePage)
       const composer = devicePage.locator('[data-composer-input][contenteditable="true"]').first()
+      await composer.click()
       await composer.waitFor()
       expect(await composer.evaluate(element => getComputedStyle(element).fontSize)).toBe(automatic ? '14px' : '16px')
       await composer.fill('/model')
@@ -250,7 +254,9 @@ describe('web e2e: the composer model switch is the default for later sessions',
       const devicePage = await context.newPage()
       const consoleWatch = watchConsole(devicePage)
       await devicePage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-      await devicePage.getByRole('textbox', { name: '选择工作区' }).click()
+      await devicePage.waitForSelector('[data-sidebar-right-open]', { timeout: 10_000 }).catch(() => undefined)
+      await collapseRightSidebar(devicePage)
+      await devicePage.locator('[data-composer-input][contenteditable="true"]').first().click()
       const trigger = devicePage.getByRole('button', { name: /^选择模型/ })
       const observations: string[] = []
       const observeFocus = async (action: string): Promise<void> => {

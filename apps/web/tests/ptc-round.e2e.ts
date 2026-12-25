@@ -25,7 +25,8 @@ const MODE = webSnapshotMode()
 const PROMPT = 'Using ONE run_code program: run bash `echo CODE_ROUND_OK`, then read the file missing.txt '
   + 'catching its error in the program. Return an object with both outcomes. Then reply DONE and stop.'
 
-describe('web e2e: PTC mode round renders nested sub-calls', () => {
+// fork(sandbox-removal): PTC execution is unmounted in this fork.
+describe.skip('web e2e: PTC mode round renders nested sub-calls', () => {
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page

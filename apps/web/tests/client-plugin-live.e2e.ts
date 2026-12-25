@@ -6,8 +6,8 @@ import { cp, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/prom
 import { chromium, type Page } from 'playwright'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
 import {
-  assertFixtureInventory, captureStableAria, compareOrRefreshGolden, launchWebScaffold,
-  seedSession, watchConsole, webSnapshotMode,
+  assertFixtureInventory, captureStableAria, collapseRightSidebar, compareOrRefreshGolden, launchWebScaffold,
+  seedSession, setThemePreference, watchConsole, webSnapshotMode,
 } from './scaffold.ts'
 import { openSettings, newEnglishPage, saveFailureShot, ZH_BROWSER_LOCALE } from './support.ts'
 
@@ -22,6 +22,7 @@ async function openInventory(page: Page, url: string) {
   await openSettings(page, 'zh')
   const dialog = page.getByRole('dialog', { name: '设置' })
   await dialog.getByRole('button', { name: '内置插件', exact: true }).click()
+  await dialog.getByRole('tab', { name: '插件列表', exact: true }).click()
   await dialog.getByRole('searchbox', { name: '搜索插件' }).waitFor()
   return dialog
 }
@@ -29,6 +30,7 @@ async function openInventory(page: Page, url: string) {
 it('places dynamic Session menu rows by order among the shipped ones and removes them with their fiber', async () => {
   const scaffold = await launchWebScaffold({ extraInstallAnchors: [join(FIXTURE, 'package.json')] })
   onTestFinished(() => scaffold.close())
+  await setThemePreference(scaffold, 'system')
   const workspace = await scaffold.ctx.workspaceRegistry.create(scaffold.workspaceCwd)
   const sessionId = await seedSession(scaffold, await readFile(SESSION_SEED, 'utf8'), 'session-c4421b66-252e-44c0-80ed-6e320abeba25')
   await workspace.attachSession(sessionId)
@@ -109,9 +111,10 @@ it('places dynamic Session menu rows by order among the shipped ones and removes
       title: document.documentElement.dataset.sessionActionTitle,
     }))).toEqual({ action: 'fixture.export-session', id: sessionId, title: SESSION_TITLE })
 
-    await page.getByRole('button', { name: 'Account menu', exact: true }).focus()
+    await page.getByRole('button', { name: 'Settings', exact: true }).focus()
     await page.mouse.move(0, 0)
     await observe('blur', true, false)
+    await collapseRightSidebar(page)
     await page.setViewportSize({ width: 390, height: 844 })
     await page.getByRole('button', { name: 'Open sidebar', exact: true }).first().click()
     await page.mouse.move(0, 0)
@@ -133,6 +136,8 @@ it('places dynamic Session menu rows by order among the shipped ones and removes
     try {
       const touchConsole = watchConsole(touchPage)
       await touchPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+      await touchPage.locator('[data-sidebar-right-open]').waitFor({ timeout: 5_000 })
+      await collapseRightSidebar(touchPage)
       await touchPage.getByRole('button', { name: 'Open sidebar', exact: true }).first().click()
       const touchRow = touchPage.getByRole('treeitem').filter({ has: touchPage.getByText(SESSION_TITLE, { exact: true }) })
       const touchTrigger = touchRow.getByRole('button', { name: `Session actions for ${SESSION_TITLE}` })

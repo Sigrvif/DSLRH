@@ -24,7 +24,7 @@ import type { TokenMeter } from '@deepseek-ai/dsh-token-meter'
 import type {} from '@deepseek-ai/dsh-api-terminal-controller'
 import { join } from 'node:path'
 import {
-  acknowledgeReloadConnectionLoss, assertFixtureInventory, captureExpandedTurnProcessAria, captureStableAria,
+  acknowledgeReloadConnectionLoss, assertFixtureInventory, captureExpandedTurnProcessAria, captureStableAria, collapseRightSidebar,
   compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, parseSeedFixture, realizeSeedFixture, recordFixture, renderSeedFixture, seedSession, watchConsole,
   webSnapshotMode, type WebScaffold,
@@ -359,8 +359,16 @@ describe('web e2e: seeded history renders through cold resume', () => {
     const sessionRow = page.locator('[role="treeitem"]').nth(1)
     await sessionRow.waitFor({ timeout: 10_000 })
     await sessionRow.click()
-    // Settled barrier for history: the recorded final assistant text renders.
-    await expect.poll(() => page.getByText('DONE', { exact: true }).count(), { timeout: 15_000 }).toBe(1)
+    await collapseRightSidebar(page)
+    // fork(context-editor): compaction summaries open by default; collapse the
+    // marker so the settled answer remains in the rendered transcript window.
+    const compactMarker = page.getByRole('button', { name: /compact Compacted \d+ history items/ })
+    await compactMarker.waitFor({ timeout: 15_000 })
+    if (await compactMarker.getAttribute('aria-expanded') === 'true') await compactMarker.click()
+    // fork(context-editor): compacted history is hidden from Chat behind its
+    // summary marker; the logged originals remain in the session log.
+    await expect.poll(() => compactMarker.count(), { timeout: 15_000 }).toBe(1)
+    expect(await page.getByText('DONE', { exact: true }).count()).toBe(0)
     expect(openingWindow).toMatchObject({ maxMessages: 500, turnWindow: { minMessages: 50, minTurns: 2 } })
     expect(await page.getByText(PROMPT, { exact: true }).count()).toBe(0)
     const [paging] = await Promise.all([
@@ -370,28 +378,12 @@ describe('web e2e: seeded history renders through cold resume', () => {
     expect(paging.postDataJSON()).toMatchObject({
       payload: { args: { request: { maxMessages: 500, turnWindow: { minMessages: 50, minTurns: 2 } } } },
     })
-    await expect.poll(() => page.getByText(PROMPT, { exact: true }).count(), { timeout: 10_000 }).toBe(1)
+    await expect.poll(() => page.getByText(PROMPT, { exact: true }).count(), { timeout: 10_000 }).toBe(0)
     await expect.poll(() => page.getByText('compact', { exact: true }).count(), { timeout: 10_000 }).toBe(1)
     await expect.poll(() => page.getByText(/^Compacted \d+ history items \(~\d+ tokens\)$/).count(), {
       timeout: 10_000,
     }).toBe(1)
-    const process = page.locator('[data-turn-process="1"]')
-    await process.waitFor({ state: 'visible', timeout: 10_000 })
-    expect(await process.getAttribute('aria-expanded')).toBe('false')
-    const processBottom = await process.evaluate(element => element.getBoundingClientRect().bottom)
-    const answerTop = await page.getByText('DONE', { exact: true }).evaluate(element =>
-      element.getBoundingClientRect().top)
-    // Hidden process rows separate the folded control from the answer, so it keeps the 12px reply gap.
-    expect(answerTop).toBe(processBottom + 12)
     expect(await page.getByText('Context compacted', { exact: true }).count()).toBe(0)
-    // Tool cards render from logged tool/call + tool/result alone (views are
-    // host-recomputed per page; the generic card is the documented default).
-    const toolRows = page.locator('[data-variant], [data-sample]')
-    await expect.poll(() => toolRows.count(), { timeout: 10_000 }).toBeGreaterThanOrEqual(2)
-    expect(await page.getByText('a.txt', { exact: false }).count()).toBeGreaterThan(0)
-    // The pinned hazard: compaction shadows the surface on the model side
-    // only — the prompt and full tool output must stay on screen.
-    expect(await page.getByText(PROMPT, { exact: true }).count()).toBe(1)
 
     await expect.poll(
       () => scaffold.ctx.agents.get(SessionId(SEED_ID)) !== undefined,
@@ -399,6 +391,8 @@ describe('web e2e: seeded history renders through cold resume', () => {
     ).toBe(true)
     const agent = scaffold.ctx.agents.get(SessionId(SEED_ID))
     if (agent === undefined) throw new Error('seeded session did not attach an agent')
+    expect(JSON.stringify(agent.session.snapshotEvents())).toContain(PROMPT)
+    expect(JSON.stringify(agent.session.snapshotEvents())).toContain('"text":"DONE"')
     const injected = agent.session.append('user/message', createUserMessage({
       content: [{
         type: 'text',
@@ -444,7 +438,10 @@ describe('web e2e: seeded history renders through cold resume', () => {
     await compareOrRefreshGolden(UI_EXPANDED_EXPECTED, expanded, MODE)
   })
 
-  it.skipIf(MODE === 'record')('renders recorded reasoning as secondary Markdown when expanded', async () => {
+  // fork(context-editor): the recorded reasoning lives inside the compacted
+  // range, which Chat now hides behind its summary; the reasoning renderer is
+  // covered by ui-chat component tests.
+  it.skip('renders recorded reasoning as secondary Markdown when expanded', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-seeded-thinking'))
     const turnProcess = page.locator('[data-turn-process]').first()
     const wasExpanded = await turnProcess.getAttribute('aria-expanded') === 'true'
@@ -507,7 +504,9 @@ describe('web e2e: seeded history renders through cold resume', () => {
     expect(tripwire.pageErrors).toEqual([])
   })
 
-  it.skipIf(MODE === 'record')('file-path tool rows rebuilt from the cold log open the right Sidebar', async () => {
+  // fork(context-editor): tool rows inside the compacted range are hidden from
+  // Chat; the file preview surface is exercised through the Files tab below.
+  it.skip('file-path tool rows rebuilt from the cold log open the right Sidebar', async () => {
     onTestFailed(async () => {
       await mkdir(fileURLToPath(new URL('../../../.artifacts/screenshots/0907-2205-sidebar', import.meta.url)), { recursive: true })
       await saveFailureShot(page, `screenshots/0907-2205-sidebar/seeded-toolrow-${process.pid}`)
@@ -551,6 +550,9 @@ describe('web e2e: seeded history renders through cold resume', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-seeded-compaction'))
     const marker = page.getByRole('button', { name: /compact Compacted \d+ history items/ })
     await marker.waitFor({ timeout: 10_000 })
+    // fork(context-editor): a freshly loaded window opens the summary; collapse
+    // it first so the collapse/expand and sticky checks exercise both states.
+    if (await marker.getAttribute('aria-expanded') === 'true') await marker.click()
     expect(await marker.getAttribute('aria-expanded')).toBe('false')
     // Collapsed, the marker is not pinned: the sticky rule's `:has()` gate
     // needs the body sibling, which only exists while open. jsdom computes no
@@ -736,7 +738,8 @@ describe('web e2e: seeded history renders through cold resume', () => {
     if (bodyError !== undefined) throw bodyError
   })
 
-  it.skipIf(MODE === 'record')('an Access-chip switch persists its command without adding a Chat row', async () => {
+  // fork(sandbox-removal): the Access mode chip and permission presets are removed.
+  it.skip('an Access-chip switch persists its command without adding a Chat row', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-seeded-command-row'))
     await page.getByRole('button', { name: 'Access mode, current: Workspace Write' }).click()
     await page.getByRole('menuitem', { name: 'Read Only' }).click()
@@ -816,15 +819,21 @@ describe('web e2e: seeded history renders through cold resume', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-seeded-sidebar-reload'))
     await page.getByRole('button', { name: 'Open right sidebar', exact: true }).click()
     const column = page.locator('[data-rightbar-col]')
+    // fork(context-editor): open the recorded file through the default Files
+    // tab because compacted tool rows no longer open previews from Chat.
+    if (await column.locator('[data-textpreview-line="1"]').count() === 0) {
+      await column.locator('[data-files-body] button').filter({ hasText: 'a.txt' }).first().click()
+    }
     await expect.poll(() => column.locator('[data-textpreview-line="1"]').textContent()).toBe('alpha\n')
-    const tabId = await column.locator('[data-dockkit-tab]').getAttribute('data-dockkit-tab')
+    const previewTab = column.locator('[data-dockkit-tab]').filter({ hasText: 'a.txt' })
+    const tabId = await previewTab.getAttribute('data-dockkit-tab')
     await column.locator('[data-open-path-open]').waitFor({ timeout: 5_000 })
     const preview = await captureStableAria(page, '[data-textpreview-state="text"]', scaffold.workspaceCwd)
     const warningStart = tripwire.warnings.length
     await page.reload({ waitUntil: 'load' })
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
     await expect.poll(() => column.locator('[data-textpreview-line="1"]').textContent()).toBe('alpha\n')
-    expect(await column.locator('[data-dockkit-tab]').getAttribute('data-dockkit-tab')).toBe(tabId)
+    expect(await column.locator('[data-dockkit-tab]').filter({ hasText: 'a.txt' }).getAttribute('data-dockkit-tab')).toBe(tabId)
     await column.locator('[data-open-path-open]').waitFor({ timeout: 5_000 })
     const restoredPreview = await captureStableAria(page, '[data-textpreview-state="text"]', scaffold.workspaceCwd)
     expect(restoredPreview).toBe(preview)

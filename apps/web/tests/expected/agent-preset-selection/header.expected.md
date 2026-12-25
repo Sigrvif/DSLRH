@@ -2,4 +2,3 @@
 - text: Minimal mode
 - button "1 subagent"
 - button "More actions"
-- button "Open right sidebar"

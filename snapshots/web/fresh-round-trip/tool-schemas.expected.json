@@ -1,6 +1,203 @@
 {
   "initial": [
     {
+      "name": "acp_status",
+      "description": "Show context usage: current pressure against the window, the fold ledger (topic, seq span, message count, token delta, checkpoint seq, preserved-context labels), and what to do next. Call this before compressing to see the state, to get fold seqs for a range, and whenever context feels tight.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "app_click",
+      "description": "Click an element or a position, or scroll. Returns the new observation.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Name of the app (from app_start)."
+          },
+          "element": {
+            "type": "integer",
+            "description": "Element to click."
+          },
+          "x": {
+            "type": "integer",
+            "description": "Position from the left of the window."
+          },
+          "y": {
+            "type": "integer",
+            "description": "Position from the top of the window."
+          },
+          "scroll": {
+            "type": "string",
+            "description": "Scroll this way instead of clicking.",
+            "enum": [
+              "up",
+              "down",
+              "left",
+              "right"
+            ]
+          }
+        },
+        "required": [
+          "app"
+        ]
+      }
+    },
+    {
+      "name": "app_go",
+      "description": "Load a web page in the app's browser tab. Returns the new observation.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Name of the app (from app_start)."
+          },
+          "url": {
+            "type": "string",
+            "description": "Address to load."
+          }
+        },
+        "required": [
+          "app",
+          "url"
+        ]
+      }
+    },
+    {
+      "name": "app_key",
+      "description": "Press a key or a key combination. Returns the new observation.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Name of the app (from app_start)."
+          },
+          "key": {
+            "type": "string",
+            "description": "A key, or keys joined with +: Return, Tab, ctrl+s, alt+F4."
+          }
+        },
+        "required": [
+          "app",
+          "key"
+        ]
+      }
+    },
+    {
+      "name": "app_look",
+      "description": "Show the app's UI as a numbered list of elements (role, name, value, state). Other tools refer to elements by these numbers.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Name of the app (from app_start)."
+          },
+          "element": {
+            "type": "integer",
+            "description": "List only this element and what is inside it."
+          }
+        },
+        "required": [
+          "app"
+        ]
+      }
+    },
+    {
+      "name": "app_start",
+      "description": "Start a program, or open a web page, off the user's screen and without taking focus. Returns its first observation.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "Program to run. Omit to open `url` instead."
+          },
+          "args": {
+            "type": "array",
+            "description": "Arguments for the program.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Working directory."
+          },
+          "url": {
+            "type": "string",
+            "description": "Web page to open instead of a program."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name for later calls. Default: the program's name."
+          }
+        }
+      }
+    },
+    {
+      "name": "app_stop",
+      "description": "Close the app and its program.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Name of the app (from app_start)."
+          }
+        },
+        "required": [
+          "app"
+        ]
+      }
+    },
+    {
+      "name": "app_type",
+      "description": "Type text as on a keyboard. Returns the new observation.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "Name of the app (from app_start)."
+          },
+          "text": {
+            "type": "string",
+            "description": "Text to type."
+          },
+          "element": {
+            "type": "integer",
+            "description": "Replace the content of this editable element, instead of typing into the focused one."
+          }
+        },
+        "required": [
+          "app",
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "apply_patch",
+      "description": "Create, update, delete, or move UTF-8 text files with one patch; prefer it over multiple edit calls when a change spans several files or separated regions.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "description": "Patch text: start with *** Begin Patch and end with *** End Patch. Use *** Add File: path with + lines; *** Update File: path, optionally followed by *** Move to: path, with @@ or @@ context and space-prefixed context, + added, or - removed lines; *** End of File anchors the last hunk to the file end. Use *** Delete File: path to delete. Paths are relative to the Session working directory. Read existing files before updating, deleting, or moving them."
+          }
+        },
+        "required": [
+          "input"
+        ]
+      }
+    },
+    {
       "name": "ask_user_question",
       "description": "Ask the user a concise question when you need confirmation, a choice, or missing information before proceeding. An answer item with empty selected and no custom means the user skipped that question: continue without it, do not ask it again, and do not treat the skip as permission.",
       "parameters": {
@@ -88,23 +285,39 @@
           "run_in_background": {
             "type": "boolean",
             "description": "Run in the background and return a job id immediately (collect with job_output, stop with job_kill). No timeout applies."
-          },
-          "sandbox_permissions": {
-            "type": "string",
-            "description": "The narrowest wider sandbox mode for a one-shot retry of the exact command the sandbox just denied; the retry asks the user for approval.",
-            "enum": [
-              "workspace-write",
-              "danger-full-access"
-            ]
-          },
-          "justification": {
-            "type": "string",
-            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact command needs the wider access. Use the language of the user’s current request."
           }
         },
         "required": [
           "description",
           "command"
+        ]
+      }
+    },
+    {
+      "name": "compress",
+      "description": "Fold consumed conversation history into a compact structured summary to free context. Call this when older conversation is no longer needed verbatim - compress by need, not by percentage. Write the summary yourself with these required lines: Topic: <one-line subject>, Decisions and constraints:, Files and line numbers:, Commands and ids:, Open questions and dead ends:, and Open objectives: <what remains>. Preserve full file paths with line numbers, commands, ids, decisions, and verbatim user quotes labeled as history; drop dead-end exploration but keep its lesson in one line. By default the summary replaces everything older than the protected recent tail (keepLast) and keeps the first user message visible; pass startSeq and endSeq instead to fold an explicit contiguous visible range (seqs from search_context hits or acp_status fold ranges). A fold whose summary would not save tokens is refused. Folding is reversible: decompress reads originals back into the tool result (read-only) and search_context finds them; an empty search_context query lists the fold ledger. One compress call per batch; make it count.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "description": "The structured fold summary you wrote: markdown replacing the folded range. Include lines for Topic: <one-line subject>, Decisions and constraints:, Files and line numbers:, Commands and ids:, Open questions and dead ends:, and Open objectives: <what remains>; keep full file paths with line numbers, commands, ids, decisions, and verbatim user quotes labeled as history."
+          },
+          "keepLast": {
+            "type": "integer",
+            "description": "Protect this many of the most recent messages from the prefix fold; defaults to the configured tail. Use either keepLast or startSeq/endSeq, not both."
+          },
+          "startSeq": {
+            "type": "integer",
+            "description": "First visible message seq of an explicit contiguous range to fold (inclusive); supply with endSeq and omit keepLast. Seqs come from search_context hits or acp_status fold ranges. A range cannot cover protected messages or split a tool call/result pair."
+          },
+          "endSeq": {
+            "type": "integer",
+            "description": "Last visible message seq of an explicit contiguous range to fold (inclusive); supply with startSeq and omit keepLast. The range is the visible span between startSeq and endSeq in surface order."
+          }
+        },
+        "required": [
+          "summary"
         ]
       }
     },
@@ -129,6 +342,23 @@
       }
     },
     {
+      "name": "decompress",
+      "description": "Read the original messages behind a fold back from the log. This is read-only: the originals return as this tool result and the conversation surface stays folded. Pass the fold id shown by acp_status or a compress receipt (or omit it for the newest fold). Reads are paged by a character cap; pass offset from the previous result to continue. Originals include tool calls (id, name, raw arguments), reasoning, tool-result identity, and attachment placeholders. Use search_context for targeted retrieval instead of reading everything.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "foldId": {
+            "type": "string",
+            "description": "Fold id from acp_status or a compress receipt (short form works); omit for the newest fold."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Character offset into the originals to start reading from; omit to start at 0."
+          }
+        }
+      }
+    },
+    {
       "name": "edit",
       "description": "Edit an existing UTF-8 text file by replacing literal text.",
       "parameters": {
@@ -149,18 +379,6 @@
           "replace_all": {
             "type": "boolean",
             "description": "Replace all matches. Defaults to false; when false, old_string must appear exactly once."
-          },
-          "sandbox_permissions": {
-            "type": "string",
-            "description": "The narrowest wider sandbox mode for a one-shot retry of the exact operation the sandbox just denied; the retry asks the user for approval.",
-            "enum": [
-              "workspace-write",
-              "danger-full-access"
-            ]
-          },
-          "justification": {
-            "type": "string",
-            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact file operation needs the wider access. Use the language of the user’s current request."
           }
         },
         "required": [
@@ -180,7 +398,7 @@
     },
     {
       "name": "glob",
-      "description": "Find files, not directories, whose paths match a glob pattern, including hidden and ignored files. Returns up to 100 paths in modification-time order; a larger result keeps the first paths and reports where the complete list was saved.",
+      "description": "Find files, not directories, whose paths match a glob pattern, including hidden and ignored files. Returns up to 100 paths in modification-time order; a larger result keeps the first paths and reports where the complete list was saved. A broad search walks the whole workspace, including ignored and hidden files; pass a narrower path on a large workspace.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -200,7 +418,7 @@
     },
     {
       "name": "grep",
-      "description": "Search file contents with a ripgrep regular expression. Returns matching lines with line numbers, grouped by file. Returns up to 250 matches; a larger result reports where the complete match list was saved.",
+      "description": "Search file contents with a ripgrep regular expression. Returns matching lines with line numbers, grouped by file. Returns up to 250 matches; a larger result reports where the complete match list was saved. A broad search scans every non-ignored file; pass a narrower path or include on a large workspace.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -726,6 +944,26 @@
       }
     },
     {
+      "name": "search_context",
+      "description": "Keyword-search the conversation: fold summaries, the original messages inside folds (including tool-call names and arguments), and the visible messages. Use it to recover details you remember but no longer see - file paths, ids, decisions, codewords. Results name folds ([fold id]) or visible messages ([message seq N]) with snippets; for a non-empty query, call decompress with a fold id to read originals back. Call with an empty query to list the fold ledger with Topic previews and seq spans so you can choose a fold to decompress.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Keywords to find. Multiple terms are AND-weighted; longer terms count more."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum hits to return; defaults to the configured search limit."
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
       "name": "send_message",
       "description": "Send a message to an agent. A working agent receives it at its next step; an idle agent starts a new turn with it. Returns delivery confirmation, not the agent's answer.",
       "parameters": {
@@ -944,84 +1182,6 @@
       }
     },
     {
-      "name": "workflow",
-      "description": "Run a JavaScript workflow script that orchestrates subagents at scale. Use this for work that fans out across many independent pieces — an audit over many files, a migration, multi-angle research, adversarial verification of findings — where you write the orchestration as a script instead of delegating turn by turn.\n\nScript-body hooks:\n- `agent(prompt, opts?): Promise<any>` — run one subagent to completion. Without `opts.schema` it resolves to the child's final text; with `opts.schema` (an object-rooted JSON Schema using ONLY type/properties/required/additionalProperties/items/enum/const/oneOf) it resolves to the validated object. Resolves `null` when the child fails (filter with `.filter(Boolean)`). Other opts: `label` (display), `phase` (progress group), and independent `provider`/`model` LLM target overrides.\n- `pipeline(items, ...stages): Promise<any[]>` — run each item through the stages independently with NO barrier between stages (prefer this for multi-stage work). Each stage receives `(prev, item, index)`. A stage throw drops that ITEM to `null` and skips its remaining stages.\n- `parallel(thunks): Promise<any[]>` — run zero-argument functions concurrently and await ALL of them (a barrier; use only when a stage genuinely needs every prior result together). A throwing thunk resolves to `null`.\n- `phase(title)` — start a progress phase; `log(message)` — narrate progress; `args` — the tool call's `args` input, verbatim.\n\nMisused hooks (bad arguments, unknown options, unsupported schemas, tripped caps) end the whole script instead of producing `null`. The script has no filesystem, network, timer, or Node.js APIs; the agents do the work.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "script": {
-            "type": "string",
-            "description": "The plain JavaScript body, not TypeScript and without an `export const meta` statement; top-level await is allowed. End with `return <value>`; the JSON-serializable value is this tool's result."
-          },
-          "meta": {
-            "type": "object",
-            "description": "The workflow identity as plain JSON, not code.",
-            "additionalProperties": true,
-            "properties": {
-              "name": {
-                "type": "string",
-                "description": "Short kebab-case workflow name."
-              },
-              "description": {
-                "type": "string",
-                "description": "One-line description of what the workflow does."
-              },
-              "whenToUse": {
-                "type": "string",
-                "description": "Optional guidance on when this workflow applies."
-              },
-              "phases": {
-                "type": "array",
-                "description": "Optional phase declarations matched by phase() calls.",
-                "items": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "properties": {
-                    "title": {
-                      "type": "string",
-                      "description": "The phase title phase() calls match by exact string."
-                    },
-                    "detail": {
-                      "type": "string",
-                      "description": "Optional one-line description of the phase."
-                    },
-                    "provider": {
-                      "type": "string",
-                      "description": "Optional provider override this phase is expected to use."
-                    },
-                    "model": {
-                      "type": "string",
-                      "description": "Optional model override this phase is expected to use."
-                    }
-                  },
-                  "required": [
-                    "title"
-                  ]
-                }
-              }
-            },
-            "required": [
-              "name",
-              "description"
-            ]
-          },
-          "args": {
-            "type": "object",
-            "description": "Optional JSON input exposed to the script as the `args` global (wrap a bare list as a field, e.g. {\"files\": [...]}).",
-            "additionalProperties": true
-          },
-          "run_in_background": {
-            "type": "boolean",
-            "description": "Run as a background job: return a job id immediately instead of waiting; the return value arrives with the completion notice."
-          }
-        },
-        "required": [
-          "script",
-          "meta"
-        ]
-      }
-    },
-    {
       "name": "working_directory",
       "description": "Read the current working directory, or change it with cd. Relative paths use the current directory. Existing shells and running processes keep their own directories.",
       "parameters": {
@@ -1047,18 +1207,6 @@
           "content": {
             "type": "string",
             "description": "Full UTF-8 text content to write."
-          },
-          "sandbox_permissions": {
-            "type": "string",
-            "description": "The narrowest wider sandbox mode for a one-shot retry of the exact operation the sandbox just denied; the retry asks the user for approval.",
-            "enum": [
-              "workspace-write",
-              "danger-full-access"
-            ]
-          },
-          "justification": {
-            "type": "string",
-            "description": "Required with sandbox_permissions: one sentence for the user explaining why this exact file operation needs the wider access. Use the language of the user’s current request."
           }
         },
         "required": [

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { chromium, webkit, type Page } from 'playwright'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
 import {
-  assertFixtureInventory, compareOrRefreshGolden, launchWebScaffold, seedSession, watchConsole, webSnapshotMode,
+  assertFixtureInventory, collapseRightSidebar, compareOrRefreshGolden, launchWebScaffold, seedSession, watchConsole, webSnapshotMode,
 } from './scaffold.ts'
 import { createChatScrollFixture } from './chat-scroll-fixture.ts'
 import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
@@ -241,6 +241,8 @@ it('keeps mobile submission keyboard navigation in the composer while retaining 
         try {
           await page.goto(scaffold.authenticatedUrl)
           await connectFreshWorkspace(page, scaffold.workspaceCwd, `submission-${platform}`)
+          await page.locator('[data-sidebar-right-open]').waitFor({ timeout: 5_000 }).catch(() => undefined)
+          await collapseRightSidebar(page)
           const input = page.locator('[data-composer-input][contenteditable="true"]')
           await input.fill('Reply with a one-sentence description of event sourcing, then stop.')
           expect(await input.evaluate(element => document.activeElement === element)).toBe(true)

@@ -145,16 +145,21 @@ export async function expectWrappedCommandText(
  * @param card - Chat terminal card with consumer-owned wrapping styles.
  * @param expected - Complete single authored command line.
  * @param width - Narrow card width that forces soft wrapping.
+ * @param setTheme - Optional explicit theme selector; omitted uses emulated OS color schemes.
  * @returns Observed command wrapping and copied text in both themes.
  */
-export async function expectWrappedTerminalCommand(page: Page, card: Locator, expected: string, width: number) {
+export async function expectWrappedTerminalCommand(
+  page: Page, card: Locator, expected: string, width: number,
+  setTheme?: (scheme: 'light' | 'dark') => Promise<void>,
+) {
   const originalWidth = await card.evaluate(element => element.style.width)
   const command = card.locator('[data-command-text]').first()
   const header = card.locator('[class*="_header_"]').first()
   const observations: ({ colorScheme: 'light' | 'dark' } & Awaited<ReturnType<typeof expectWrappedCommandText>>)[] = []
   try {
     for (const colorScheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme })
+      if (setTheme === undefined) await page.emulateMedia({ colorScheme })
+      else await setTheme(colorScheme)
       await expect.poll(() => page.locator('body').evaluate(element => element.hasAttribute('data-ds-dark-theme'))).toBe(colorScheme === 'dark')
       await card.evaluate((element, value) => { element.style.width = `${value}px` }, width)
       observations.push({ colorScheme, ...await expectWrappedCommandText(page, command, expected, header) })

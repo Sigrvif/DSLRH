@@ -1,4 +1,7 @@
 - tablist:
+  - tab "Files Close":
+    - text: Files
+    - button "Close"
   - tab "Browser Close":
     - text: Browser
     - button "Close"
@@ -6,7 +9,7 @@
     - text: Browser
     - button "Close"
   - button "New tab"
-  - button "Split"
+  - button "Split" [disabled]
   - button "Fullscreen"
   - button "Collapse right sidebar"
 - button "Back" [disabled]

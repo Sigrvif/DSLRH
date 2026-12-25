@@ -31,6 +31,7 @@ import {
   compareOrRefreshGolden,
   launchWebScaffold,
   seedSession,
+  setThemePreference,
   watchConsole,
   webSnapshotMode,
   type WebScaffold,
@@ -326,6 +327,7 @@ describe('web e2e: clickable links gallery', () => {
 
   beforeAll(async () => {
     scaffold = await launchWebScaffold({ extraOverlayPath: OVERLAY })
+    await setThemePreference(scaffold, 'system')
     imageUrl = new URL('/favicon.svg', scaffold.baseUrl).toString()
     await seedSession(scaffold, galleryFixture(imageUrl), SEED_ID, undefined, { createdAt: GALLERY_TIME })
     browser = await chromium.launch()

@@ -9,8 +9,8 @@
       - columnheader "Time (UTC)"
       - columnheader "Data"
   - rowgroup:
-    - row "4 Collapse children turn/start 1 {{time}} 1":
-      - cell "4"
+    - row "1 Collapse children turn/start 1 {{time}} 1":
+      - cell "1"
       - cell "Collapse children turn/start":
         - button "Collapse children" [expanded]: ▾
         - button "turn/start"
@@ -18,8 +18,8 @@
       - cell "{{time}}"
       - cell "1":
         - button "1"
-    - 'row "6 Collapse children step/start 1/1 {{time}} turn: 1 · step: 1"':
-      - cell "6"
+    - 'row "3 Collapse children step/start 1/1 {{time}} turn: 1 · step: 1"':
+      - cell "3"
       - cell "Collapse children step/start":
         - button "Collapse children" [expanded]: ▾
         - button "step/start"
@@ -27,24 +27,24 @@
       - cell "{{time}}"
       - 'cell "turn: 1 · step: 1"':
         - 'button "turn: 1 · step: 1"'
-    - 'row "8 user/message {{time}} data: content: [1] · source: {…} · role: user · id: {{uuid}} · surfaceOp: append"':
-      - cell "8"
+    - 'row "5 user/message {{time}} data: content: [1] · source: {…} · role: user · id: {{uuid}} · surfaceOp: append"':
+      - cell "5"
       - cell "user/message":
         - button "user/message"
       - cell
       - cell "{{time}}"
       - 'cell "data: content: [1] · source: {…} · role: user · id: {{uuid}} · surfaceOp: append"':
         - 'button "data: content: [1] · source: {…} · role: user · id: {{uuid}} · surfaceOp: append"'
-    - 'row "9 user/message {{time}} data: content: [1] · source: {…} · role: user · id: {{uuid}} · surfaceOp: append"':
-      - cell "9"
+    - 'row "6 user/message {{time}} data: content: [1] · source: {…} · role: user · id: {{uuid}} · surfaceOp: append"':
+      - cell "6"
       - cell "user/message":
         - button "user/message"
       - cell
       - cell "{{time}}"
       - 'cell "data: content: [1] · source: {…} · role: user · id: {{uuid}} · surfaceOp: append"':
         - 'button "data: content: [1] · source: {…} · role: user · id: {{uuid}} · surfaceOp: append"'
-    - 'row "10 user/message {{time}} data: content: [1] · source: {…} · role: user · id: {{uuid}} · surfaceOp: append"':
-      - cell "10"
+    - 'row "7 user/message {{time}} data: content: [1] · source: {…} · role: user · id: {{uuid}} · surfaceOp: append"':
+      - cell "7"
       - cell "user/message":
         - button "user/message"
       - cell

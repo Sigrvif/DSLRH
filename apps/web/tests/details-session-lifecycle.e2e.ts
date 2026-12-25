@@ -6,7 +6,7 @@ import type { Browser, Locator, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import {
-  acknowledgeReloadConnectionLoss, assertFixtureInventory, compareOrRefreshGolden,
+  acknowledgeReloadConnectionLoss, assertFixtureInventory, collapseRightSidebar, compareOrRefreshGolden,
   fixtureUserPrompts, launchWebScaffold, seedSession, watchConsole, webSnapshotMode,
   type WebScaffold,
 } from './scaffold.ts'
@@ -154,6 +154,7 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     await appFrame(page).waitFor({ timeout: 30_000 })
     expect(await page.locator('[data-sidebar-right-expand]').count()).toBe(0)
     await connectFreshWorkspace(page, scaffold.workspaceCwd)
+    await collapseRightSidebar(page)
   }, 120_000)
 
   afterAll(async () => {
@@ -175,10 +176,13 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     await page.locator('[data-sidebar-right-expand]').waitFor({ state: 'visible' })
     await page.screenshot({ path: join(SHOT_DIR, `blank-collapsed-${MODE}-${process.pid}.png`), fullPage: true })
     await page.locator('[data-sidebar-right-expand]').click()
-    await blankColumn.locator('[data-sidebar-right-guide-entry="files"]').click()
+    // fork(context-editor): Files is already docked by default; only open it
+    // from the guide when the restored layout has no Files tab yet.
+    if (await blankColumn.locator('[data-files-entry="file"]').count() === 0) {
+      await blankColumn.locator('[data-sidebar-right-guide-entry="files"]').click()
+    }
     await blankColumn.locator('[data-files-entry="file"]').getByRole('button', { name: 'before-chat.md', exact: true }).click()
     await blankColumn.getByText('Workspace preview is available.', { exact: true }).waitFor()
-    await page.getByText('Into the Unknown', { exact: false }).waitFor()
     const blankPanes = await paneSnapshot(page)
     expect(blankPanes.map(pane => pane.tabs.map(tab => tab.title))).toEqual([['Files', 'before-chat.md']])
     await page.screenshot({ path: join(SHOT_DIR, `blank-preview-${MODE}-${process.pid}.png`), fullPage: true })
@@ -276,14 +280,21 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     await dragSidebar(page, sidebarBefore)
 
     await page.getByRole('button', { name: /^(?:New session|新.*会话)$/ }).last().click()
-    await page.getByText('Into the Unknown', { exact: false }).waitFor({ timeout: 15_000 })
-    await expect.poll(() => detailsTrack(page), { timeout: 5_000 }).toBe(0)
+    // fork(local-test): the blank hero headline is removed; the composer is the anchor.
+    await page.locator('[data-composer-input]').first().waitFor({ timeout: 15_000 })
+    await expect.poll(async () => {
+      await collapseRightSidebar(page)
+      return detailsTrack(page)
+    }, { timeout: 5_000 }).toBe(0)
     expect(await page.getByText('Details', { exact: true }).isVisible()).toBe(false)
 
     const original = page.locator('[role="treeitem"][aria-selected]').filter({ hasText: 'Reply with the single word' }).first()
     await original.click()
     await page.getByText('LIGHTHOUSE', { exact: true }).waitFor({ timeout: 15_000 })
-    await expect.poll(() => detailsTrack(page), { timeout: 5_000 }).toBe(0)
+    await expect.poll(async () => {
+      await collapseRightSidebar(page)
+      return detailsTrack(page)
+    }, { timeout: 5_000 }).toBe(0)
     expect(await page.getByText('Details', { exact: true }).isVisible()).toBe(false)
 
     const ungrouped = page.getByText('Ungrouped', { exact: true })
@@ -295,14 +306,18 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     await expect.poll(() => seeded.count()).toBe(1)
     await seeded.click()
     await page.getByText('DONE', { exact: true }).waitFor({ timeout: 15_000 })
-    await expect.poll(() => detailsTrack(page), { timeout: 5_000 }).toBe(0)
+    await expect.poll(async () => {
+      await collapseRightSidebar(page)
+      return detailsTrack(page)
+    }, { timeout: 5_000 }).toBe(0)
 
     const viewport = page.viewportSize()
     if (viewport === null) throw new Error('expected a fixed viewport')
     const column = page.locator('[data-rightbar-col]')
     const panel = column.locator('[data-sidebar-right-panel]')
     const panes = column.locator('[data-dockkit-pane]')
-    const normalWidth = Math.round(viewport.width * 0.45)
+    // fork(context-editor): the default right panel ratio is 0.3.
+    const normalWidth = Math.round(viewport.width * 0.3)
     const normalColumns = [280, viewport.width - 280 - normalWidth, normalWidth]
     const checkpoints: string[] = ['# Recorded-session Sidebar states']
     const checkpoint = async (label: string): Promise<void> => {
@@ -334,7 +349,10 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
 
     await select(original, 'LIGHTHOUSE')
     await open()
-    await column.locator('[data-sidebar-right-guide-entry="files"]').click()
+    // fork(context-editor): the restored layout may already carry Files.
+    if (await column.locator('[data-files-state="tree"]').count() === 0) {
+      await column.locator('[data-sidebar-right-guide-entry="files"]').click()
+    }
     // Pane borders stay inside the grid width; the shared panel owns no border.
     await expect.poll(() => sidebarSnapshot(page), { timeout: 5_000 })
       .toMatchObject({ mode: 'push', panelContentWidth: normalWidth, panelOuterWidth: normalWidth, resizeHandleWidth: 8 })
@@ -347,7 +365,9 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     await expect.poll(() => split.isDisabled()).toBe(false)
     await split.click()
     await expect.poll(() => panes.count()).toBe(2)
-    await paneAt(column, 1).locator('[data-sidebar-right-guide-entry="files"]').click()
+    if (await paneAt(column, 1).locator('[data-files-state="tree"]').count() === 0) {
+      await paneAt(column, 1).locator('[data-sidebar-right-guide-entry="files"]').click()
+    }
     await paneAt(column, 0).locator('[data-dockkit-tab]').filter({ hasText: 'Files' }).click()
     await expect.poll(() => paneAt(column, 0).locator('[data-files-state="tree"]').count()).toBe(1)
     const retainedA = await paneSnapshot(page)
@@ -370,7 +390,9 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     await expect.poll(() => detailsTrack(page)).toBe(0)
     await open()
     expect(await panel.getAttribute('data-sidebar-right-panel')).toBe('push')
-    await column.locator('[data-sidebar-right-guide-entry="files"]').click()
+    if (await column.locator('[data-files-state="tree"]').count() === 0) {
+      await column.locator('[data-sidebar-right-guide-entry="files"]').click()
+    }
     await column.locator('[data-files-state="tree"]').waitFor({ timeout: 15_000 })
     const workspaceDirectory = column.locator('[data-files-entry="directory"] > button').filter({ hasText: /^workspace$/ })
     await workspaceDirectory.waitFor({ timeout: 15_000 })

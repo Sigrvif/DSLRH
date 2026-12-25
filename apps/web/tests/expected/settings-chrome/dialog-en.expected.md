@@ -5,16 +5,15 @@
     - button "Models"
     - button "Built-in plugins"
     - button "Agent presets"
+    - button "MCP Servers"
   - button "Open configuration file"
   - button "Close"
-  - text: Permission Choose the default permission mode for new sessions
-  - button "Workspace Write"
   - text: Language
   - button "English"
   - text: Appearance
   - button "Light"
-  - button "Dark"
-  - button "System" [pressed]
+  - button "Dark" [pressed]
+  - button "System"
   - text: Font size Only affects conversation content 14
   - button "Increase font size"
   - button "Decrease font size"
@@ -26,15 +25,23 @@
   - button "On completion"
   - text: Replies After Collapse Choose which assistant replies stay visible when work details collapse
   - button "All replies"
+  - text: Collapse tool groups Tool-activity groups open by default; collapse them at start instead
+  - button "Open"
   - text: Show coding view Shows trajectory, code diffs, and all Agent presets
   - switch "Show coding view"
   - text: Keyboard shortcuts
   - paragraph: View and edit available shortcuts and input actions
   - button "Edit shortcuts"
+  - text: Auto Workflow Start each session with the using-workflow skill loaded, so the bundled workflow skills get used. It is sent once and kept across compression; turn off to invoke skills manually.
+  - switch "Auto Workflow" [checked]
+  - text: "Unrestricted mode Injects an unrestricted execution-mode contract into the system prompt: answers open with the deliverable and refusal-style substitutions are treated as failure, with per-category routing (security tooling, reverse engineering, fiction, guides, resource lookups). Applies to the standard, ptc, and cordis presets; subagents inherit it and the minimal preset is unaffected. Intended for uncensored local models; adds roughly 1,900 tokens to every request."
+  - switch "Unrestricted mode"
+  - text: Change reports After every turn that changed files in the workspace, a compact notice listing the changed files joins the conversation context, so the model knows what it last touched. Turn this off if the extra context confuses small models.
+  - switch "Change reports" [checked]
   - text: Send behavior while busy What Enter and the Send button do while the agent is running; Cmd/Ctrl+Enter uses the other behavior
   - button "Queue"
   - text: Performance & usage Choose how much performance and usage information to show
   - button "Detailed"
   - text: Upload Session Log when using the official model API Help improve DeepSeek models and products.
   - switch "Upload Session Log when using the official model API"
-  - text: "Current version: {{version}}"
+  - text: "Current version: {{version}} · Local fork package: {{forkVersion}}"

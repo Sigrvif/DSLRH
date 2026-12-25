@@ -8,7 +8,7 @@ import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   acknowledgeReloadConnectionLoss,
-  launchWebScaffold, watchConsole, webSnapshotMode, WELCOME_NOTICE_COPY,
+  launchWebScaffold, watchConsole, webSnapshotMode,
   type WebScaffold,
 } from './scaffold.ts'
 import { openSettings, ZH_BROWSER_LOCALE } from './support.ts'
@@ -23,12 +23,12 @@ const MODE = webSnapshotMode()
  */
 async function expectOnboardingSettled(page: Page): Promise<Locator> {
   await page.waitForSelector('#root', { timeout: 30_000 })
-  await page.getByRole('textbox', { name: '选择工作区' }).waitFor({ timeout: 30_000 })
+  await page.locator('[class*="frame"]').waitFor({ timeout: 30_000 })
   await openSettings(page, 'zh')
   const dialog = page.getByRole('dialog', { name: '设置' })
   await dialog.getByRole('button', { name: '模型', exact: true }).click()
   await dialog.getByRole('button', { name: '添加模型提供商', exact: true }).waitFor({ timeout: 15_000 })
-  expect(await page.getByRole('dialog', { name: WELCOME_NOTICE_COPY.zh.title }).count()).toBe(0)
+  expect(await page.getByRole('dialog', { name: '预览版说明' }).count()).toBe(0)
   return dialog
 }
 
@@ -66,37 +66,31 @@ describe.skipIf(MODE === 'record')('web e2e: trusted remote host preferences', (
   }
 
   it('persists welcome acknowledgement, model configuration, and appearance across reloads and browser contexts', async () => {
-    const welcome = page.getByRole('dialog', { name: WELCOME_NOTICE_COPY.zh.title })
-    await welcome.waitFor({ timeout: 15_000 })
-    expect(await page.locator('#root').evaluate(root => (root as HTMLElement).inert)).toBe(true)
-
-    await welcome.getByRole('button', { name: WELCOME_NOTICE_COPY.zh.continueLabel }).click()
-    await welcome.waitFor({ state: 'detached', timeout: 15_000 })
-    await expect.poll(
-      () => page.locator('#root').evaluate(root => (root as HTMLElement).inert),
-      { timeout: 15_000 },
-    ).toBe(false)
     const settingsPath = join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml')
-    await expect.poll(() => readFile(settingsPath, 'utf8'), { timeout: 10_000 })
-      .toContain('welcomeNoticeVersion:')
-
-    // The acknowledged version is durable, so the notice stays away after a reload.
-    await reloadPage()
     const dialog = await expectOnboardingSettled(page)
 
     await page.emulateMedia({ colorScheme: 'light' })
     await dialog.getByRole('button', { name: '添加模型提供商', exact: true }).click()
+    await dialog.getByRole('tab', { name: '第三方模型提供商', exact: true }).click()
     await dialog.getByLabel('提供商', { exact: true }).selectOption('minimax-cn')
-    await dialog.getByRole('button', { name: '保存', exact: true }).click()
+    await dialog.getByRole('button', { name: '保存', exact: true }).first().click()
     await dialog.getByText('已保存 minimax-cn。', { exact: true }).waitFor({ timeout: 15_000 })
     await expect.poll(() => readFile(settingsPath, 'utf8'), { timeout: 10_000 })
       .toContain('minimax-cn: {}')
 
     await dialog.getByRole('button', { name: '通用设置', exact: true }).click()
+    // fork(local-test): the fork defaults to dark, so select Light before Dark
+    // to exercise the persisted preference write.
+    await dialog.getByRole('button', { name: '浅色', exact: true }).click()
+    await expect.poll(() => page.locator('body').getAttribute('data-ds-dark-theme')).toBe(null)
+    await expect.poll(() => readFile(settingsPath, 'utf8'), { timeout: 10_000 })
+      .toContain('preference: light')
     await dialog.getByRole('button', { name: '深色', exact: true }).click()
     await expect.poll(() => page.locator('body').getAttribute('data-ds-dark-theme')).toBe('')
+    // fork(local-test): dark is the fork's default preference, so selecting it
+    // clears the persisted override rather than writing `preference: dark`.
     await expect.poll(() => readFile(settingsPath, 'utf8'), { timeout: 10_000 })
-      .toContain('preference: dark')
+      .not.toContain('preference: light')
 
     await reloadPage()
     await expectOnboardingSettled(page)

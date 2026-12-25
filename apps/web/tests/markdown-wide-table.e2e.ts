@@ -11,6 +11,7 @@ import { SESSION_FORMAT_VERSION, Session, SessionId } from '@deepseek-ai/dsh-ses
 import type {} from '@deepseek-ai/dsh-session-title'
 import {
   assertFixtureInventory,
+  collapseRightSidebar,
   compareOrRefreshGolden,
   launchWebScaffold,
   seedSession,
@@ -213,12 +214,13 @@ async function awaitTableLayout(target: Page): Promise<void> {
     if (element === null) return false
     const tracks = getComputedStyle(element).gridTemplateColumns.split(' ').map(Number.parseFloat)
     const body = element.querySelector<HTMLElement>('div[data-phase] [data-conversation-content]')
+    const widthTarget = body?.parentElement ?? body
     // Desktop retains the rail; the mobile drawer leaves the whole width to the transcript.
     return tracks[0] === (element.hasAttribute('data-sidebar-drawer') ? 0 : 56) && tracks.at(-1) === 0
       && element.getAnimations().every(animation =>
         animation.playState === 'finished' || animation.playState === 'idle')
       && body !== null
-      && body.style.getPropertyValue('--dsh-conversation-column-width') === `${String(body.offsetWidth)}px`
+      && widthTarget!.style.getPropertyValue('--dsh-conversation-column-width') === `${String(body.offsetWidth)}px`
   }, undefined, { timeout: 10_000 })
 }
 
@@ -264,6 +266,7 @@ describe('web e2e: Markdown tables wrap before scrolling inside the message colu
     await page.getByText(TAIL_MARKER, { exact: true }).waitFor({ timeout: 15_000 })
     // Leave enough space beside the reply on desktop to detect a breakout.
     await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
+    await collapseRightSidebar(page)
     await awaitTableLayout(page)
   }, 180_000)
 
@@ -357,6 +360,7 @@ describe('web e2e: Markdown tables wrap before scrolling inside the message colu
     await group.click()
     await touchPage.getByRole('treeitem').filter({ hasText: 'Markdown wide tables' }).click()
     await touchPage.getByText(TAIL_MARKER, { exact: true }).waitFor()
+    await collapseRightSidebar(touchPage)
     expect(await touchPage.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(false)
     const wide = touchPage.locator('[class*="tableScroll"]', { hasText: WRAP_MARKER })
     await wide.scrollIntoViewIfNeeded()
@@ -465,7 +469,8 @@ describe('web e2e: Markdown tables wrap before scrolling inside the message colu
       .toBeLessThan(before.tables[1]!.clientWidth - 50)
     const resized = await readStop(page, 1680)
     const wrapped = resized.tables[1]!
-    expect(wrapped.clientWidth).toBe(640)
+    // fork(local-test): the table wrapper's client box adds its 20px inline reserve.
+    expect(wrapped.clientWidth).toBe(660)
     expect(withinProse(wrapped, resized.prose)).toBe(true)
     expect(wrapped.overflow, 'the five columns fit at the minimum dragged width').toBe(0)
     expect(wrapped.tableRight - wrapped.tableLeft)
@@ -511,6 +516,7 @@ describe('web e2e: Markdown tables wrap before scrolling inside the message colu
       await sessionRow.click()
       await hidpiPage.getByText(TAIL_MARKER, { exact: true }).waitFor({ timeout: 15_000 })
       await hidpiPage.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
+      await collapseRightSidebar(hidpiPage)
       await awaitTableLayout(hidpiPage)
       const readings = await readStop(hidpiPage, 1100)
       const baseline = (await sweep()).find(stop => stop.width === 1100)!

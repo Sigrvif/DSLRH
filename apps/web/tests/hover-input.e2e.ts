@@ -2,7 +2,7 @@
 import { fileURLToPath } from 'node:url'
 import { chromium, type Locator } from 'playwright'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
-import { launchWebScaffold, seedSession, watchConsole } from './scaffold.ts'
+import { collapseRightSidebar, launchWebScaffold, seedSession, watchConsole } from './scaffold.ts'
 import { createChatScrollFixture } from './chat-scroll-fixture.ts'
 import { connectFreshWorkspace, saveFailureShot } from './support.ts'
 
@@ -147,6 +147,7 @@ it.each([false, true])('keeps actions and focus usable with touch=%s across layo
   onTestFailed(() => saveFailureShot(page, `hover-input-${String(hasTouch)}`))
   await page.goto(scaffold.authenticatedUrl)
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
+  await collapseRightSidebar(page)
   expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(!hasTouch)
 
   await page.getByRole('button', { name: 'Search sessions' }).click()
@@ -214,6 +215,7 @@ it.each([false, true])('keeps actions and focus usable with touch=%s across layo
     expect(await selection()).toEqual(before)
   }
 
+  await collapseRightSidebar(page)
   await page.getByRole('button', { name: 'Open right sidebar', exact: true }).click()
   const panel = page.locator('[data-sidebar-right-panel][data-sidebar-right-open]')
   await panel.getByRole('button', { name: 'Fullscreen', exact: true }).click()

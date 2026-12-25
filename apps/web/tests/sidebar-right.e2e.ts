@@ -134,18 +134,32 @@ async function ensureExpanded(page: Page, column: Locator): Promise<void> {
   await column.locator('[data-sidebar-right-open]').waitFor({ timeout: 10_000 })
 }
 
+/** Collapse the fork's default-open panel so the collapsed-state cases start from that layout. */
+async function collapseRightSidebar(page: Page): Promise<void> {
+  const frame = page.locator('[class*="frame"]').first()
+  if (await frame.getAttribute('data-rightbar-collapsed') === 'true') return
+  const toggle = page.locator('[data-sidebar-right-toggle]').first()
+  if (await toggle.count() > 0) await toggle.click()
+  await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 5_000 }).toBe('true')
+}
+
 /** Clear only this fixture's saved layouts and the frame's saved column widths before an independent gesture case. */
 async function resetSidebar(page: Page): Promise<Locator> {
   await page.evaluate(() => {
     for (const key of Object.keys(localStorage)) {
-      if (key.startsWith('dsh.sidebar-right.v1.') || key === 'dsh.layout.widths') localStorage.removeItem(key)
+      if (key.startsWith('dsh.sidebar-right.') || key === 'dsh.layout.widths') localStorage.removeItem(key)
     }
   })
   await page.reload({ waitUntil: 'load' })
   const column = page.locator('[data-rightbar-col]')
-  await expandOf(page).waitFor({ timeout: 15_000 })
+  await column.waitFor({ state: 'attached', timeout: 15_000 })
+  await expect.poll(async () => (await column.locator('[data-sidebar-right-open]').count()) > 0
+    || (await expandOf(page).count()) > 0, { timeout: 15_000 }).toBe(true)
   await ensureExpanded(page, column)
-  await column.locator('[data-sidebar-right-guide-entry="files"]').click()
+  if (!(await tabTitles(column)).includes('Files')) {
+    const filesEntry = column.locator('[data-sidebar-right-guide-entry="files"]')
+    if (await filesEntry.count() > 0) await filesEntry.click()
+  }
   await expect.poll(async () => await tabTitles(column)).toEqual(['Files'])
   await width(column)
   return column
@@ -483,6 +497,7 @@ describe('web e2e: shipped right Sidebar', () => {
       onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-right-pageup'))
       const frame = page.locator('[class*="frame"]').first()
       const composer = page.locator('textarea, [contenteditable="true"]').first()
+      await collapseRightSidebar(page)
       // The expand button exists only while the panel is collapsed, when its
       // docked hosts sit translated past the frame's right edge.
       await expandOf(page).waitFor({ timeout: 15_000 })
@@ -503,6 +518,7 @@ describe('web e2e: shipped right Sidebar', () => {
       const column = page.locator('[data-rightbar-col]')
       const conversation = page.locator('[class*="centerCol"]').first()
       const expand = expandOf(page)
+      await collapseRightSidebar(page)
 
       // Collapsed default: no track, the panel sits off the frame's edge, and
       // the only way in is the header button — on the same row as the other
@@ -578,20 +594,12 @@ describe('web e2e: shipped right Sidebar', () => {
         expect(await centreY(selector), selector).toBe(textLine)
       }
 
-      await expect.poll(async () => await tabTitles(column)).toEqual(['Start'])
-      const guideTitle = column.locator('[data-dockkit-tab-title]')
-      await expectTitleAlignment(guideTitle)
-      // Even this short, unclosable title has the ordinary edge mask, not the close-button mask.
-      expect(await guideTitle.evaluate(el => getComputedStyle(el).maskImage)).toContain('16px')
-      await expect.poll(async () => await column.locator('[data-sidebar-right-guide-entry]').count()).toBe(2)
-      expect(await column.locator('[data-sidebar-right-guide-entry="browser"]').count()).toBe(0)
-      await column.locator('[data-sidebar-right-guide-entry="files"]').click()
+      await expect.poll(async () => await tabTitles(column)).toEqual(['Files'])
 
       // A manual guide is closable beside Files and suppresses another add
       // control in its pane until it is closed.
       const addTab = column.locator('[data-dockkit-add-tab]')
       const filesTab = column.locator('[data-dockkit-tab]').filter({ hasText: 'Files' })
-      await expect.poll(async () => await tabTitles(column)).toEqual(['Files'])
       const filesTitle = filesTab.locator('[data-dockkit-tab-title]')
       await expectTitleAlignment(filesTitle)
       expect(await filesTitle.evaluate(el => getComputedStyle(el).maskImage)).toContain('14px')
@@ -901,6 +909,8 @@ describe('web e2e: shipped right Sidebar', () => {
       const column = page.locator('[data-rightbar-col]')
       const panes = column.locator('[data-dockkit-pane]')
       const floats = page.locator('[data-sidebar-right-session]:not([hidden]) [data-dockkit-float]')
+      await ensureExpanded(page, column)
+      await setPanelWidth(page, 560)
 
       // Observation before action: does the read ever leave the browser? The
       // assertion states the healthy answer so a failure prints the real one.
@@ -966,13 +976,12 @@ describe('web e2e: shipped right Sidebar', () => {
       )
       await expect.poll(async () => await panes.count()).toBe(2)
 
-      const splitGuide = paneAt(column, 1).locator('[data-dockkit-tab]').filter({ hasText: 'Start' })
-      expect(await splitGuide.locator('[data-dockkit-tab-close]').count()).toBe(1)
-      await dragTo(page, splitGuide, await pointIn(paneAt(column, 0), 0.5, 0.5))
+      // The fork seeds the split pane with Files; close that duplicate so the
+      // moved preview stays alone and both panes offer an add control.
+      const splitFiles = paneAt(column, 1).locator('[data-dockkit-tab]').filter({ hasText: 'Files' })
+      await splitFiles.hover()
+      await splitFiles.locator('[data-dockkit-tab-close]').click()
       await expect.poll(async () => await tabTitles(paneAt(column, 1))).toEqual([SAMPLE_NAME])
-      const movedGuide = paneAt(column, 0).locator('[data-dockkit-tab]').filter({ hasText: 'Start' })
-      await movedGuide.hover()
-      await movedGuide.locator('[data-dockkit-tab-close]').click()
 
       // Neither pane holds a guide, so both offer an add control.
       const filePane = panes.filter({ has: page.locator('[data-dockkit-tab-title]', { hasText: SAMPLE_NAME }) })
@@ -1015,6 +1024,7 @@ describe('web e2e: shipped right Sidebar', () => {
         const frame = fx.locator('[class*="frame"]').first()
         const column = fx.locator('[data-rightbar-col]')
         await ensureExpanded(fx, column)
+        await setPanelWidth(fx, 560)
         await width(column)
         await proseChip(fx).click()
         await column.locator('[data-textpreview-state="text"]').waitFor({ timeout: 15_000 })
@@ -1032,12 +1042,14 @@ describe('web e2e: shipped right Sidebar', () => {
         })
         const before = await records()
 
-        // The real New Session action selects a distinct blank Session; its
-        // collapsed surface must not inherit the settled Session's tabs.
+        // The real New Session action selects a distinct blank Session; the
+        // fork's default-open surface shows Files and never inherits the
+        // settled Session's tabs.
         await fx.getByRole('button', { name: 'New session', exact: true }).last().click()
         await expect.poll(async () => await settled.getAttribute('aria-selected')).toBe('false')
-        await expect.poll(async () => await frame.getAttribute('data-rightbar-collapsed')).toBe('true')
-        expect(await column.locator('[data-sidebar-right-open]').count()).toBe(0)
+        await expect.poll(async () => await frame.getAttribute('data-rightbar-collapsed')).toBe(null)
+        expect(await column.locator('[data-sidebar-right-open]').count()).toBe(1)
+        await expect.poll(async () => await tabTitles(column)).toEqual(['Files'])
         expect(await column.locator('[data-textpreview-state="text"]').count()).toBe(0)
 
         await settled.click()
@@ -1074,6 +1086,7 @@ describe('web e2e: shipped right Sidebar', () => {
     it('§9.3/§9.4 runs the whole pointer chain in a real browser', async () => {
       onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-right-gestures'))
       const column = await resetSidebar(page)
+      await setPanelWidth(page, 560)
       const panes = column.locator('[data-dockkit-pane]')
       const floats = page.locator('[data-sidebar-right-session]:not([hidden]) [data-dockkit-float]')
 
@@ -1141,8 +1154,8 @@ describe('web e2e: shipped right Sidebar', () => {
       await dragElement(page, floats.first().locator('[data-dockkit-float-grip]'), { x: box.x + 140, y: box.y + 90 })
       await expect.poll(async () => (await floats.first().boundingBox())?.x ?? box.x).not.toBe(box.x)
 
-      await expect.poll(async () => await tabTitles(paneAt(column, 1))).toEqual(['Start'])
-      const second = paneAt(column, 1).locator('[data-dockkit-tab]').filter({ hasText: 'Start' })
+      await expect.poll(async () => await tabTitles(paneAt(column, 1))).toEqual(['Files'])
+      const second = paneAt(column, 1).locator('[data-dockkit-tab]').filter({ hasText: 'Files' })
       await floatByDrag(page, second)
       await expect.poll(async () => await floats.count()).toBe(2)
       await expectTitleAlignment(floats.last().locator('[data-dockkit-tab-title]'))
@@ -1208,6 +1221,7 @@ describe('web e2e: shipped right Sidebar', () => {
     it('drops a pane whose last tab closes, and follows the last-tab rule on the surface', async () => {
       onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-right-settle'))
       const column = await resetSidebar(page)
+      await setPanelWidth(page, 560)
       const panes = column.locator('[data-dockkit-pane]')
       expect(await column.locator('[data-dockkit-tab-close]').count()).toBe(1)
       await proseChip(page).click()
@@ -1245,7 +1259,7 @@ describe('web e2e: shipped right Sidebar', () => {
       // Any other tab standing alone closes together with the column. Open the
       // sample file, close the guide (an ordinary close with two tabs), then
       // close the file: the column collapses in the same gesture, and the
-      // settle rule reseeds the current default, so reopening shows Start.
+      // settle rule reseeds the current default, so reopening shows Files.
       await proseChip(page).click()
       await expect.poll(async () => await tabTitles(column)).toEqual(['Start', SAMPLE_NAME])
       await column.locator('[data-dockkit-tab]').first().hover()
@@ -1255,8 +1269,8 @@ describe('web e2e: shipped right Sidebar', () => {
       await column.locator('[data-dockkit-tab-close]').first().click()
       await expect.poll(async () => await column.locator('[data-sidebar-right-open]').count()).toBe(0)
       await expandOf(page).click()
-      await expect.poll(async () => await tabTitles(column)).toEqual(['Start'])
-      expect(await column.locator('[data-sidebar-right-guide]').count()).toBe(1)
+      await expect.poll(async () => await tabTitles(column)).toEqual(['Files'])
+      await column.locator('[data-files-state="tree"]').waitFor({ state: 'visible' })
 
       expect(tripwire.pageErrors).toEqual([])
       expect(tripwire.warnings).toEqual([])
@@ -1335,7 +1349,11 @@ describe('web e2e: shipped right Sidebar', () => {
 
       await ensureExpanded(page, column)
       await expect.poll(async () => await column.locator('[data-dockkit-tab]').count()).toBeGreaterThan(0)
-      await column.locator('[data-sidebar-right-guide-entry="files"]').click()
+      if (!(await tabTitles(column)).includes('Files')) {
+        const filesEntry = column.locator('[data-sidebar-right-guide-entry="files"]')
+        if (await filesEntry.count() > 0) await filesEntry.click()
+      }
+      await expect.poll(async () => await tabTitles(column)).toEqual(['Files'])
       await column.locator('[data-dockkit-add-tab]').click()
       await expect.poll(async () => await tabTitles(column)).toEqual(['Files', 'Start'])
       // No "more" control on the chip: the chip carries its close, and the menu
@@ -1469,6 +1487,7 @@ describe('web e2e: shipped right Sidebar', () => {
       const root = join(scaffold.workspaceCwd, 'workspace')
       for (const name of files) writeFileSync(join(root, name), `# ${name}\n`, 'utf8')
       const column = await resetSidebar(page)
+      await setPanelWidth(page, 560)
       await dockAtRest(column)
 
       // Two files, so the pane they leave keeps a tab. The second one takes the selection.
@@ -1485,14 +1504,16 @@ describe('web e2e: shipped right Sidebar', () => {
       const panes = column.locator('[data-dockkit-pane]')
       await paneAt(column, 0).locator('[data-dockkit-split-button]').click()
       await expect.poll(() => panes.count()).toBe(2)
+      await dockAtRest(column)
       const rightPane = paneAt(column, 1)
       const moved = files[1]!
       // Moving the active file tab into the top-right pane selects it there.
-      await dragTo(page, paneAt(column, 0).locator('[data-dockkit-tab]').filter({ hasText: moved }),
-        await pointIn(rightPane, 0.5, 0.94))
-      await expect.poll(async () => await tabTitles(rightPane)).toEqual(['Start', moved])
+      const movingTab = paneAt(column, 0).locator('[data-dockkit-tab]').filter({ hasText: moved })
+      await movingTab.scrollIntoViewIfNeeded()
+      await dragTo(page, movingTab, await pointIn(rightPane, 0.5, 0.94))
+      await expect.poll(async () => await tabTitles(rightPane)).toEqual(['Files', moved])
 
-      await setPanelWidth(page, 460)
+      await setPanelWidth(page, 520)
       await dockAtRest(column)
       const narrow = await readStrip(rightPane)
       // Precondition: an overflowing chip box narrower than a 100px chip plus one 24px band, the
@@ -1502,8 +1523,8 @@ describe('web e2e: shipped right Sidebar', () => {
       expect(narrow.clientWidth).toBeLessThan(124)
 
       // Away from the last chip and back: the return is the right-alignment case that used to clip.
-      await rightPane.locator('[data-dockkit-tab]').filter({ hasText: 'Start' }).click()
-      await expect.poll(async () => (await readStrip(rightPane)).activeTitle).toBe('Start')
+      await rightPane.locator('[data-dockkit-tab]').filter({ hasText: 'Files' }).click()
+      await expect.poll(async () => (await readStrip(rightPane)).activeTitle).toBe('Files')
       await stripAtRest(rightPane)
       await rightPane.locator('[data-dockkit-tab]').filter({ hasText: moved })
         .evaluate((node) => { (node as HTMLElement).click() })
@@ -1547,11 +1568,7 @@ describe('web e2e: shipped right Sidebar', () => {
         // second row of the tree; pick it the way a user would.
         await zhPage.getByRole('treeitem', { name: /Show the right sidebar\./u }).first().click()
         const column = zhPage.locator('[data-rightbar-col]')
-        await expandOf(zhPage).waitFor({ timeout: 20_000 })
-        await expandOf(zhPage).click()
-        await expect.poll(async () => await tabTitles(column)).toEqual(['开始'])
-        await column.locator('[data-sidebar-right-guide-entry="files"]').click()
-        await expect.poll(async () => await tabTitles(column)).toEqual(['文件'])
+        await expect.poll(async () => await tabTitles(column), { timeout: 20_000 }).toEqual(['文件'])
         await column.locator('[data-dockkit-add-tab]').click()
 
         const guide = column.locator('[data-sidebar-right-guide]')

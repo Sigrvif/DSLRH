@@ -5,7 +5,7 @@ import { parseModelListing } from '@deepseek-ai/dsh-llm-deepseek'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
-  captureStableAria, compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
+  captureStableAria, collapseRightSidebar, compareOrRefreshGolden, launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
 import { connectFreshWorkspaceZh, ZH_BROWSER_LOCALE } from './support.ts'
 
@@ -50,6 +50,7 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
+    await collapseRightSidebar(page)
   })
 
   afterAll(async () => {

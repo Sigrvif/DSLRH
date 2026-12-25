@@ -441,7 +441,9 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
       await captureStableAria(page, '[data-sidebar-chat]', scaffold.workspaceCwd),
       MODE,
     )
-    await page.locator('[data-sidebar-right-panel] [data-dockkit-tab-close]').click()
+    // fork(context-editor): the default Files tab shares the panel, so close
+    // the newest (rightmost) tab rather than assuming a single tab.
+    await page.locator('[data-sidebar-right-panel] [data-dockkit-tab-close]').last().click()
     await sidebarChat.waitFor({ state: 'detached' })
 
     await page.getByRole('button', { name: '2 subagents' }).hover()
@@ -449,7 +451,7 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
     await page.locator('[data-sidebar-chat]').getByText(
       'One-shot tasks do not accept follow-ups; review the full execution record here.',
     ).waitFor({ timeout: 15_000 })
-    await page.locator('[data-sidebar-right-panel] [data-dockkit-tab-close]').click()
+    await page.locator('[data-sidebar-right-panel] [data-dockkit-tab-close]').last().click()
     await page.locator('[data-sidebar-chat]').waitFor({ state: 'detached' })
   })
 

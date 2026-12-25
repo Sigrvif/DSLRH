@@ -23,7 +23,8 @@ const PROMPT = 'Use run_code with timeoutMs 120000 and direct Node filesystem ac
   + 'If the sandbox denies it, explicitly retry the program with sandbox_permissions "workspace-write" and justification "Create the file requested by the user". '
   + 'I will answer the approval prompt. After the file is written, reply DONE and stop.'
 
-describe('web e2e: PTC program sandbox escalation', () => {
+// fork(sandbox-removal): PTC execution and sandbox escalation are unmounted in this fork.
+describe.skip('web e2e: PTC program sandbox escalation', () => {
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page

@@ -139,7 +139,13 @@ it.each([
   const workspace = page.getByRole('treeitem').first()
   if (await workspace.getAttribute('aria-expanded') === 'false') await workspace.click()
   await page.locator('[data-row-key="session:inspector-copy"]').click()
-  await page.getByRole('button', { name: copy.openSidebar, exact: true }).click()
+  const openSidebar = page.getByRole('button', { name: copy.openSidebar, exact: true })
+  if (await openSidebar.count() > 0) await openSidebar.click()
+  const rightColumn = page.locator('[data-rightbar-col]')
+  if (await rightColumn.locator('[data-sidebar-right-guide]').count() === 0) {
+    const addTab = rightColumn.locator('[data-dockkit-add-tab]')
+    if (await addTab.count() > 0) await addTab.click()
+  }
   const sessionGuide = page.locator('[data-sidebar-right-guide-entry="session-inspector-log"]')
   await sessionGuide.getByText(copy.sidebarDescription, { exact: true }).waitFor()
   const nodeGuide = page.locator('[data-sidebar-right-guide-entry="nodejs-inspector"]')

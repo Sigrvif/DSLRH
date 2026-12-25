@@ -5,15 +5,36 @@
     - button "模型"
     - button "内置插件"
     - button "Agent 预设"
+    - button "MCP 服务器"
   - button "打开配置文件"
   - button "关闭"
   - heading "模型" [level=2]
   - paragraph: 填入各提供商的 API 密钥即可使用其模型。
   - status: 已保存 minimax-cn。
+  - button "添加模型提供商"
+  - region "默认重试策略":
+    - heading "默认重试策略" [level=3]
+    - paragraph: 适用于所有未自定义重试策略的提供商。
+    - group "重试策略":
+      - text: 重试策略
+      - combobox "重试策略":
+        - option "默认（仅临时错误）" [selected]
+        - option "仅临时错误"
+        - option "所有错误"
+    - button "取消"
+    - button "保存" [disabled]
+  - region "辅助模型":
+    - heading "辅助模型" [level=3]
+    - paragraph: 辅助模型用于生成会话标题、自动审查等任务。可在下方为每项任务选择模型。
+    - text: 默认辅助模型
+    - combobox "默认辅助模型":
+      - option "自动" [selected]
+    - text: 默认辅助模型 · 推理等级
+    - combobox "默认辅助模型 · 推理等级" [disabled]:
+      - option "默认" [selected]
   - list:
     - listitem:
       - text: minimax-cn
       - img "API 密钥已配置"
       - button "编辑 minimax-cn": 编辑
       - button "删除 minimax-cn": 删除
-  - button "添加模型提供商"

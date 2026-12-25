@@ -36,6 +36,17 @@ async function bind(page: Page, primary: string, label: string, previous?: strin
   await dialog.waitFor({ state: 'detached' })
 }
 
+/** Close every closable right-sidebar tab so the fork's default Files tab does not mask pane closure. */
+async function closeAllRightTabs(page: Page): Promise<void> {
+  const column = page.locator('[data-rightbar-col]')
+  for (;;) {
+    const tab = column.locator('[data-dockkit-tab]').filter({ has: page.locator('[data-dockkit-tab-close]') }).first()
+    if (await tab.count() === 0) return
+    await tab.hover()
+    await tab.locator('[data-dockkit-tab-close]').click()
+  }
+}
+
 // The fixture owns a POSIX shell; Windows has a separate physical-input acceptance run.
 describe.skipIf(process.platform === 'win32')('Web sidebar shortcuts', () => {
   let browser: Browser
@@ -75,6 +86,7 @@ describe.skipIf(process.platform === 'win32')('Web sidebar shortcuts', () => {
       agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
       await scaffold.ctx.sessions.flush(agent.session)
       await page.getByText('Panel actions are ready.', { exact: true }).waitFor()
+      await closeAllRightTabs(page)
       const composer = page.locator('[data-composer-input]')
       await composer.click()
       await page.keyboard.insertText('T5 draft remains unsent')
@@ -111,8 +123,12 @@ describe.skipIf(process.platform === 'win32')('Web sidebar shortcuts', () => {
       await page.keyboard.press(`${primary}+Shift+,`)
       await panel.waitFor()
       expect(await paneAppearance()).toEqual([plainPane])
+      if (await panel.locator('[data-sidebar-right-guide]').count() === 0) {
+        const addTab = panel.locator('[data-dockkit-add-tab]')
+        if (await addTab.count() > 0) await addTab.click()
+      }
       expect(await panel.getByRole('button', { name: 'Collapse right sidebar' }).getAttribute('aria-keyshortcuts')).toBe(aria)
-      await panel.getByRole('tab').focus()
+      await panel.getByRole('tab').first().focus()
       await page.keyboard.press(`${primary}+Shift+,`)
       await expect.poll(() => page.locator('[data-sidebar-right-open]').count()).toBe(0)
       await page.keyboard.press(`${primary}+Shift+,`)
@@ -166,8 +182,7 @@ describe.skipIf(process.platform === 'win32')('Web sidebar shortcuts', () => {
       await expect.poll(() => panel.getByRole('button', { name: 'Disable sandbox restrictions', exact: true }).isEnabled()).toBe(true)
       await compareOrRefreshGolden(join(expected, 'browser.expected.md'),
         await captureStableAria(page, '[data-sidebar-right-panel]', scaffold.workspaceCwd), mode)
-      await panel.locator('[data-dockkit-tab-close]').last().click()
-      await panel.locator('[data-dockkit-tab-close]').click()
+      await closeAllRightTabs(page)
       await page.getByRole('button', { name: 'Open right sidebar', exact: true }).click()
       await bind(page, primary, 'Workspace files', 'Browser')
       await composer.click()

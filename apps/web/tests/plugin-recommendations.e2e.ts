@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type {} from '@deepseek-ai/dsh-plugin-manager'
 import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
-  fixtureUserPrompts, launchWebScaffold, watchConsole, type WebScaffold,
+  collapseRightSidebar, fixtureUserPrompts, launchWebScaffold, watchConsole, type WebScaffold,
 } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage } from './support.ts'
 
@@ -45,6 +45,8 @@ describe('official plugin recommendation in a conversation', () => {
     const tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await connectFreshWorkspace(page, scaffold.workspaceCwd)
+    await page.locator('[data-sidebar-right-open]').waitFor({ timeout: 5_000 }).catch(() => undefined)
+    await collapseRightSidebar(page)
     const input = page.locator('[data-composer-input]').first()
     const settled = scaffold.whenTurnSettled()
     const prompts = fixtureUserPrompts(await readFile(fixture, 'utf8'))

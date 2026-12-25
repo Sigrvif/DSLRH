@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium, type Browser, type Page } from 'playwright'
 import { unzipSync, strFromU8 } from 'fflate'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { tmpdir, release } from 'node:os'
+import { tmpdir } from 'node:os'
 import { createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-tool-present/types'
@@ -24,8 +24,9 @@ const PROMPT = 'Use one run_code program to do the following in order. Call pres
   + 'Call present for report.txt and 说明.txt. After present succeeds, deliberately throw the string "AFTER_PRESENT" (not an Error object) from that same run_code program. '
   + 'Do not retry the program or create any other files. Finish by mentioning `report.txt` and `说明.txt` in inline code, and put PRESENT_DONE in a separate paragraph.'
 
-// The recorded Bash scenario and executable opener fixture require a POSIX host outside WSL.
-describe.skipIf(process.platform === 'win32' || release().toLowerCase().includes('microsoft'))('web e2e: explicit file delivery', () => {
+// fork(sandbox-removal): the scenario drives present through the removed PTC
+// run_code program; the direct present tool remains in the shipped catalog.
+describe.skip('web e2e: explicit file delivery (fork: PTC run_code removed)', () => {
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page

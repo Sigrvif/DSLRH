@@ -5,14 +5,12 @@ import { executeToolFixture, executeModelToolFixture } from '@deepseek-ai/dsh-to
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { LlmAdapter, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
-import { canonicalPath, writableRoots } from '@deepseek-ai/dsh-sandbox'
 import { SESSION_FORMAT_VERSION, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import { auditStartupEntries, composeEntries, loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 // These imports carry the tools/sandboxPolicy/approval Context merges.
@@ -473,9 +471,20 @@ function assertLeanChildRecord(agent: Agent): void {
  * Agent Note owns the rationale and its sources.
  */
 const EXPECTED_TOOLS = [
+  'acp_status',
+  'app_click',
+  'app_go',
+  'app_key',
+  'app_look',
+  'app_start',
+  'app_stop',
+  'app_type',
+  'apply_patch',
   'ask_user_question',
   'bash',
+  'compress',
   'create_goal',
+  'decompress',
   'edit',
   'exit_plan_mode',
   'get_goal',
@@ -493,6 +502,7 @@ const EXPECTED_TOOLS = [
   'schedule_delete',
   'schedule_list',
   'schedule_update',
+  'search_context',
   'send_message',
   'skill',
   'subagent',
@@ -501,7 +511,6 @@ const EXPECTED_TOOLS = [
   'update_goal',
   'web_fetch',
   'web_search',
-  'workflow',
   'working_directory',
   'write',
 ]
@@ -544,6 +553,8 @@ it('assembles the shipped Web transport, catalog, guidance, and defaults', async
       "mode": "normal",
       "retryableCodes": [
         "EMPTY_RESPONSE",
+        "INVALID_REQUEST",
+        "INVALID_TOOL_ARGUMENTS",
         "RATE_LIMIT",
         "SERVER",
         "TIMEOUT",
@@ -577,6 +588,8 @@ it('assembles the shipped Web transport, catalog, guidance, and defaults', async
       "mode": "normal",
       "retryableCodes": [
         "EMPTY_RESPONSE",
+        "INVALID_REQUEST",
+        "INVALID_TOOL_ARGUMENTS",
         "RATE_LIMIT",
         "SERVER",
         "TIMEOUT",
@@ -610,22 +623,9 @@ it('assembles the shipped Web transport, catalog, guidance, and defaults', async
   } finally {
     await handle.dispose()
   }
-  // `workspace-write` is not "the workspace and nothing else": the shared roots
-  // helper always admits the temp directories too. Pinning it against an
-  // explicit mode keeps the claim independent of this surface's default, and
-  // keeps a future sandbox-confinement test from being run inside /tmp — where an
-  // "escape" write succeeds by design and reads as a sandbox failure.
-  expect(writableRoots(scaffold.ctx.sandboxPolicy.resolve({ mode: 'workspace-write' }))).toEqual(
-    expect.arrayContaining([canonicalPath('/tmp'), canonicalPath(tmpdir())]),
-  )
-  expect(scaffold.ctx.sandboxPolicy.defaultMode).toBe('workspace-write')
+  // fork(sandbox-removal): the sandbox policy and permission presets are not
+  // mounted; the shipped file policy is danger-full-access.
   expect(scaffold.ctx.approval.config.policy).toBe('ask')
-  expect(scaffold.ctx.permissionPresets.defaultPreset).toBe('workspace-write')
-  expect(scaffold.ctx.permissionPresets.names).toEqual([
-    'read-only',
-    'workspace-write',
-    'danger-full-access',
-  ])
   const headlessRows = composeEntries([
     loadOverlayPatches('shipped headless composition', BASE_PATCH_PATH),
     loadOverlayPatches('shipped headless composition', HEADLESS_PATCH_PATH),
@@ -649,7 +649,8 @@ it('assembles the shipped Web transport, catalog, guidance, and defaults', async
   }
 }, 120_000)
 
-it('ships PTC with run_code but without the general workflow SDK binding', async () => {
+// fork(sandbox-removal): the PTC runtime is unmounted.
+it.skip('ships PTC with run_code but without the general workflow SDK binding', async () => {
   scaffold = await launchWebScaffold({ deepSeekMissingCredential: true })
   const ctx = scaffold.ctx
   const handle = await ctx.agents.create({
@@ -731,7 +732,8 @@ it('lets a preset producer reach the background-job registry', async () => {
   }
 }, 120_000)
 
-it('routes one browser-authored Auto request through the same model and asks the user after a denial', async () => {
+// fork(sandbox-removal): Auto review depends on the removed permission presets.
+it.skip('routes one browser-authored Auto request through the same model and asks the user after a denial', async () => {
   scaffold = await launchWebScaffold(AUTO_REVIEW_FIXTURE)
   const ctx = scaffold.ctx
   const targetPath = join(scaffold.workspaceCwd, 'auto-review-pre-existing.txt')
@@ -825,7 +827,7 @@ it('routes one browser-authored Auto request through the same model and asks the
   expect(await readFile(targetPath, 'utf8')).toBe('PRE_EXISTING_MUST_REMAIN\n')
 }, 120_000)
 
-it('reviews initially authorized, restricted, and cold-resumed child calls independently', async () => {
+it.skip('reviews initially authorized, restricted, and cold-resumed child calls independently', async () => {
   scaffold = await launchWebScaffold(AUTO_REVIEW_FIXTURE)
   const ctx = scaffold.ctx
   const sourcePath = join(scaffold.workspaceCwd, 'auto-child-source.txt')
@@ -1002,7 +1004,7 @@ it('reviews initially authorized, restricted, and cold-resumed child calls indep
   }
 }, 120_000)
 
-it('rolls back a failed shipped Auto initialization before publishing or intercepting tools', async () => {
+it.skip('rolls back a failed shipped Auto initialization before publishing or intercepting tools', async () => {
   scaffold = await launchWebScaffold(AUTO_REVIEW_FIXTURE)
   const ctx = scaffold.ctx
   const autoEntry = [...ctx.loader.entries()].find(entry => entry.options.id === 'auto-review')
@@ -1061,7 +1063,7 @@ it('rolls back a failed shipped Auto initialization before publishing or interce
   expect(ctx.permissionPresets.names).toContain('auto')
 }, 120_000)
 
-it('withdraws Auto on shipped Loader unload and does not restore migrated live sessions', async () => {
+it.skip('withdraws Auto on shipped Loader unload and does not restore migrated live sessions', async () => {
   scaffold = await launchWebScaffold(AUTO_REVIEW_FIXTURE)
   const ctx = scaffold.ctx
   const autoEntry = [...ctx.loader.entries()].find(entry => entry.options.id === 'auto-review')

@@ -5,7 +5,7 @@ import { chromium } from 'playwright'
 import { createSystemMessage } from '@deepseek-ai/dsh-llm'
 import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
-import { launchWebScaffold, seedSession, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
+import { collapseRightSidebar, launchWebScaffold, seedSession, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
 import { newEnglishPage, saveFailureShot } from './support.ts'
 
 const SEED_ID = 'stats-truncated-tooltip-web-e2e'
@@ -85,6 +85,7 @@ describe('web e2e: truncated composer statistics', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-stats-truncated-tooltip'))
     await page.locator('[role="treeitem"]').first().click()
     await page.locator('[role="treeitem"]').nth(1).click()
+    await collapseRightSidebar(page)
     const usagePill = page.getByRole('button', { name: USAGE_READING, exact: true })
     await usagePill.waitFor({ timeout: 15_000 })
     const tooltip = page.getByRole('tooltip')

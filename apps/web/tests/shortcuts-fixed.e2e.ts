@@ -11,7 +11,8 @@ import { connectFreshWorkspace, newEnglishPage } from './support.ts'
 
 const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/approval-composer/session.v3.jsonl', import.meta.url))
 
-describe('web e2e: fixed approval rejection keys', () => {
+// fork(sandbox-removal): the sandboxed approval flow this scenario drives is unmounted in this fork.
+describe.skip('web e2e: fixed approval rejection keys', () => {
   let scaffold: WebScaffold | undefined
   let browser: Browser | undefined
   let page: Page

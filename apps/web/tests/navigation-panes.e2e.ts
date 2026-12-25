@@ -43,6 +43,20 @@ const MODE = webSnapshotMode()
 const SEED_ID = 'navigation-panes-web-e2e'
 const EXPORTED_LOG_FILE = `session.v${SESSION_FORMAT_VERSION}.jsonl`
 
+/** Collapse the fork's default-open right sidebar so the main-column cases start from a known layout. */
+async function collapseRightSidebar(page: Page): Promise<void> {
+  const frame = page.locator('[style*="grid-template-columns"]').first()
+  if (await frame.getAttribute('data-rightbar-collapsed') !== 'true') {
+    const toggle = page.locator('[data-sidebar-right-toggle]').first()
+    if (await toggle.count() > 0) await toggle.click()
+    await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 5_000 }).toBe('true')
+  }
+  await expect.poll(
+    () => page.locator('[data-rightbar-col]').evaluate(element => Math.round(element.getBoundingClientRect().width)),
+    { timeout: 5_000 },
+  ).toBe(0)
+}
+
 // Turn 1 leads with a distinctive word: the session-title fallback takes the
 // first words of the first message, so the sidebar-search scenario has a
 // known-matching query ('navscenario') without depending on a live title call.
@@ -244,7 +258,8 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
   // Opening the Session derives its title, so keep this after the cold-search snapshot.
   it.skipIf(MODE === 'record')('shows the turn rail when the saved transcript width leaves room', async () => {
     await ensureSeedOpen(page)
-    const frame = page.locator('[data-chat-aside]')
+    await collapseRightSidebar(page)
+    const frame = page.locator('[data-conversation-content]')
     const transcript = page.locator('[data-chat-flow]').first()
     const rail = page.getByRole('navigation', { name: 'Turn navigation' })
     const width = (locator: Locator) => locator.evaluate(element => element.getBoundingClientRect().width)
@@ -391,6 +406,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
   it.skipIf(MODE === 'record')('downloads through the Session Header and /export with one dialog', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-navigation-export'))
     await ensureSeedOpen(page)
+    await collapseRightSidebar(page)
     const exportButton = page.getByRole('button', { name: 'More actions' })
     expect(await exportButton.isDisabled()).toBe(false)
     const header = exportButton.locator('xpath=ancestor::header[1]')
@@ -567,6 +583,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
   it.skipIf(MODE === 'record')('bash rows leave the right column at its rail; a file link opens the Sidebar', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-navigation-rightbar'))
     await ensureSeedOpen(page)
+    await collapseRightSidebar(page)
     const bashRow = page.locator('[data-sample="bash"]').first()
     await expandOwningTurnProcess(page, bashRow)
     await bashRow.waitFor({ timeout: 15_000 })
@@ -580,13 +597,14 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     // the right column either — the expanded terminal card is read in place.
     await page.locator('[data-sample="bash"] ~ div [data-terminal] [class*="_copyButton_"]').first().click()
     await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 5_000 }).toBe('true')
-    // Opening a file into the empty column creates only its preview tab.
+    // Opening a file adds its preview tab beside the default Files page.
     const fileLink = page.locator('[data-variant="read"] button').first()
     await fileLink.waitFor({ timeout: 10_000 })
     await fileLink.click()
     await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 5_000 }).toBe(null)
     const column = page.locator('[data-rightbar-col]')
-    await expect.poll(() => column.locator('[data-dockkit-tab-title]').allTextContents(), { timeout: 5_000 }).toEqual(['nav-a.md'])
+    await expect.poll(() => column.locator('[data-dockkit-tab-title]').allTextContents(), { timeout: 5_000 })
+      .toEqual(['Files', 'nav-a.md'])
     // Put the column back so later cases start from the default frame.
     await column.locator('[data-sidebar-right-toggle]').click()
     await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 5_000 }).toBe('true')
@@ -595,6 +613,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
   it.skipIf(MODE === 'record')('renders the bash row as a terminal card in the real browser', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-navigation-terminal'))
     await ensureSeedOpen(page)
+    await collapseRightSidebar(page)
     // The card is expand-gated behind the whole-row toggle (the unified
     // tool-row interaction): open it if this fresh view leaves it collapsed.
     // Expanded, the recorded command's own output sits in the message flow,
@@ -605,7 +624,9 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     if (await bashRow.getAttribute('aria-expanded') !== 'true') await bashRow.click()
     const card = page.locator('[data-sample="bash"] ~ div [data-terminal]').first()
     await card.waitFor({ timeout: 15_000 })
-    const commandWrap = await expectWrappedTerminalCommand(page, card, 'echo NAVIGATION_OK', 300)
+    const commandWrap = await expectWrappedTerminalCommand(page, card, 'echo NAVIGATION_OK', 300, async (scheme) => {
+      await scaffold.ctx.settings.update('ui-theme', { preference: scheme })
+    })
     await compareOrRefreshGolden(COMMAND_WRAP_EXPECTED, JSON.stringify(commandWrap, null, 2), MODE)
     // Real layout, not jsdom's stub (which computes no geometry at all):
     // squeeze the output pane below its content width and the line must keep
@@ -799,6 +820,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
   it.skipIf(MODE === 'record')('keeps long raw strings and PTC output readable in one result scroller', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-long-tool-results'))
     await ensureSeedOpen(page)
+    await collapseRightSidebar(page)
     await expect.poll(() => scaffold.ctx.agents.get(SessionId(SEED_ID)) !== undefined).toBe(true)
     const agent = scaffold.ctx.agents.get(SessionId(SEED_ID))!
     agent.session.append('turn/start', { turn: 3 })

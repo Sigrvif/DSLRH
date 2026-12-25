@@ -5,11 +5,11 @@
     - button "模型"
     - button "内置插件"
     - button "Agent 预设"
+    - button "MCP 服务器"
   - button "打开配置文件"
   - button "关闭"
   - heading "模型" [level=2]
   - paragraph: 填入各提供商的 API 密钥即可使用其模型。
-  - list
   - tablist "添加方式":
     - tab "第三方模型提供商" [selected]
     - tab "自定义模型 API"
@@ -17,6 +17,7 @@
   - tabpanel "第三方模型提供商":
     - text: 提供商
     - combobox "提供商":
+      - option "slr-runtime"
       - option "amazon-bedrock"
       - option "ant-ling"
       - option "anthropic"
@@ -62,7 +63,28 @@
     - button "认证说明": "?"
     - textbox "API 密钥":
       - /placeholder: 留空使用环境认证（MINIMAX_CN_API_KEY）
-    - paragraph: 未检测到环境变量。请填写 API 密钥，或设置环境变量 MINIMAX_CN_API_KEY。
+    - paragraph: 尚未填写密钥。可在上方输入 API 密钥，或设置环境变量 MINIMAX_CN_API_KEY 并留空以自动使用。
     - group: 自定义设置
     - button "取消"
     - button "保存"
+  - region "默认重试策略":
+    - heading "默认重试策略" [level=3]
+    - paragraph: 适用于所有未自定义重试策略的提供商。
+    - group "重试策略":
+      - text: 重试策略
+      - combobox "重试策略":
+        - option "默认（仅临时错误）" [selected]
+        - option "仅临时错误"
+        - option "所有错误"
+    - button "取消"
+    - button "保存" [disabled]
+  - region "辅助模型":
+    - heading "辅助模型" [level=3]
+    - paragraph: 辅助模型用于生成会话标题、自动审查等任务。可在下方为每项任务选择模型。
+    - text: 默认辅助模型
+    - combobox "默认辅助模型":
+      - option "自动" [selected]
+    - text: 默认辅助模型 · 推理等级
+    - combobox "默认辅助模型 · 推理等级" [disabled]:
+      - option "默认" [selected]
+  - list

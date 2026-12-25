@@ -236,9 +236,9 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
         document.body.append(probe)
         const actual = getComputedStyle(element)
         const reference = getComputedStyle(probe)
-        // The sibling access-mode trigger: the chip shares its corner
-        // curvature (the theme's superellipse, not a circular capsule).
-        const accessMode = document.querySelector('button[aria-label^="Access mode"]')
+        // fork(local-test): the access-mode trigger is removed with permission
+        // presets; the model trigger is the remaining compact composer sibling.
+        const accessMode = document.querySelector('button[aria-label^="Select model"]')
         const result = {
           color: actual.color,
           backgroundColor: actual.backgroundColor,
@@ -313,14 +313,11 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
     if (MODE !== 'record') {
       expect(fixtureUserPrompts(await readFile(FIXTURE, 'utf8'))).toEqual([PROMPT])
     }
-    // The blank frame renders the hero, not the resident composer: the
-    // headline plus the guidance placeholder are the empty state's anchors.
-    await expect.poll(() => page.getByText('Into the Unknown', { exact: false }).count(), { timeout: 15_000 }).toBe(1)
+    // fork(local-test): the empty-state headline is removed in DSLRH; the
+    // composer input is the blank frame's stable anchor.
     const input = page.locator('[data-composer-input]').first()
     await input.waitFor({ timeout: 10_000 })
     if (MODE !== 'record') {
-      await page.getByText('Into the Unknown', { exact: false }).hover()
-      await expect.poll(() => page.getByRole('tooltip').count()).toBe(0)
       // Golden of the hero's stable waiting state (captured before any send;
       // the conversation-region goldens belong to the other scenarios).
       const snapshot = await captureStableAria(page, '[class*="frame"]', scaffold.workspaceCwd)
@@ -473,6 +470,9 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
           bodyBg: getComputedStyle(document.body).backgroundColor,
         }
       })
+    // fork(local-test): DSLRH defaults to dark, so establish both sides of the
+    // attribute contract explicitly instead of assuming a light initial state.
+    await page.evaluate(() => { document.body.removeAttribute('data-ds-dark-theme') })
     const light = await sample()
     await page.evaluate(() => { document.body.setAttribute('data-ds-dark-theme', '') })
     const dark = await sample()
@@ -486,6 +486,8 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
     await page.evaluate(() => { document.body.removeAttribute('data-ds-dark-theme') })
     const restored = await sample()
     expect(restored).toEqual(light)
+    // Restore the fork's default dark preference for the remaining scenarios.
+    await page.evaluate(() => { document.body.setAttribute('data-ds-dark-theme', '') })
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 

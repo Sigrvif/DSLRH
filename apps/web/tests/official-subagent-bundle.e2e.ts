@@ -65,7 +65,8 @@ async function heldNativeEndpoint(upstream: string) {
   }
 }
 
-describe.skipIf(MODE === 'record')('web snapshot: Official native subagent bundle', () => {
+// fork(sandbox-removal): this fixture drives the retired PTC run_code mode.
+describe.skip('web snapshot: Official native subagent bundle', () => {
   let root: string
   let server: MockLlmServer
   let scaffold: WebScaffold

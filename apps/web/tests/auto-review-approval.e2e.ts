@@ -61,9 +61,6 @@ describe.skipIf(MODE === 'record')('web e2e: cold Auto-review user rejection and
     await expect.poll(() => calls.count()).toBe(2)
     expect(await page.getByText('Rejected by Auto review', { exact: true }).count()).toBe(0)
 
-    const access = page.locator('button[aria-label^="Access mode"]').first()
-    await expect.poll(() => access.getAttribute('aria-label'), { timeout: 10_000 })
-      .toBe('Access mode, current: Auto review')
     const collapsed = (await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd))
       .split(SEED_ID).join('{{seededId}}')
 

@@ -5,10 +5,32 @@
     - button "模型"
     - button "内置插件"
     - button "Agent 预设"
+    - button "MCP 服务器"
   - button "打开配置文件"
   - button "关闭"
   - heading "模型" [level=2]
   - paragraph: 填入各提供商的 API 密钥即可使用其模型。
+  - button "添加模型提供商"
+  - region "默认重试策略":
+    - heading "默认重试策略" [level=3]
+    - paragraph: 适用于所有未自定义重试策略的提供商。
+    - group "重试策略":
+      - text: 重试策略
+      - combobox "重试策略":
+        - option "默认（仅临时错误）" [selected]
+        - option "仅临时错误"
+        - option "所有错误"
+    - button "取消"
+    - button "保存" [disabled]
+  - region "辅助模型":
+    - heading "辅助模型" [level=3]
+    - paragraph: 辅助模型用于生成会话标题、自动审查等任务。可在下方为每项任务选择模型。
+    - text: 默认辅助模型
+    - combobox "默认辅助模型":
+      - option "自动" [selected]
+    - text: 默认辅助模型 · 推理等级
+    - combobox "默认辅助模型 · 推理等级" [disabled]:
+      - option "默认" [selected]
   - list:
     - listitem:
       - text: minimax-cn
@@ -28,6 +50,12 @@
         - text: 自定义设置 API 地址
         - textbox "API 地址":
           - /placeholder: https://api.openai.com/v1
+        - group "重试策略":
+          - text: 重试策略
+          - combobox "重试策略":
+            - option "默认（仅临时错误）" [selected]
+            - option "仅临时错误"
+            - option "所有错误"
         - region "模型目录":
           - text: 模型目录 已自定义模型目录
           - button "恢复默认模型"
@@ -56,10 +84,13 @@
             - checkbox "图片" [checked]
             - text: 图片
           - button "添加模型"
+        - text: 流空闲超时（毫秒）
+        - textbox "流空闲超时（毫秒）":
+          - /placeholder: "7200000"
+        - text: 当提供方在此时间内没有发送任何内容时中止请求。本地大上下文预填充在首个词元之前不会有任何输出，慢速本地运行时应调大此值。默认：7200000。
       - button "取消"
       - button "保存"
     - listitem:
       - text: Acme 网关 自定义
       - button "编辑 Acme 网关 (acme-gateway)": 编辑
       - button "删除 Acme 网关 (acme-gateway)": 删除
-  - button "添加模型提供商"

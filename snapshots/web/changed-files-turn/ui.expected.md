@@ -1,5 +1,7 @@
 - text: 不用先查看目录，直接做四件事：把 intro.md 里的标题「示例项目」改成「项目说明」，新建 src/util.ts 导出一个两数相加的 add 函数，新建 app.local 写一行 mode=demo，最后用 bash 在 notes.txt 末尾追加一行 done。 {{clock}}
 - button "复制"
+- button "编辑并重发"
+- button "在新对话中分支"
 - status: 已完成
 - button "已完成，用时 {{duration}}" [expanded]
 - button "执行了命令，已写入文件，已读取文件等" [expanded]

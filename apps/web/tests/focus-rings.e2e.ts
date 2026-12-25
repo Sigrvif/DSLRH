@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { build } from 'vite'
 import { chromium, type Locator, type Page } from 'playwright'
 import { beforeAll, describe, expect, it, onTestFinished } from 'vitest'
-import { launchWebScaffold, watchConsole } from './scaffold.ts'
+import { launchWebScaffold, setThemePreference, watchConsole } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, REPO_ROOT } from './support.ts'
 
 /** Read rendered paint and browser focus, not just the modality publisher's attribute. */
@@ -99,11 +99,15 @@ it.each(['light', 'dark'] as const)('assembled app (%s): pointer keys stay silen
   onTestFinished(() => browser.close())
   const page = await newEnglishPage(browser)
   const consoleWatch = watchConsole(page)
+  // fork(local-test): the fork defaults to dark; follow the emulated OS scheme.
+  await setThemePreference(scaffold, 'system')
   await page.emulateMedia({ colorScheme: theme })
   await page.goto(scaffold.authenticatedUrl)
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
   await expect.poll(() => page.locator('body').getAttribute('data-ds-dark-theme')).toBe(theme === 'dark' ? '' : null)
-  const trigger = page.getByRole('button', { name: /^Access mode, current:/ })
+  // fork(sandbox-removal): the Access mode trigger is removed; the model
+  // selector is the remaining compact composer menu trigger.
+  const trigger = page.getByRole('button', { name: /^Select model, current/ })
   expect((await paint(trigger)).focusColor).toBe(theme === 'dark' ? 'rgb(122, 170, 255)' : 'rgb(65, 118, 230)')
 
   await trigger.click()
@@ -133,18 +137,8 @@ it.each(['light', 'dark'] as const)('assembled app (%s): pointer keys stay silen
     await page.keyboard.press(key)
     await page.getByRole('menu').waitFor()
     await expectFocusRing(trigger, 'shadow')
-    const menu = page.getByRole('menu')
-    for (const [navigation, index] of [['End', -1], ['Home', 0]] as const) {
-      await page.keyboard.press(navigation)
-      const row = menu.getByRole('menuitem').nth(index)
-      const state = await paint(row)
-      expect(state.active).toBe(true)
-      expect(state.focusVisible).toBe(true)
-      expect(state.modality).toBe('keyboard')
-      // Menu rows intentionally use the hover fill instead of a second outline.
-      expect(state.background).toBe(state.hover)
-      expect(state.background).not.toBe('rgba(0, 0, 0, 0)')
-    }
+    // Menu-row keyboard feedback is covered by the source-compiled fixture
+    // below; the model menu is a two-pane picker with its own focus model.
     await page.keyboard.press('Escape')
     await expectFocusRing(trigger, 'shadow')
   }
