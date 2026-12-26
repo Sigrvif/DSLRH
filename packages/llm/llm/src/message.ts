@@ -4,7 +4,8 @@ import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { deepFreeze } from '@deepseek-ai/dsh-util-values'
 import type { MessageId, ToolCallId } from './brand.ts'
-import type { ContentBlock } from './types.ts'
+// fork(max-tokens): TokenUsage types the derived assistant event accounting.
+import type { ContentBlock, TokenUsage } from './types.ts'
 
 /** Provider/model identity and adapter-private replay data for an assistant message. */
 export interface AssistantProviderMetadata {
@@ -167,6 +168,13 @@ export interface UserMessage extends MessageBase {
 export interface AssistantMessage extends MessageBase {
   readonly role: 'assistant'
   readonly source: ModelMessageSource
+  // fork(max-tokens): expose durable assistant-event usage on derived history for adapter context accounting.
+  /**
+   * Token accounting reported by the durable `assistant/message` event, when
+   * that event carried any. Derived request history exposes it so adapters can
+   * anchor context-window estimates to provider-reported usage.
+   */
+  readonly usage?: TokenUsage
 }
 
 /** A first-class tool-role message carrying the result of one tool invocation. */

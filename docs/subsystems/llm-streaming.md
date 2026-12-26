@@ -47,7 +47,7 @@ interface ImageAttachmentAccess {
 
 Source: [`packages/llm/llm/src/message.ts`](../../packages/llm/llm/src/message.ts)
 
-A `Message` is one identified, immutable role/source/content value. Model-produced assistant messages name the provider and model that produced them and carry optional adapter-private replay data in their source:
+A `Message` is one identified, immutable role/source/content value. Model-produced assistant messages name the provider and model that produced them and carry optional adapter-private replay data in their source; derived assistant history also carries the durable event’s optional token accounting as `AssistantMessage.usage`:
 
 ```ts type-equiv
 /** Provider/model identity and adapter-private replay data for an assistant message. */

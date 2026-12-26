@@ -1,3 +1,23 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.81 (2026-12-26, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Accurate context-window output clamp (2.4.81, testing)
+                      Derived assistant history now carries the durable
+                      assistant/message usage, and the pi-ai adapter maps that
+                      accounting into pi-ai history. pi-ai's context clamp now
+                      subtracts provider-reported usage instead of estimating
+                      the whole conversation from characters, which could clamp
+                      max_tokens to 1 and end a turn in one-token output loops.
+
+  Urgent fold reminders from 85%, repeated every step (2.4.81, testing)
+                      Fold reminder wording turns urgent at 85% of the window
+                      (nudgeUrgentRatio) and repeats on every step while still
+                      urgent until a fold lands, instead of waiting for another
+                      10% of growth. All other thresholds and wording are
+                      unchanged.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.80 (2026-12-26, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

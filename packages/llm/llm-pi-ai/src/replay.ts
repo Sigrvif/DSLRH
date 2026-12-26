@@ -9,7 +9,8 @@
  */
 
 import { LlmError } from '@deepseek-ai/dsh-llm'
-import type { AssistantMessage as HarnessAssistantMessage, ModelMessageSource, ReplayEnvelope } from '@deepseek-ai/dsh-llm'
+// fork(max-tokens): TokenUsage types the durable assistant accounting mapping.
+import type { AssistantMessage as HarnessAssistantMessage, ModelMessageSource, ReplayEnvelope, TokenUsage } from '@deepseek-ai/dsh-llm'
 import type { Api, AssistantMessage, ToolCall, Usage as PiUsage } from '@earendil-works/pi-ai'
 import type { PrefixDigests } from './prefix-binding.ts'
 
@@ -56,8 +57,26 @@ function parseArguments(raw: string): ToolCall['arguments'] {
   return {}
 }
 
-/** Construct the zero usage value required by historical pi-ai messages. */
-function emptyPiUsage(): PiUsage {
+// fork(max-tokens): map durable Harness token accounting into pi-ai history so
+// pi-ai's context clamp anchors on provider-reported usage instead of estimating
+// the whole conversation from characters.
+function toPiUsage(usage: TokenUsage | undefined): PiUsage {
+  if (usage === undefined) return zeroPiUsage()
+  const cacheRead = usage.cacheReadTokens ?? 0
+  const cacheWrite = usage.cacheWriteTokens ?? 0
+  return {
+    input: usage.inputTokens,
+    output: usage.outputTokens,
+    cacheRead,
+    cacheWrite,
+    ...usage.reasoningTokens === undefined ? {} : { reasoning: usage.reasoningTokens },
+    totalTokens: usage.totalTokens ?? usage.inputTokens + usage.outputTokens + cacheRead + cacheWrite,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+  }
+}
+
+/** Construct the zero usage value required by historical pi-ai messages without accounting. */
+function zeroPiUsage(): PiUsage {
   return {
     input: 0,
     output: 0,
@@ -183,7 +202,8 @@ function foreignAssistant(message: HarnessAssistantMessage): AssistantMessage {
     api: 'dsh-foreign',
     provider: source.provider,
     model: source.model,
-    usage: emptyPiUsage(),
+    // fork(max-tokens): preserve durable usage on foreign history for context clamping.
+    usage: toPiUsage(message.usage),
     stopReason: content.some(piece => piece.type === 'toolCall') ? 'toolUse' : 'stop',
     timestamp: 0,
   }
@@ -236,7 +256,8 @@ function replayedAssistant(
     ...state.response.responseModel === undefined ? {} : { responseModel: state.response.responseModel },
     ...state.response.responseId === undefined ? {} : { responseId: state.response.responseId },
     ...state.response.providerThinkingLevel === undefined ? {} : { providerThinkingLevel: state.response.providerThinkingLevel },
-    usage: emptyPiUsage(),
+    // fork(max-tokens): preserve durable usage on replayed history for context clamping.
+    usage: toPiUsage(message.usage),
     stopReason: state.response.stopReason,
     timestamp: 0,
   }

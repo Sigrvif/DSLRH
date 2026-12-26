@@ -28,6 +28,7 @@ const CONFIG: ResolvedFoldConfig = {
   nudgeInfoMaxTokens: 300000,
   nudgeDemandRatio: 0.7,
   nudgeDemandTokens: 600000,
+  nudgeUrgentRatio: 0.85,
 }
 
 const SIGNAL = new AbortController().signal
@@ -113,6 +114,44 @@ describe('installNudge', () => {
     const criticalDecision = await step(critical)
     expect(nudges(criticalDecision)).toBe(1)
     expect(JSON.stringify(criticalDecision.kind === 'enter' ? criticalDecision.messages : [])).toContain('NOW')
+  })
+
+  it('turns urgent at the configured 85% threshold', async () => {
+    const { step } = await mounted()
+    const below = plainSession('nudge-urgent-below')
+    pressure = 0
+    await step(below)
+    pressure = 84999
+    const belowDecision = await step(below)
+    expect(nudges(belowDecision)).toBe(1)
+    const belowText = JSON.stringify(belowDecision.kind === 'enter' ? belowDecision.messages : [])
+    expect(belowText).toContain('Compress the oldest consumed ranges you no longer need verbatim now')
+    expect(belowText).not.toContain('Call compress NOW')
+
+    const at = plainSession('nudge-urgent-at')
+    pressure = 0
+    await step(at)
+    pressure = 85000
+    const atDecision = await step(at)
+    expect(nudges(atDecision)).toBe(1)
+    expect(JSON.stringify(atDecision.kind === 'enter' ? atDecision.messages : [])).toContain('Call compress NOW')
+  })
+
+  it('repeats the urgent nudge on every step until a fold lands', async () => {
+    const { step } = await mounted()
+    const session = plainSession('nudge-urgent-repeat')
+    pressure = 0
+    await step(session)
+    pressure = 85000
+    expect(nudges(await step(session))).toBe(1)
+    expect(nudges(await step(session))).toBe(1)
+    pressure = 86000
+    expect(nudges(await step(session))).toBe(1)
+    const plan = planFold(session.snapshotEvents(), { keepLast: 2, minFoldChars: 1 })
+    appendFold(session, plan, [{ type: 'text', text: 'Open objectives: urgent repeat verification' }], { summaryTokens: 8, provider: MODEL, model: MODEL })
+    pressure = 85000
+    expect(nudges(await step(session))).toBe(0)
+    expect(nudges(await step(session))).toBe(0)
   })
 
   it('escalates the nudge wording with context usage', async () => {

@@ -141,4 +141,27 @@ describe('Session.deriveEventMessage — the per-event projection', () => {
     }, { surfaceOp: 'append' })
     expect(session.deriveEventMessage(empty)).toBeNull()
   })
+
+  it('exposes event usage on the derived assistant message without changing the logged message', () => {
+    const session = Session.create(SessionId('per-event-usage'))
+    const usage = { inputTokens: 4_409, cacheReadTokens: 920_320, outputTokens: 1, totalTokens: 924_730 }
+    const event = session.append('assistant/message', {
+      stream: [],
+      turn: 1,
+      step: 1,
+      message: createMessage({
+        role: 'assistant',
+        content: [{ type: 'text', text: 'working' }],
+        source: { kind: 'model', provider: 'mock', model: 'mock' },
+      }),
+      usage,
+    }, { surfaceOp: 'append' })
+    const derived = session.deriveEventMessage(event)
+    expect(derived?.role).toBe('assistant')
+    if (derived?.role !== 'assistant') throw new Error('expected a derived assistant message')
+    expect(derived.usage).toEqual(usage)
+    expect(Object.isFrozen(derived)).toBe(true)
+    expect(derived.content).toBe(event.data.message.content)
+    expect(event.data.message).not.toHaveProperty('usage')
+  })
 })

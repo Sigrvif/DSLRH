@@ -125,6 +125,7 @@ const CONFIG: ResolvedFoldConfig = {
   nudgeInfoMaxTokens: 300000,
   nudgeDemandRatio: 0.7,
   nudgeDemandTokens: 600000,
+  nudgeUrgentRatio: 0.85,
 }
 
 describe('search_context tool', () => {

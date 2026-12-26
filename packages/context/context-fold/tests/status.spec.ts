@@ -49,6 +49,7 @@ const STATUS_POLICY = {
   nudgeInfoMaxTokens: 300000,
   nudgeDemandRatio: 0.7,
   nudgeDemandTokens: 600000,
+  nudgeUrgentRatio: 0.85,
 }
 
 describe('renderStatus', () => {
@@ -91,7 +92,8 @@ describe('renderStatus', () => {
     expect(reminderTier(300000, 1000000, STATUS_POLICY)).toBe('advisory')
     expect(reminderTier(599999, 1000000, STATUS_POLICY)).toBe('advisory')
     expect(reminderTier(600000, 1000000, STATUS_POLICY)).toBe('demanding')
-    expect(reminderTier(900000, 1000000, STATUS_POLICY)).toBe('urgent')
+    expect(reminderTier(849999, 1000000, STATUS_POLICY)).toBe('demanding')
+    expect(reminderTier(850000, 1000000, STATUS_POLICY)).toBe('urgent')
   })
 
   it('shows topic previews, seq spans, signed deltas, and preserved labels in the ledger', () => {
@@ -208,6 +210,7 @@ const CONFIG: ResolvedFoldConfig = {
   nudgeInfoMaxTokens: 300000,
   nudgeDemandRatio: 0.7,
   nudgeDemandTokens: 600000,
+  nudgeUrgentRatio: 0.85,
 }
 
 async function mounted() {

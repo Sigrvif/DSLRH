@@ -9,6 +9,8 @@
  */
 
 import type { Message, ToolSchema } from '@deepseek-ai/dsh-llm'
+// fork(max-tokens): freeze the derived assistant usage projection.
+import { deepFreeze } from '@deepseek-ai/dsh-util-values'
 import { SessionLogOffset, SessionSeq } from './types.ts'
 import { KNOWN_SESSION_EVENT_TYPES, MESSAGE_PROJECTION_EVENT_TYPES } from './known-event-types.ts'
 import type {
@@ -138,7 +140,8 @@ export function deriveEventMessage(
   projectedMessages?: ReadonlyMap<SessionSeq, Message>,
 ): Message | null {
   const projected = projectedMessages?.get(event.seq)
-  if (projected !== undefined) return projected
+  // fork(max-tokens): projections keep the durable event's usage.
+  if (projected !== undefined) return withAssistantUsage(event, projected)
   // fork(context-editor): an excluded replacement carries nothing and derives to
   // nothing — the same outcome empty assistant steps already have. The marker is
   // written by the Context Editor's excludeRange (event data, not message source,
@@ -167,10 +170,14 @@ export function deriveEventMessage(
     // adding wire messages. An empty assistant event hosts a max-tokens step's
     // usage and must not inject a content-less turn into the provider transcript.
     case 'system/message':
-    case 'developer/message':
-    case 'assistant/message': {
+    case 'developer/message': {
       if (event.data.message.content.length === 0) return null
       return event.data.message
+    }
+    case 'assistant/message': {
+      // fork(max-tokens): derived assistant history carries the event's usage.
+      if (event.data.message.content.length === 0) return null
+      return withAssistantUsage(event, event.data.message)
     }
     case 'tool/result': {
       return event.data.message
@@ -180,6 +187,15 @@ export function deriveEventMessage(
       // no message. Merge-extensible union: no assertNever here.
       return null
   }
+}
+
+// fork(max-tokens): carry the durable assistant event's usage onto derived
+// history so adapters can anchor context budgets to provider-reported usage.
+// The logged event message stays untouched; derived history gets a frozen copy.
+function withAssistantUsage(event: SessionEvent, message: Message): Message {
+  if (event.type !== 'assistant/message' || event.data.usage === undefined) return message
+  if (message.role !== 'assistant' || message.usage !== undefined) return message
+  return deepFreeze({ ...message, usage: event.data.usage })
 }
 
 /** Whether a payload field is a JSON object rather than an array or scalar. */

@@ -6,6 +6,8 @@ import type { ContentBlock, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { AssistantMessage, AssistantMessageEvent, Usage } from '@earendil-works/pi-ai'
 import { transformMessages } from '@earendil-works/pi-ai/api/transform-messages'
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all'
+import { clampMaxTokensToContext } from '@earendil-works/pi-ai/api/simple-options'
+import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
 import { toPiContext } from '../src/context.ts'
 import { toPiReplayState } from '../src/replay.ts'
 import { QUOTA_EXCEEDED_CODE } from '@deepseek-ai/dsh-llm'
@@ -74,6 +76,46 @@ function imageContext(attachments: AttachmentStore) {
 }
 
 describe('toPiContext', () => {
+  it('anchors generated max tokens to replayed assistant usage instead of estimating the whole context', () => {
+    const model = getBuiltinModels('deepseek').find(candidate => candidate.id === 'deepseek-flash')
+    if (model === undefined) throw new Error('expected the deepseek-flash catalog model')
+    const replayState = toPiReplayState(assistant({
+      provider: 'deepseek',
+      model: 'deepseek-flash',
+      content: [{ type: 'text', text: 'working' }],
+    }))
+    for (const state of [undefined, replayState]) {
+      const context = toPiContext({
+        provider: 'deepseek',
+        model: 'deepseek-flash',
+        messages: [
+          createMessage({
+            role: 'assistant',
+            content: [{ type: 'text', text: 'working' }],
+            source: {
+              kind: 'model',
+              provider: 'deepseek',
+              model: 'deepseek-flash',
+              ...state === undefined ? {} : { replayState: state },
+            },
+            usage: { inputTokens: 4_409, cacheReadTokens: 920_320, outputTokens: 1, totalTokens: 924_730 },
+          }),
+          createUserMessage({
+            content: [{ type: 'text', text: 'continue' }],
+            source: { kind: 'user' },
+          }),
+        ],
+      })
+      expect(context.messages[0]).toMatchObject({
+        role: 'assistant',
+        usage: { input: 4_409, cacheRead: 920_320, output: 1, totalTokens: 924_730 },
+      })
+      const maxTokens = clampMaxTokensToContext(model, normalizeContext(context), model.maxTokens)
+      expect(maxTokens).toBeGreaterThan(70_000)
+      expect(maxTokens).toBeLessThan(80_000)
+    }
+  })
+
   it('maps system prompt, user text, and tools', () => {
     const context = toPiContext({
       provider: 'deepseek',

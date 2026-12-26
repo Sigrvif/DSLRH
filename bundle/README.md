@@ -278,6 +278,12 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Accurate context accounting and urgent fold reminders from 85% (2.4.81, testing build)
+
+Derived assistant history now carries the durable `assistant/message` event's top-level token accounting, and the pi-ai adapter maps that usage back into pi-ai's historical assistant messages. pi-ai's context-window output clamp therefore subtracts provider-reported usage and the trailing content estimate instead of falling back to a characters/3.5 estimate over the entire conversation; that fallback could overestimate a 92%-full million-token context enough to clamp `max_tokens` to 1, producing a loop of one-token `length` responses.
+
+Fold reminders now turn urgent at 85% of the window (`nudgeUrgentRatio`, default `0.85`) and repeat on every step while still urgent until a fold lands, rather than waiting for another 10% of window growth. After a fold lands, the growth gate applies again until a fresh nudge fires. The other tiers, wording, and tokens-free reporting are unchanged.
+
 ## Happy Eyeballs connect timeout for high-latency links (2.4.80, testing build)
 
 Node's `fetch()` rejects high-latency VPN, proxy or Tor routes when a TCP connect exceeds Happy Eyeballs' 250 ms per-address default. Profile boot now sets that timeout to 1000 ms before the proxy dispatcher or any plugin starts, preserving IPv6 fallback; `DSH_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS` overrides it with an integer from 10 through 2147483647 from the launching environment (restart required; invalid values fail startup).

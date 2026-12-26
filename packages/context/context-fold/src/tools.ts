@@ -65,11 +65,14 @@ export interface ResolvedFoldConfig {
   nudgeInfoMaxTokens: number
   /**
    * Usage fraction at or above which a fired nudge demands compression
-   * instead of suggesting it; past 0.9 the wording turns urgent.
+   * instead of suggesting it; at or above {@link nudgeUrgentRatio} the wording
+   * turns urgent.
    */
   nudgeDemandRatio: number
   /** Absolute usage threshold (tokens) at or above which a fired nudge demands compression. */
   nudgeDemandTokens: number
+  /** Usage fraction at or above which a nudge turns urgent and repeats each step until a fold lands. */
+  nudgeUrgentRatio: number
 }
 
 /** The compress tool's canonical value: a fold receipt or gate guidance. */

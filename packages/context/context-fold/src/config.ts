@@ -21,11 +21,12 @@ export const Config: z<ResolvedFoldConfig> = z.object({
   nudgeMinRatio: z.number().default(0.2),
   // Nudge phrasing escalates with usage: informational until either
   // nudgeAdviseRatio or nudgeInfoMaxTokens is reached, advisory until either
-  // nudgeDemandRatio or nudgeDemandTokens is reached, and urgent at 90%.
+  // nudgeDemandRatio or nudgeDemandTokens is reached, and urgent at 85%.
   nudgeAdviseRatio: z.number().default(0.5),
   nudgeInfoMaxTokens: z.number().step(1).default(300000),
   nudgeDemandRatio: z.number().default(0.7),
   nudgeDemandTokens: z.number().step(1).default(600000),
+  nudgeUrgentRatio: z.number().default(0.85),
 })
 
 /**
@@ -41,6 +42,12 @@ export function resolveConfig(input: unknown): ResolvedFoldConfig {
     throw new TypeError(
       'context-fold: nudgeAdviseRatio must be positive and below nudgeDemandRatio, '
       + `and nudgeDemandRatio must not exceed 1 (got ${String(resolved.nudgeAdviseRatio)} / ${String(resolved.nudgeDemandRatio)})`,
+    )
+  }
+  if (!(resolved.nudgeUrgentRatio > resolved.nudgeDemandRatio && resolved.nudgeUrgentRatio <= 1)) {
+    throw new TypeError(
+      'context-fold: nudgeUrgentRatio must be above nudgeDemandRatio and at most 1 '
+      + `(got ${String(resolved.nudgeUrgentRatio)})`,
     )
   }
   if (!(resolved.nudgeGrowthRatio > 0 && resolved.nudgeGrowthRatio <= 1)) {

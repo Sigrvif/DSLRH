@@ -39,6 +39,8 @@ interface NudgeState {
   lastPressure: number
   /** Pressure at the last fired nudge; absent until the first nudge or after an external-shrink reset. */
   lastNudgePressure: number | undefined
+  /** Fold count when the last nudge fired; a later fold ends the urgent tier's every-step repeat. */
+  lastNudgeFoldCount: number
   foldCount: number
   /** What last set the growth baseline, so the usage sentence never claims a fold that did not happen. */
   baselineReason: 'start' | 'fold' | 'shrink'
@@ -75,13 +77,14 @@ function decide(
     baseline: pressureTokens,
     lastPressure: pressureTokens,
     lastNudgePressure: undefined,
+    lastNudgeFoldCount: foldCount,
     foldCount,
     baselineReason: 'start',
   }
   if (foldCount !== state.foldCount) {
-    // A model fold landed: growth restarts from the folded-down pressure, but
-    // the growth gate stays armed - a window still above the ratio after the
-    // fold must not nudge every step.
+    // A model fold landed: growth restarts from the folded-down pressure, and
+    // the growth gate stays armed - the urgent tier's every-step repeat stops
+    // until a fresh nudge fires after new growth.
     state.baseline = pressureTokens
     state.foldCount = foldCount
     state.baselineReason = 'fold'
@@ -105,11 +108,15 @@ function decide(
   const threshold = contextWindow * config.nudgeGrowthRatio
   const triggered = growth >= threshold || ratio >= config.pressureNudgeRatio
   if (!triggered) return undefined
+  const tier = reminderTier(pressureTokens, contextWindow, config)
+  const repeatUrgent = tier === 'urgent' && state.lastNudgeFoldCount === state.foldCount
   if (state.lastNudgePressure !== undefined
-    && pressureTokens - state.lastNudgePressure < threshold) {
+    && pressureTokens - state.lastNudgePressure < threshold
+    && !repeatUrgent) {
     return undefined
   }
   state.lastNudgePressure = pressureTokens
+  state.lastNudgeFoldCount = state.foldCount
 
   const remaining = Math.max(0, contextWindow - pressureTokens)
   const baselineLabel = state.baselineReason === 'fold'
@@ -119,7 +126,7 @@ function decide(
       : 'since this session began'
   const usage = `Context usage: ~${formatTokens(pressureTokens)} of ${formatTokens(contextWindow)} (${Math.floor(ratio * 100)}%), ~${formatTokens(remaining)} tokens free, grown ~${formatTokens(Math.max(0, growth))} ${baselineLabel}.`
   return nudgeMessage(
-    `${usage} ${nudgeInstruction(reminderTier(pressureTokens, contextWindow, config), remaining)}`,
+    `${usage} ${nudgeInstruction(tier, remaining)}`,
     'context pressure nudge',
   )
 }
@@ -127,9 +134,10 @@ function decide(
 /**
  * The reminder's urgency follows measured usage: informational until either
  * the advise ratio or the info token cap is reached, advisory until either the
- * demand ratio or the demand token threshold is reached, and urgent from 90%.
- * The same boundaries apply to every window size, so a large window escalates
- * at the same usage levels as a small one.
+ * demand ratio or the demand token threshold is reached, and urgent from the
+ * configured urgent ratio (default 85%). The same boundaries apply to every
+ * window size, so a large window escalates at the same usage levels as a small
+ * one.
  */
 function nudgeInstruction(tier: 'informational' | 'advisory' | 'demanding' | 'urgent', remaining: number): string {
   if (tier === 'urgent') {

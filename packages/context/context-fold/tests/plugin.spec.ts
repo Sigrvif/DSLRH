@@ -69,6 +69,7 @@ describe('context-fold plugin', () => {
       nudgeInfoMaxTokens: 300000,
       nudgeDemandRatio: 0.7,
       nudgeDemandTokens: 600000,
+      nudgeUrgentRatio: 0.85,
     })
   })
 
@@ -80,5 +81,7 @@ describe('context-fold plugin', () => {
     expect(() => resolveConfig({ nudgeAdviseRatio: 0.8, nudgeDemandRatio: 0.7 })).toThrow(/nudgeAdviseRatio/u)
     expect(() => resolveConfig({ nudgeDemandRatio: 1.1 })).toThrow(/nudgeDemandRatio/u)
     expect(() => resolveConfig({ nudgeDemandTokens: 0 })).toThrow(/nudgeDemandTokens/u)
+    expect(() => resolveConfig({ nudgeDemandRatio: 0.85, nudgeUrgentRatio: 0.85 })).toThrow(/nudgeUrgentRatio/u)
+    expect(() => resolveConfig({ nudgeUrgentRatio: 1.1 })).toThrow(/nudgeUrgentRatio/u)
   })
 })
