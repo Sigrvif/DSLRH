@@ -17,6 +17,7 @@ import {
 } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/client'
 import type { SubmitAttachment, SubmitOutcome } from '../src/client/contract/input.ts'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
@@ -227,7 +228,7 @@ describe('matrix row: claimed with attachments', () => {
   it('an accepting claim serializes and forwards a mixed batch; success consumes and clears', async () => {
     const submit = vi.fn(() => Promise.resolve({ kind: 'success' as const }))
     const png: SubmitAttachment = { type: 'image', mediaType: 'image/png', data: 'AA==' }
-    const file: SubmitAttachment = { type: 'file', receiptId: 'receipt-x' }
+    const file: SubmitAttachment = { type: 'file', receiptId: 'receipt-x' as FileUploadReceiptId }
     const { textarea, shell, claim, serialize, release } = bench({ submit, serialize: () => Promise.resolve([png, file]) })
     claim('/goal ', '目标', true)
     // The claim currency carries the acceptance flag the pre-gate reads.
@@ -244,7 +245,7 @@ describe('matrix row: claimed with attachments', () => {
 
   it('a handler error keeps a serialized file unreleased beside the notice and draft', async () => {
     const submit = vi.fn(() => Promise.resolve({ kind: 'error' as const, text: '处理失败' }))
-    const file: SubmitAttachment = { type: 'file', receiptId: 'receipt-x' }
+    const file: SubmitAttachment = { type: 'file', receiptId: 'receipt-x' as FileUploadReceiptId }
     const { view, textarea, shell, claim, release } = bench({ submit, serialize: () => Promise.resolve([file]) })
     claim('/goal ', '目标', true)
     act(() => { shell.addAttachments([img]) })

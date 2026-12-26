@@ -19,7 +19,7 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ContextView } from './ContextView.tsx'
 import type { ContextEditorApi } from './api.ts'
-import { ContextEditUserNodeView, provideChatEditFace } from './chat-edit.tsx'
+import { ContextEditUserNodeView, provideChatEditFace, type ChatEditInjected } from './chat-edit.tsx'
 import { mountContextEditorRemote } from './remote.ts'
 import { zh, en, ja, es, fr, de, ru, pt } from './locales.ts'
 
@@ -31,7 +31,8 @@ export { ContextEditUserNodeView, provideChatEditFace } from './chat-edit.tsx'
 const NS = 'contextEditor'
 
 /** Required services to mount: the remote registry, slots, locale, and the workspace (opening recovery branches). */
-export const inject = ['remote', 'slots', 'locale', 'uiWorkspace']
+// fork(edit-attachments): the chat editor injects the conversation attachment/send face.
+export const inject = ['remote', 'slots', 'locale', 'uiWorkspace', 'conversation']
 
 type RawNamespace = Record<string, (args: unknown) => Promise<RemoteResult<unknown>>>
 
@@ -102,19 +103,32 @@ export async function apply(ctx: ClientContext): Promise<void> {
     const standardBubble = scoped.slots.entries('conversation.chat.node')
       .find(entry => entry.options.key === 'user' && entry.component !== ContextEditUserNodeView)?.component
     provideChatEditFace(api, scopedLocale, standardBubble)
+    // fork(edit-attachments): bind the chat node editor to conversation draft uploads and direct prompt send.
+    const chatEditInjected = (sessionId: SessionId): ChatEditInjected => {
+      const conversation = scoped.conversation
+      return {
+        hooks: { fileUploads: conversation.fileUploads },
+        createDrafts: (files, uploadImages) => conversation.createDrafts(sessionId, files, uploadImages),
+        releaseDraft: (id) => { conversation.releaseDraftAttachment(id) },
+        retryDraft: (id) => { conversation.retryFileUpload(sessionId, id) },
+        serializeDrafts: ids => conversation.serializeDraftAttachments(ids, 'prompt'),
+        sendPrompt: async (content) => { await conversation.sendPromptContent(sessionId, content) },
+      }
+    }
     scoped.slots.inject('conversation.chat.node', () => scoped.slots.register({
       name: 'conversation.chat.node',
       key: 'user',
       priority: -10,
       locale: 'chat',
       children: { 'conversation.chat.user.before': { kind: 'chain', scope: 'session' } },
+      inject: (sessionId: SessionId) => chatEditInjected(sessionId),
     }, ContextEditUserNodeView))
     scoped.slots.inject('conversation.chat.node', () => scoped.slots.register({
       name: 'conversation.chat.node',
       key: 'steering',
       priority: -10,
       locale: 'chat',
-      inject: () => ({ renderSlotChain: () => null }),
+      inject: (sessionId: SessionId) => ({ ...chatEditInjected(sessionId), renderSlotChain: () => null }),
     }, ContextEditUserNodeView))
 
     scoped.slots.inject('conversation.view', () => {

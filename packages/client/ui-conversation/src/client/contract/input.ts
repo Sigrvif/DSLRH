@@ -10,6 +10,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
+// fork(edit-attachments): file receipts are branded upload identities.
+import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/client'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { ArbitrateKey, ArbitrateOutcome, DraftQuote, Occurrence, ReferenceInsert, TokenSpan } from './draft-editor.ts'
 import type { InputSubmitMode, MessageSubmission } from './composer-submission.ts'
@@ -22,7 +24,8 @@ export type SubmitAttachment =
     readonly data: string
     readonly name?: string
   }
-  | { readonly type: 'file'; readonly receiptId: string }
+  // fork(edit-attachments): close the file receipt type to the uploads registry brand.
+  | { readonly type: 'file'; readonly receiptId: FileUploadReceiptId }
 
 /** Command serialization result for one ordered attachment draft. */
 export interface DraftAttachmentSerializationResult {

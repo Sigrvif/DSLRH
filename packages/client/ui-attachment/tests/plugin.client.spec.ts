@@ -7,6 +7,7 @@ import { apply as applyHost } from '../src/index.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { ComposerAttachments } from '../src/client/ComposerAttachments.tsx'
 import { MessageImages, MessageImagesContent } from '../src/client/MessageImages.tsx'
+import { PromptAttachments } from '../src/client/PromptAttachments.tsx'
 
 const IMAGE_SLOTS = [
   'conversation.chat.message.images', 'conversation.chat.user.images',
@@ -54,6 +55,11 @@ describe('attachment plugin', () => {
     expect(typeof registerFactory.mock.calls[0]?.[0].inject).toBe('function')
     expect(registerFactory.mock.calls[0]?.[1]).toBe(MessageImagesContent)
     expect(ctx.slots.snapshot('factory:conversation.images.content')).toHaveLength(1)
+    expect(registerFactory.mock.calls[1]?.[0]).toMatchObject({
+      name: 'conversation.promptAttachments', scope: 'root', locale: 'conversation',
+    })
+    expect(registerFactory.mock.calls[1]?.[1]).toBe(PromptAttachments)
+    expect(ctx.slots.snapshot('factory:conversation.promptAttachments')).toHaveLength(1)
     expect(ctx.slots.entries('conversation.input.attachments')).toMatchObject([{
       locale: 'conversation', component: ComposerAttachments,
     }])
@@ -64,6 +70,7 @@ describe('attachment plugin', () => {
     expect(ctx.slots.entries('conversation.input.attachments')).toHaveLength(0)
     for (const name of IMAGE_SLOTS) expect(ctx.slots.entries(name)).toHaveLength(0)
     expect(ctx.slots.snapshot('factory:conversation.images.content')).toHaveLength(0)
+    expect(ctx.slots.snapshot('factory:conversation.promptAttachments')).toHaveLength(0)
   })
 })
 

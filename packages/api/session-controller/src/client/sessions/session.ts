@@ -279,19 +279,24 @@ export class Session implements SessionFace {
         content,
         clientTimeZone,
       }, signal)
-    } else if (content.some(part => part.type === 'file')) {
+    // fork(edit-attachments): durable attachment references cannot ride the subagent prompt face.
+    } else if (content.some(part => part.type === 'file' || 'attachment' in part)) {
       result = {
         ok: false,
         error: new RemoteError(
           'subagent/attachment-invalid',
-          'subagent continuation does not accept files',
+          'subagent continuation does not accept files or durable attachments',
           { reason: 'SUBAGENT_FILE_UNSUPPORTED' },
         ),
       }
     } else {
       // The preceding branch rejects file parts before the narrower subagent
       // wire type is used; this array is not filtered or reordered.
-      const routedContent = content as Exclude<PromptContentPart, { readonly type: 'file' }>[]
+      const routedContent = content.flatMap((part) => {
+        if (part.type === 'text' || (part.type === 'image' && 'data' in part)) return [part]
+        /* v8 ignore next -- the preceding branch rejects every file or durable attachment part. */
+        return []
+      })
       const routed = await this.remote.subagents.prompt({
         requestId: requestId ?? randomUUID() as SessionRequestId,
         parentSessionId: this.address.parentSessionId,

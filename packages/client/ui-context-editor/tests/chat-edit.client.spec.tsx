@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
+import type { PromptAttachmentsOwnerProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { en } from '../src/client/locales.ts'
 import { provideChatEditFace, chatEdit, ChatPromptEditAction, ContextEditUserNodeView } from '../src/client/chat-edit.tsx'
 import type { ContextEditorApi } from '../src/client/api.ts'
@@ -66,14 +67,48 @@ function userNode() {
       messageId: 'm-1',
       seq: 5,
       time: 0,
-      content: [{ type: 'text', text: 'typo text' }],
+      content: [{ type: 'text', text: 'typo text' }] as unknown[],
       source: { kind: 'user' },
     },
-  } as never
+  }
 }
 
-function freshStandard(): { sessionId: string; inputActions: { setDraft: ReturnType<typeof vi.fn>; submit: ReturnType<typeof vi.fn> } } {
-  return { sessionId: 's-1', inputActions: { setDraft: vi.fn(), submit: vi.fn() } }
+function PromptAttachmentsStub({ items, canAdd, onAddFiles, onRemove }: PromptAttachmentsOwnerProps) {
+  return (
+    <div data-prompt-attachments="">
+      {items.map(item => (
+        <span key={item.key} data-attachment-key={item.key} data-attachment-source={item.source}>
+          {item.source === 'stored'
+            ? item.kind === 'image' ? item.attachment.attachmentId : item.attachment.name
+            : item.file.name}
+          <button type="button" aria-label={`移除附件 ${item.key}`} onClick={() => { onRemove(item.key) }}>remove</button>
+        </span>
+      ))}
+      {canAdd
+        ? <button type="button" onClick={() => { onAddFiles([new File(['new'], 'added.png', { type: 'image/png' })]) }}>添加附件</button>
+        : null}
+    </div>
+  )
+}
+
+function editorKit(overrides: Record<string, unknown> = {}) {
+  return {
+    sessionId: 's-1',
+    loadImage: vi.fn(() => Promise.resolve('blob:durable')),
+    renderFactorySlot: (name: string, owner: unknown) => name === 'conversation.promptAttachments'
+      ? createElement(PromptAttachmentsStub, owner as PromptAttachmentsOwnerProps)
+      : null,
+    useProjection: (() => undefined) as never,
+    useFileUploads: ((selector: (value: Record<string, never>) => unknown) => selector({})) as never,
+    useSession: ((selector: (value: { subagent: null }) => unknown) => selector({ subagent: null })) as never,
+    useAccess: (() => true) as never,
+    createDrafts: vi.fn(() => []),
+    releaseDraft: vi.fn(),
+    retryDraft: vi.fn(),
+    serializeDrafts: vi.fn(() => Promise.resolve({ attachments: [] })),
+    sendPrompt: vi.fn(() => Promise.resolve()),
+    ...overrides,
+  }
 }
 
 describe('ChatPromptEditor', () => {
@@ -81,36 +116,99 @@ describe('ChatPromptEditor', () => {
     const api = mockApi()
     provideChatEditFace(api, labelsOf(), bubbleOf())
     chatEdit.open('m-1')
-    const standard = freshStandard()
+    const kit = editorKit()
     const view = render(createElement(ContextEditUserNodeView, {
-      node: userNode(), ...standard,
+      node: userNode(), ...kit,
     } as never))
     const editor = await waitFor(() => view.container.querySelector('[data-testid="prompt-editor"]')!)
     expect(editor.querySelector('textarea')!.value).toBe('typo text')
     fireEvent.click(screen.getByText('Cancel'))
     await waitFor(() => { expect(view.container.querySelector('[data-testid="standard-user-view"]')).not.toBeNull() })
     expect(api.excludeFrom).not.toHaveBeenCalled()
-    expect(standard.inputActions.setDraft).not.toHaveBeenCalled()
+    expect(kit.sendPrompt).not.toHaveBeenCalled()
   })
 
-  it('save & resend excludes from the message seq and submits the edited text', async () => {
+  it('save & resend excludes from the message seq and sends the edited text', async () => {
     const api = mockApi()
     provideChatEditFace(api, labelsOf(), bubbleOf())
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     chatEdit.open('m-1')
-    const standard = freshStandard()
+    const kit = editorKit()
     const view = render(createElement(ContextEditUserNodeView, {
-      node: userNode(), ...standard,
+      node: userNode(), ...kit,
     } as never))
     await waitFor(() => { expect(view.container.querySelector('[data-testid="prompt-editor"]')).not.toBeNull() })
     fireEvent.change(view.container.querySelector('[data-testid="prompt-editor"] textarea')!, { target: { value: 'fixed text' } })
     fireEvent.click(screen.getByText('Save & resend'))
     await waitFor(() => { expect(api.excludeFrom).toHaveBeenCalledTimes(1) })
     expect(api.excludeFrom).toHaveBeenCalledWith({ sessionId: 's-1', startSeq: 5 })
-    expect(standard.inputActions.setDraft).toHaveBeenCalledWith('fixed text')
-    expect(standard.inputActions.submit).toHaveBeenCalledTimes(1)
+    expect(kit.sendPrompt).toHaveBeenCalledWith([{ type: 'text', text: 'fixed text' }])
     await waitFor(() => { expect(view.container.querySelector('[data-testid="standard-user-view"]')).not.toBeNull() })
     confirm.mockRestore()
+  })
+
+  it('preserves durable attachments and adds and removes browser attachments on save', async () => {
+    const api = mockApi()
+    api.preview = () => Promise.resolve(emptyPreview())
+    provideChatEditFace(api, labelsOf(), bubbleOf())
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    chatEdit.open('m-1')
+    const node = userNode()
+    node.data.content = [
+      { type: 'text', text: 'with attachments' },
+      { type: 'image', attachment: { attachmentId: 'att-image', mediaType: 'image/png', bytes: 1, width: 1, height: 1 } },
+      { type: 'file', attachment: { attachmentId: 'att-file', name: 'notes.txt', bytes: 10 } },
+    ]
+    const descriptor = {
+      kind: 'image' as const,
+      id: 'draft-image' as never,
+      file: new File(['x'], 'added.png', { type: 'image/png' }),
+      previewUrl: 'blob:draft',
+    }
+    const kit = editorKit({
+      createDrafts: vi.fn(() => [descriptor]),
+      serializeDrafts: vi.fn(() => Promise.resolve({
+        attachments: [{ type: 'image', mediaType: 'image/png', data: 'AA==' }],
+      })),
+    })
+    const view = render(createElement(ContextEditUserNodeView, { node, ...kit } as never))
+    const editor = await waitFor(() => view.container.querySelector('[data-testid="prompt-editor"]')!)
+    expect(editor.querySelector('[data-attachment-key="stored:1"]')?.textContent).toContain('att-image')
+    expect(editor.querySelector('[data-attachment-key="stored:2"]')?.textContent).toContain('notes.txt')
+    fireEvent.click(screen.getByRole('button', { name: '添加附件' }))
+    expect(editor.querySelector('[data-attachment-key="stored:1"]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '移除附件 stored:2' }))
+    expect(editor.querySelector('[data-attachment-key="stored:2"]')).toBeNull()
+    fireEvent.click(screen.getByText('Save & resend'))
+    await waitFor(() => {
+      expect(kit.sendPrompt).toHaveBeenCalledWith([
+        { type: 'image', attachment: { attachmentId: 'att-image', mediaType: 'image/png', bytes: 1, width: 1, height: 1 } },
+        { type: 'image', mediaType: 'image/png', data: 'AA==' },
+        { type: 'text', text: 'with attachments' },
+      ])
+    })
+    expect(kit.serializeDrafts).toHaveBeenCalledWith(['draft-image'])
+    expect(kit.releaseDraft).toHaveBeenCalledWith('draft-image')
+    confirm.mockRestore()
+  })
+
+  it('cancel releases added draft attachments without sending', async () => {
+    const api = mockApi()
+    provideChatEditFace(api, labelsOf(), bubbleOf())
+    chatEdit.open('m-1')
+    const descriptor = {
+      kind: 'image' as const,
+      id: 'draft-cancel' as never,
+      file: new File(['x'], 'cancel.png', { type: 'image/png' }),
+      previewUrl: 'blob:cancel',
+    }
+    const kit = editorKit({ createDrafts: vi.fn(() => [descriptor]) })
+    const view = render(createElement(ContextEditUserNodeView, { node: userNode(), ...kit } as never))
+    await waitFor(() => { expect(view.container.querySelector('[data-testid="prompt-editor"]')).not.toBeNull() })
+    fireEvent.click(screen.getByRole('button', { name: '添加附件' }))
+    fireEvent.click(screen.getByText('Cancel'))
+    await waitFor(() => { expect(kit.releaseDraft).toHaveBeenCalledWith('draft-cancel') })
+    expect(kit.sendPrompt).not.toHaveBeenCalled()
   })
 
   it('keeps the editor open with the error when the exclusion fails', async () => {
@@ -119,15 +217,15 @@ describe('ChatPromptEditor', () => {
     provideChatEditFace(api, labelsOf(), bubbleOf())
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     chatEdit.open('m-1')
-    const standard = freshStandard()
+    const kit = editorKit()
     const view = render(createElement(ContextEditUserNodeView, {
-      node: userNode(), ...standard,
+      node: userNode(), ...kit,
     } as never))
     await waitFor(() => { expect(view.container.querySelector('[data-testid="prompt-editor"]')).not.toBeNull() })
     fireEvent.click(screen.getByText('Save & resend'))
     await waitFor(() => { expect(screen.getByText('session has an open turn')).not.toBeNull() })
     expect(view.container.querySelector('[data-testid="prompt-editor"]')).not.toBeNull()
-    expect(standard.inputActions.submit).not.toHaveBeenCalled()
+    expect(kit.sendPrompt).not.toHaveBeenCalled()
     confirm.mockRestore()
   })
 })
@@ -156,7 +254,7 @@ describe('ChatPromptEditAction', () => {
   it('opens the editor for the clicked message on a settled session', () => {
     provideChatEditFace(mockApi(), labelsOf(), bubbleOf())
     const view = render(createElement(ContextEditUserNodeView, {
-      node: userNode(), ...freshStandard(),
+      node: userNode(), ...editorKit(),
     } as never))
     expect(view.container.querySelector('[data-testid="standard-user-view"]')).not.toBeNull()
     const action = render(createElement(ChatPromptEditAction, {

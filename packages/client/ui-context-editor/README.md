@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-Each session's conversation view gains a Context tab showing the effective next-request context row by row — role, text, token estimate, badges, and exclusion stubs that name their coverage. From there you can search, edit any message in place, exclude rows or the tail after one, batch-edit or batch-exclude a selection, restore originals, expand checkpoints, and fire a condensation; a Requests pane pages the captured log, and Tools/params forms store per-session overrides. The chat side gains edit-and-resend: a pencil turns a sent user bubble into an inline editor, and resending excludes the replaced tail. Everything rides the self-mounted `contextEditor` remote.
+Each session's conversation view gains a Context tab showing the effective next-request context row by row — role, text, token estimate, badges, and named exclusion stubs. From there search, edit messages in place, exclude a row or its tail, batch-edit, restore originals, expand checkpoints, or condense; Requests pages the captured log, and Tools/params store per-session overrides. The chat side adds edit-and-resend: a pencil opens an inline editor for the message's text, durable images/files, and added browser attachments; resending excludes the replaced tail and sends the edited parts in order. Everything rides the self-mounted `contextEditor` remote.
 
 ## Table of Contents
 
@@ -46,14 +46,14 @@ The package exposes no configuration fields; the browser half ships through the 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The node half is an empty `apply` that exists so the roster row appears in the host Loader; the browser half ships via the `./client` export. On mount it installs the generated `contextEditor` remote client, registers its `zh`/`en` dictionaries, and docks the Context tab into every session's `conversation.view` list. A child-scope inject reads the mounted `remote.contextEditor` namespace — the namespace only exists after the mount settles, so declaring it on the plugin's own inject list would deadlock activation — and adapts the kebab-case wire methods to the view's promise API. The same pass replaces the chat's `user` and `steering` renderer entries (same keys, priority −10) with the edit-and-resend node view.
+The node half is an empty `apply` that exists so the roster row appears in the host Loader; the browser half ships via the `./client` export. On mount it installs the generated `contextEditor` remote client, registers its `zh`/`en` dictionaries, and docks the Context tab into every session's `conversation.view` list. A child-scope inject reads the mounted `remote.contextEditor` namespace — the namespace only exists after the mount settles, so declaring it on the plugin's own inject list would deadlock activation — and adapts the kebab-case wire methods to the view's promise API. The same pass replaces the chat's `user` and `steering` renderer entries (same keys, priority −10) with the edit-and-resend node view, binding it to the `conversation` service's draft upload registry and direct prompt admission.
 
 | Source | Owns |
 |---|---|
 | `src/index.ts` | Host-side roster plugin (empty `apply`). |
 | `src/client/index.ts` | Browser plugin body: remote mount, locale, tab docking, chat renderer replacement. |
 | `src/client/ContextView.tsx` | The Context pane (rows, search, batch bar, exclusion stubs), the Requests pane, and the Tools/params forms. |
-| `src/client/chat-edit.tsx` | The edit-and-resend node view and its face. |
+| `src/client/chat-edit.tsx` | The edit-and-resend node view, attachment editing, and its face. |
 | `src/client/api.ts` | The promise-style API over the wire namespace. |
 | `tests/` | Context-view and chat-edit browser pins. |
 

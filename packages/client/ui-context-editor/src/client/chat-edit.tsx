@@ -2,18 +2,22 @@
  * The chat-side prompt edit-and-resend (fork context-editor): a pencil action
  * on every durable user/steering bubble and an inline editor that replaces
  * the bubble. Saving excludes the message and its whole tail from model
- * context (restorable in the Context tab) and resubmits the edited text
- * through the composer's normal send path, so a stopped turn with a typo
- * needs no Context-tab round trip.
+ * context (restorable in the Context tab) and resubmits the edited content
+ * through the conversation's normal prompt admission, so a stopped turn with a
+ * typo or a changed attachment needs no Context-tab round trip.
  * @module @deepseek-ai/dsh-client-ui-context-editor/client/chat-edit
  */
 
-import { memo, useState, useSyncExternalStore } from 'react'
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { ChatNode, ChatNodeViewProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { IconEditOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import type {
+  ComposerAttachment, DraftAttachmentId, DraftFileUploads, IConversation, PromptAttachmentItem, UserMessageNode,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ContextEditorApi } from './api.ts'
 import css from './ChatEdit.module.css'
 
@@ -83,6 +87,51 @@ function textOf(content: readonly unknown[]): string {
     .join('\n')
 }
 
+/** A durable prompt content array accepted by the conversation prompt admission. */
+type PromptContent = Parameters<IConversation['sendPromptContent']>[1]
+
+/** Serialized draft attachment payloads returned by the conversation service. */
+type SerializedDrafts = Awaited<ReturnType<IConversation['serializeDraftAttachments']>>
+
+/** fork(edit-attachments): conversation-owned attachment editing operations injected into the chat node renderer. */
+export interface ChatEditInjected {
+  hooks: {
+    /** Live upload state for browser-owned draft attachments. */
+    fileUploads: ObservableSnapshot<DraftFileUploads>
+  }
+  createDrafts: (files: readonly File[], uploadImages: boolean) => readonly ComposerAttachment[]
+  releaseDraft: (id: DraftAttachmentId) => void
+  retryDraft: (id: DraftAttachmentId) => void
+  serializeDrafts: (ids: readonly DraftAttachmentId[]) => Promise<SerializedDrafts>
+  sendPrompt: (content: PromptContent) => Promise<void>
+}
+
+/** One durable attachment carried by the edited message. */
+type StoredEditItem = Extract<PromptAttachmentItem, { readonly source: 'stored' }>
+
+/** One browser-owned draft attachment added in the editor. */
+interface DraftEditItem {
+  readonly key: string
+  readonly source: 'draft'
+  readonly draftId: DraftAttachmentId
+  readonly descriptor: ComposerAttachment
+}
+
+type EditItem = StoredEditItem | DraftEditItem
+
+/** fork(edit-attachments): durable image and file blocks from the original message, in message order. */
+function storedAttachmentsOf(content: UserMessageNode['content']): StoredEditItem[] {
+  const items: StoredEditItem[] = []
+  content.forEach((block, index) => {
+    if (block.type === 'image') {
+      items.push({ key: `stored:${String(index)}`, kind: 'image', source: 'stored', attachment: block.attachment })
+    } else if (block.type === 'file') {
+      items.push({ key: `stored:${String(index)}`, kind: 'file', source: 'stored', attachment: block.attachment })
+    }
+  })
+  return items
+}
+
 /** Props of the pencil button, narrowed from the wrapper's standard face. */
 export interface ChatPromptEditActionProps {
   messageId: string
@@ -121,7 +170,7 @@ export const ChatPromptEditAction = memo(function ChatPromptEditAction({
 type ContextEditUserViewProps = ChatNodeViewProps<'user' | 'steering'> & {
   /** Bound by the replacement registration's declared seat. */
   renderSlotChain: PropsRenderSlots<'conversation.chat.user.before'>['renderSlotChain']
-}
+} & InjectFace<ChatEditInjected>
 
 /**
  * The fork's replacement for the standard user/steering Chat renderers: the
@@ -142,7 +191,16 @@ export const ContextEditUserNodeView = memo(function ContextEditUserNodeView(pro
         node={props.node}
         messageId={messageId}
         sessionId={props.sessionId}
-        inputActions={props.inputActions}
+        renderFactorySlot={props.renderFactorySlot}
+        loadImage={props.loadImage}
+        useSession={props.useSession}
+        useProjection={props.useProjection}
+        useFileUploads={props.useFileUploads}
+        createDrafts={props.createDrafts}
+        releaseDraft={props.releaseDraft}
+        retryDraft={props.retryDraft}
+        serializeDrafts={props.serializeDrafts}
+        sendPrompt={props.sendPrompt}
       />
     )
   }
@@ -166,69 +224,195 @@ interface ChatPromptEditorProps {
   /** The opened message's durable id (the wrapper only opens for defined ids). */
   messageId: string
   sessionId: ContextEditUserViewProps['sessionId']
-  inputActions: ContextEditUserViewProps['inputActions']
+  renderFactorySlot: ContextEditUserViewProps['renderFactorySlot']
+  loadImage: ContextEditUserViewProps['loadImage']
+  useSession: ContextEditUserViewProps['useSession']
+  useProjection: ContextEditUserViewProps['useProjection']
+  useFileUploads: ContextEditUserViewProps['useFileUploads']
+  createDrafts: ChatEditInjected['createDrafts']
+  releaseDraft: ChatEditInjected['releaseDraft']
+  retryDraft: ChatEditInjected['retryDraft']
+  serializeDrafts: ChatEditInjected['serializeDrafts']
+  sendPrompt: ChatEditInjected['sendPrompt']
 }
 
 /**
- * The inline prompt editor: the message's text in a resizable box; Save &
- * resend excludes the message and its whole tail (one confirm) and submits
- * the edited text through the composer's own setDraft + submit path.
- * @param props - the message, its session, and the composer face.
+ * The inline prompt editor: the message's text and attachments in a resizable
+ * box; Save & resend excludes the message and its whole tail (one confirm) and
+ * submits the edited content through the conversation's prompt admission path.
+ * @param props - the message, its session, and the injected attachment face.
  * @returns the editor box.
  */
 const ChatPromptEditor = memo(function ChatPromptEditor({
-  node, messageId, sessionId, inputActions,
+  node, messageId, sessionId, renderFactorySlot, loadImage, useSession, useProjection, useFileUploads,
+  createDrafts, releaseDraft, retryDraft, serializeDrafts, sendPrompt,
 }: ChatPromptEditorProps): ReactNode {
   const { api, labels } = face()
+  // fork(edit-attachments): editor carries the message text plus its stored and added attachments.
   const [draft, setDraft] = useState(() => textOf(node.data.content))
+  const [items, setItems] = useState<EditItem[]>(() => storedAttachmentsOf(node.data.content))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
+  const uploads = useFileUploads(snapshot => snapshot)
+  const imageLimits = useProjection('imageLimits')
+  const ordinarySession = useSession(snapshot => snapshot.subagent === null)
+  const itemsRef = useRef(items)
+  itemsRef.current = items
+  const releaseRef = useRef(releaseDraft)
+  releaseRef.current = releaseDraft
+
+  useEffect(() => () => {
+    for (const item of itemsRef.current) {
+      if (item.source === 'draft') releaseRef.current(item.draftId)
+    }
+  }, [])
+
+  const releaseDrafts = (list: readonly EditItem[]): void => {
+    for (const item of list) {
+      if (item.source === 'draft') releaseDraft(item.draftId)
+    }
+  }
+
+  const close = (): void => {
+    releaseDrafts(itemsRef.current)
+    itemsRef.current = []
+    chatEdit.close(messageId)
+  }
+
+  const addFiles = (files: readonly File[]): void => {
+    if (busy || files.length === 0) return
+    try {
+      const created = createDrafts(files, ordinarySession)
+      if (created.length === 0) return
+      setError(undefined)
+      setItems(current => [
+        ...current,
+        ...created.map((descriptor): DraftEditItem => ({
+          key: descriptor.id,
+          source: 'draft',
+          draftId: descriptor.id,
+          descriptor,
+        })),
+      ])
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure))
+    }
+  }
+
+  const removeItem = (key: string): void => {
+    const found = itemsRef.current.find(item => item.key === key)
+    if (found === undefined) return
+    if (found.source === 'draft') releaseDraft(found.draftId)
+    setItems(current => current.filter(item => item.key !== key))
+  }
+
+  const retryItem = (key: string): void => {
+    const found = itemsRef.current.find(item => item.key === key)
+    if (found?.source === 'draft') retryDraft(found.draftId)
+  }
+
+  const uploadReady = items.every((item) => {
+    if (item.source === 'stored') return true
+    const upload = uploads[item.draftId]
+    return item.descriptor.kind === 'image'
+      ? upload === undefined || upload.status === 'ready'
+      : upload?.status === 'ready'
+  })
+
+  const hasContent = draft.trim() !== '' || items.length > 0
+
+  const buildContent = async (): Promise<PromptContent> => {
+    const drafts = items.filter((item): item is DraftEditItem => item.source === 'draft')
+    const serialized = drafts.length === 0
+      ? { attachments: [] as const }
+      : await serializeDrafts(drafts.map(item => item.draftId))
+    let draftIndex = 0
+    const content: PromptContent[number][] = []
+    for (const item of items) {
+      if (item.source === 'stored') {
+        content.push(item.kind === 'image'
+          ? { type: 'image', attachment: item.attachment }
+          : { type: 'file', attachment: item.attachment })
+      } else {
+        const serializedPart = serialized.attachments[draftIndex++]
+        if (serializedPart !== undefined) content.push(serializedPart)
+      }
+    }
+    if (draft.trim() !== '') content.push({ type: 'text', text: draft })
+    return content
+  }
 
   const save = (): void => {
-    if (busy || draft.trim() === '') return
+    if (busy || !uploadReady || !hasContent) return
     if (!window.confirm(labels('edit.confirm'))) return
     setBusy(true)
     setError(undefined)
-    api.excludeFrom({ sessionId, startSeq: node.data.seq }).then(
-      () => {
-        // Close first: the editor must leave the transcript even if the
-        // composer handoff below misbehaves.
+    void (async () => {
+      try {
+        const content = await buildContent()
+        await api.excludeFrom({ sessionId, startSeq: node.data.seq })
+        await sendPrompt(content)
+        releaseDrafts(itemsRef.current)
+        itemsRef.current = []
         chatEdit.close(messageId)
-        inputActions.setDraft(draft)
-        try {
-          inputActions.submit()
-        } catch {
-          // The composer surfaces admission failures itself; the edited text
-          // stays in the composer for a manual Enter.
-        }
-      },
-      (failure: unknown) => {
+      } catch (failure) {
         setBusy(false)
         setError(failure instanceof Error ? failure.message : String(failure))
-      },
-    )
+      }
+    })()
   }
+
+  const viewItems = items.flatMap((item): PromptAttachmentItem[] => {
+    if (item.source === 'stored') return [item]
+    const upload = uploads[item.draftId]
+    if (item.descriptor.kind === 'image') {
+      return [{
+        key: item.key,
+        kind: 'image',
+        source: 'draft',
+        file: item.descriptor.file,
+        previewUrl: item.descriptor.previewUrl,
+        ...(upload === undefined ? {} : { upload }),
+      }]
+    }
+    return [{
+      key: item.key,
+      kind: 'file',
+      source: 'draft',
+      file: item.descriptor.file,
+      ...(upload === undefined ? {} : { upload }),
+    }]
+  })
 
   return (
     <div className={css.editor} data-testid="prompt-editor">
+      {renderFactorySlot('conversation.promptAttachments', {
+        items: viewItems,
+        canAdd: !busy,
+        onAddFiles: addFiles,
+        onRemove: removeItem,
+        onRetry: retryItem,
+        loadImage,
+        imageLimits,
+      })}
       <textarea
         className={css.text}
         value={draft}
         autoFocus
         onChange={(event) => { setDraft(event.target.value) }}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') chatEdit.close(messageId)
+          if (event.key === 'Escape') close()
         }}
       />
       {error !== undefined ? <p className={css.error} role="alert">{error}</p> : null}
       <div className={css.editorActions}>
-        <button type="button" className={css.button} onClick={() => { chatEdit.close(messageId) }}>
+        <button type="button" className={css.button} onClick={close}>
           {labels('action.cancel')}
         </button>
         <button
           type="button"
           className={`${css.button} ${css.primary}`}
-          disabled={busy || draft.trim() === ''}
+          disabled={busy || !uploadReady || !hasContent}
           onClick={save}
         >
           {labels('edit.save')}

@@ -24,7 +24,7 @@ import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts
 import type { InputState } from '../src/client/contract/input.ts'
 import { zh } from '../src/client/locales.ts'
 import { QueueDock, queueDockEntry, type QueueDockInjected, type QueueDockProps } from '../src/client/queue/QueueDock.tsx'
-import type { UserTextInput } from '../src/client/index.ts'
+import type { PromptAttachmentsOwnerProps, UserTextInput } from '../src/client/index.ts'
 import { createUserTextFixture } from './user-text-component-fixture.client.tsx'
 
 // Every session-scope fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
@@ -98,10 +98,35 @@ const INPUT_STATE: InputState = { draft: '', attachmentIds: [], draftRev: 0, pha
 
 const t: QueueDockProps['t'] = makeTranslate(zh, commonZh)
 const usePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: null })
+const useEmptyFileUploads: QueueDockProps['useFileUploads'] = selector => selector({})
 
-function kitFor(snapshot: SessionSnapshot, injected: Partial<QueueDockInjected> = {}) {
+function PromptAttachmentsStub({ items, canAdd, onAddFiles, onRemove, onRetry }: PromptAttachmentsOwnerProps) {
+  return (
+    <div data-prompt-attachments="">
+      {items.map(item => (
+        <span key={item.key} data-attachment-key={item.key} data-attachment-source={item.source} data-attachment-kind={item.kind}>
+          {item.source === 'stored'
+            ? item.kind === 'image' ? item.attachment.attachmentId : item.attachment.name
+            : item.file.name}
+          <button type="button" aria-label={`移除附件 ${item.key}`} onClick={() => { onRemove(item.key) }}>remove</button>
+          {item.source === 'draft' && item.upload?.status === 'error'
+            ? <button type="button" aria-label={`重试附件 ${item.key}`} onClick={() => { onRetry(item.key) }}>retry</button>
+            : null}
+        </span>
+      ))}
+      {canAdd
+        ? <button type="button" onClick={() => { onAddFiles([new File(['new'], 'added.png', { type: 'image/png' })]) }}>添加附件</button>
+        : null}
+    </div>
+  )
+}
+
+function kitFor(snapshot: SessionSnapshot, injected: Partial<QueueDockProps> = {}) {
   const renderText = createUserTextFixture()
   const renderFactorySlot: QueueDockProps['renderFactorySlot'] = (name, owner) => {
+    if (name === 'conversation.promptAttachments') {
+      return <PromptAttachmentsStub {...owner as PromptAttachmentsOwnerProps} />
+    }
     if (name !== 'conversation.user.text') throw new Error(`Unexpected queue Factory: ${name}`)
     return renderText(owner as UserTextInput)
   }
@@ -120,6 +145,7 @@ function kitFor(snapshot: SessionSnapshot, injected: Partial<QueueDockInjected> 
     ...allowAllAccess,
     useProjection: (() => undefined) as never,
     useConversation: bindSnapshotSelector(createSnapshotStore(conversationSnapshot())),
+    useFileUploads: useEmptyFileUploads,
     useChat: (() => { throw new Error('unused') }) as QueueDockProps['useChat'],
     useTrajectory: (() => { throw new Error('unused') }) as QueueDockProps['useTrajectory'],
     useInput: (() => { throw new Error('unused') }) as never,
@@ -130,6 +156,10 @@ function kitFor(snapshot: SessionSnapshot, injected: Partial<QueueDockInjected> 
     notify: vi.fn(),
     loadImage: vi.fn(() => Promise.resolve('blob:unused')),
     appendToDraft: vi.fn(() => true),
+    createDrafts: vi.fn(() => []),
+    releaseDraft: vi.fn(),
+    retryDraft: vi.fn(),
+    serializeDrafts: vi.fn(() => Promise.resolve({ attachments: [] })),
     ...injected,
   }
 }
@@ -500,6 +530,108 @@ describe('QueueDock', () => {
         content: [{ type: 'text', text: `${text}\nline five` }],
       })
     })
+  })
+
+  it('edits durable attachments and sends stored and added parts in order', async () => {
+    const snap = snapshotWith([imageRow('i-att', 'att-stored', 'caption')])
+    const source = liveSession(snap)
+    const updateQueue = vi.fn(() => Promise.resolve())
+    const descriptor = {
+      kind: 'image' as const,
+      id: 'draft-new' as never,
+      file: new File(['new'], 'new.png', { type: 'image/png' }),
+      previewUrl: 'blob:new',
+    }
+    const createDrafts = vi.fn(() => [descriptor])
+    const serializeDrafts = vi.fn(() => Promise.resolve({
+      attachments: [{ type: 'image' as const, mediaType: 'image/png' as const, data: 'AA==' }],
+    }))
+    const releaseDraft = vi.fn()
+    const view = render(
+      <QueueDock
+        {...kitFor(snap, { updateQueue, createDrafts, serializeDrafts, releaseDraft })}
+        useSession={source.useSession}
+        useProjection={source.useProjection}
+      />,
+    )
+
+    fireEvent.click(view.getByLabelText('编辑排队消息'))
+    expect(view.container.querySelector('[data-attachment-key="stored:1"]')?.textContent).toContain('att-stored')
+    fireEvent.click(view.getByRole('button', { name: '添加附件' }))
+    expect(view.container.querySelector('[data-attachment-key="draft-new"]')).not.toBeNull()
+    fireEvent.click(view.getByLabelText('保存排队消息'))
+
+    await waitFor(() => {
+      expect(updateQueue).toHaveBeenCalledWith(iid('i-att'), {
+        kind: 'edit',
+        content: [
+          {
+            type: 'image',
+            attachment: { attachmentId: 'att-stored', mediaType: 'image/png', bytes: 1, width: 1, height: 1 },
+          },
+          { type: 'image', mediaType: 'image/png', data: 'AA==' },
+          { type: 'text', text: 'caption' },
+        ],
+      })
+    })
+    expect(serializeDrafts).toHaveBeenCalledWith(['draft-new'])
+    expect(releaseDraft).toHaveBeenCalledWith('draft-new')
+  })
+
+  it('removes stored attachments and releases added drafts on cancel', () => {
+    const snap = snapshotWith([imageRow('i-remove-att', 'att-remove')])
+    const source = liveSession(snap)
+    const updateQueue = vi.fn(() => Promise.resolve())
+    const descriptor = {
+      kind: 'image' as const,
+      id: 'draft-cancel' as never,
+      file: new File(['cancel'], 'cancel.png', { type: 'image/png' }),
+      previewUrl: 'blob:cancel',
+    }
+    const releaseDraft = vi.fn()
+    const view = render(
+      <QueueDock
+        {...kitFor(snap, { updateQueue, createDrafts: vi.fn(() => [descriptor]), releaseDraft })}
+        useSession={source.useSession}
+        useProjection={source.useProjection}
+      />,
+    )
+
+    fireEvent.click(view.getByLabelText('编辑排队消息'))
+    fireEvent.click(view.getByRole('button', { name: '移除附件 stored:0' }))
+    expect(view.getByLabelText('保存排队消息')).toHaveProperty('disabled', true)
+    fireEvent.click(view.getByRole('button', { name: '添加附件' }))
+    expect(view.getByLabelText('保存排队消息')).toHaveProperty('disabled', false)
+    fireEvent.click(view.getByLabelText('取消编辑'))
+    expect(releaseDraft).toHaveBeenCalledWith('draft-cancel')
+    expect(updateQueue).not.toHaveBeenCalled()
+  })
+
+  it('blocks saving a failed upload in the editor and retries it', () => {
+    const snap = snapshotWith([row('i-retry', 'retry me')])
+    const source = liveSession(snap)
+    const descriptor = {
+      kind: 'file' as const,
+      id: 'draft-bad' as never,
+      file: new File(['bad'], 'bad.txt', { type: 'text/plain' }),
+    }
+    const retryDraft = vi.fn()
+    const useFileUploads: QueueDockProps['useFileUploads'] = selector => selector({
+      'draft-bad': { status: 'error', message: 'upload failed', reason: 'FILE_NOT_STAGED' },
+    })
+    const view = render(
+      <QueueDock
+        {...kitFor(snap, { createDrafts: vi.fn(() => [descriptor]), retryDraft, useFileUploads })}
+        useSession={source.useSession}
+        useProjection={source.useProjection}
+      />,
+    )
+
+    fireEvent.click(view.getByLabelText('编辑排队消息'))
+    fireEvent.click(view.getByRole('button', { name: '添加附件' }))
+    expect(view.getByLabelText('保存排队消息')).toHaveProperty('disabled', true)
+    fireEvent.click(view.getByRole('button', { name: '重试附件 draft-bad' }))
+    expect(retryDraft).toHaveBeenCalledWith('draft-bad')
   })
 
   it('renders active actions and disables editing for mixed-content rows', () => {

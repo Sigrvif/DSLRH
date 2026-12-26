@@ -33,6 +33,8 @@ export const zh = {
   'input.send.queue': '排队发送',
   'input.send.steer': '插话发送',
   'attachment.pending': '待发送附件',
+  // fork(edit-attachments): inline-editor add-files label in every dictionary.
+  'attachment.add': '添加文件或图片',
   'attachment.scrollLeft': '向左滚动附件',
   'attachment.scrollRight': '向右滚动附件',
   'attachment.dropTitle': '文件或图片拖动到此处即可添加',
@@ -419,6 +421,8 @@ export const en = {
   'input.send.queue': 'Queue message',
   'input.send.steer': 'Steer message',
   'attachment.pending': 'Pending attachments',
+  // fork(edit-attachments): inline-editor add-files label in every dictionary.
+  'attachment.add': 'Add files or images',
   'attachment.scrollLeft': 'Scroll attachments left',
   'attachment.scrollRight': 'Scroll attachments right',
   'attachment.dropTitle': 'Drag files or images here to add them',
@@ -804,6 +808,8 @@ export const ja = {
   'input.send.queue': 'メッセージをキューに追加',
   'input.send.steer': '実行中の指示にメッセージを追加',
   'attachment.pending': '保留中の添付ファイル',
+  // fork(edit-attachments): inline-editor add-files label in every dictionary.
+  'attachment.add': 'ファイルや画像を追加',
   'attachment.scrollLeft': '添付ファイルを左にスクロール',
   'attachment.scrollRight': '添付ファイルを右にスクロール',
   'attachment.dropTitle': 'ファイルや画像をここにドラッグして追加',
@@ -1187,6 +1193,8 @@ export const es = {
   'input.send.queue': 'mensaje de cola',
   'input.send.steer': 'Redirigir mensaje',
   'attachment.pending': 'Anexos pendientes',
+  // fork(edit-attachments): inline-editor add-files label in every dictionary.
+  'attachment.add': 'Agregar archivos o imágenes',
   'attachment.scrollLeft': 'Desplazar archivos adjuntos hacia la izquierda',
   'attachment.scrollRight': 'Desplazar archivos adjuntos hacia la derecha',
   'attachment.dropTitle': 'Arrastre archivos o imágenes aquí para agregarlos',
@@ -1572,6 +1580,8 @@ export const fr = {
   'input.send.queue': "Message de file d'attente",
   'input.send.steer': 'Guider avec ce message',
   'attachment.pending': 'Pièces jointes en attente',
+  // fork(edit-attachments): inline-editor add-files label in every dictionary.
+  'attachment.add': 'Ajouter des fichiers ou des images',
   'attachment.scrollLeft': 'Faire défiler les pièces jointes vers la gauche',
   'attachment.scrollRight': 'Faire défiler les pièces jointes vers la droite',
   'attachment.dropTitle': 'Faites glisser des fichiers ou des images ici pour les ajouter',
@@ -1957,6 +1967,8 @@ export const de = {
   'input.send.queue': 'Warteschlangennachricht',
   'input.send.steer': 'Mit Nachricht lenken',
   'attachment.pending': 'Ausstehende Anhänge',
+  // fork(edit-attachments): inline-editor add-files label in every dictionary.
+  'attachment.add': 'Dateien oder Bilder hinzufügen',
   'attachment.scrollLeft': 'Anhänge nach links scrollen',
   'attachment.scrollRight': 'Anhänge nach rechts scrollen',
   'attachment.dropTitle': 'Ziehen Sie Dateien oder Bilder hierher, um sie hinzuzufügen',
@@ -2342,6 +2354,8 @@ export const ru = {
   'input.send.queue': 'Сообщение в очереди',
   'input.send.steer': 'Направить сообщение',
   'attachment.pending': 'Ожидающие вложения',
+  // fork(edit-attachments): inline-editor add-files label in every dictionary.
+  'attachment.add': 'Добавить файлы или изображения',
   'attachment.scrollLeft': 'Прокрутить вложения влево',
   'attachment.scrollRight': 'Прокрутить вложения вправо',
   'attachment.dropTitle': 'Перетащите файлы или изображения сюда, чтобы добавить их.',
@@ -2727,6 +2741,8 @@ export const pt = {
   'input.send.queue': 'Mensagem de fila',
   'input.send.steer': 'Orientar com mensagem',
   'attachment.pending': 'Anexos pendentes',
+  // fork(edit-attachments): inline-editor add-files label in every dictionary.
+  'attachment.add': 'Adicionar arquivos ou imagens',
   'attachment.scrollLeft': 'Rolar anexos para a esquerda',
   'attachment.scrollRight': 'Rolar os anexos para a direita',
   'attachment.dropTitle': 'Arraste arquivos ou imagens aqui para adicioná-los',

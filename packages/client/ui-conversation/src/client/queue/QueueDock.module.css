@@ -134,6 +134,15 @@
   box-shadow: inset 0 1px 0 var(--dsw-alias-border-l1);
 }
 
+/* fork(edit-attachments): inline queue editor with its attachment rail. */
+.editorArea {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
 .attachments {
   display: flex;
   flex: none;

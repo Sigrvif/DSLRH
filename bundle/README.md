@@ -278,6 +278,12 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Prompt and queue edit attachments (2.4.82, testing build)
+
+The chat's **Edit & resend** editor and the queue dock's inline editor now show the message's existing durable images and files and let you add or remove browser attachments before saving. Both editors share the new `conversation.promptAttachments` attachment-rail Factory, reuse the conversation draft upload registry, and release unsent browser drafts on cancel, row loss, or success.
+
+On the Host side, prompt and queue edits accept durable attachment references already owned by the addressed row (for prompts, the Session's recorded user messages), resolve staged file receipts as before, admit newly added images through the normal image path, and reject foreign or unknown attachment references. Subagent continuations still reject durable attachment references and generic files.
+
 ## Accurate context accounting and urgent fold reminders from 85% (2.4.81, testing build)
 
 Derived assistant history now carries the durable `assistant/message` event's top-level token accounting, and the pi-ai adapter maps that usage back into pi-ai's historical assistant messages. pi-ai's context-window output clamp therefore subtracts provider-reported usage and the trailing content estimate instead of falling back to a characters/3.5 estimate over the entire conversation; that fallback could overestimate a 92%-full million-token context enough to clamp `max_tokens` to 1, producing a loop of one-token `length` responses.

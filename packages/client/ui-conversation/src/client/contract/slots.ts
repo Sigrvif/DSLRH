@@ -1,6 +1,7 @@
 /** Target-neutral Conversation slot declarations and composed component props. */
 import type { ReactNode, RefObject } from 'react'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+// fork(edit-attachments): inline prompt editors share a reusable attachment rail Factory.
+import type { FileAttachmentRef, ImageAttachmentLimits, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/client'
 import type { ImageLightboxLabels } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -27,6 +28,55 @@ import type { UserTextDocumentInput, UserTextEvaluator, UserTextId, UserTextNode
 
 /** Browser-owned draft attachment that has not crossed the durable Host boundary. */
 export type ComposerAttachment = ComposerImageAttachment | ComposerFileAttachment
+
+/** One attachment in an inline prompt editor: an existing durable block or a browser-owned draft. */
+// fork(edit-attachments): shared owner contract for prompt and queue inline editors.
+export type PromptAttachmentItem =
+  | {
+    readonly key: string
+    readonly kind: 'image'
+    readonly source: 'stored'
+    readonly attachment: ImageAttachmentRef
+  }
+  | {
+    readonly key: string
+    readonly kind: 'file'
+    readonly source: 'stored'
+    readonly attachment: FileAttachmentRef
+  }
+  | {
+    readonly key: string
+    readonly kind: 'image'
+    readonly source: 'draft'
+    readonly file: File
+    readonly previewUrl: string
+    readonly upload?: DraftFileUpload
+  }
+  | {
+    readonly key: string
+    readonly kind: 'file'
+    readonly source: 'draft'
+    readonly file: File
+    readonly upload?: DraftFileUpload
+  }
+
+/** Owner props for the reusable prompt attachment editor. */
+export interface PromptAttachmentsOwnerProps {
+  /** Attachments in prompt order, mixing durable message blocks and browser drafts. */
+  readonly items: readonly PromptAttachmentItem[]
+  /** Whether adding more files is currently permitted. */
+  readonly canAdd: boolean
+  /** Add browser files or images picked or dropped into the editor. */
+  readonly onAddFiles: (files: readonly File[]) => void
+  /** Remove one item by its stable key. */
+  readonly onRemove: (key: string) => void
+  /** Retry one failed browser draft upload. */
+  readonly onRetry: (key: string) => void
+  /** Gateway-authorized loader for durable stored images. */
+  readonly loadImage: MessageImageLoader
+  /** Deployment image limits used to explain refused uploads. */
+  readonly imageLimits?: ImageAttachmentLimits | undefined
+}
 
 /**
  * Browser-owned image. An ordinary Session's draft uploads it to the Host as
@@ -205,6 +255,17 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       scope: 'root'
       props: MessageImagesContentInput
       inject: { readonly fileDrag: import('@deepseek-ai/dsh-client-ui-primitives').FileDragActions }
+      locale: 'conversation'
+    }
+    // fork(edit-attachments): reusable attachment rail and file picker for inline prompt editors.
+    /** Reusable attachment rail and file picker for inline prompt editors. */
+    'conversation.promptAttachments': {
+      scope: 'root'
+      props: PromptAttachmentsOwnerProps
+      inject: {
+        readonly fileDrag: import('@deepseek-ai/dsh-client-ui-primitives').FileDragActions
+        readonly readFileDrag: (transfer: DataTransfer) => File | undefined
+      }
       locale: 'conversation'
     }
   }

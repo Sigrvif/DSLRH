@@ -243,6 +243,100 @@ describe('Session file uploads', () => {
     ])
   })
 
+  it('accepts durable user attachments already recorded in the session', async () => {
+    const { agent, controller, followup, saveImages } = await uploadHarness()
+    const file: FileAttachmentRef = {
+      attachmentId: AttachmentId(`sha256:${'34'.repeat(32)}`),
+      name: 'recorded.txt',
+      bytes: 3,
+    }
+    agent.session.append('user/message', createUserMessage({
+      content: [{ type: 'image', attachment: STAGED_IMAGE }, { type: 'file', attachment: file }, { type: 'text', text: 'before' }],
+      source: { kind: 'user' },
+    }), { surfaceOp: 'append' })
+    await controller.prompt(promptRequest([
+      { type: 'image', attachment: STAGED_IMAGE },
+      { type: 'file', attachment: file },
+      { type: 'text', text: 'edited' },
+    ]), USER_SOURCE)
+    expect(saveImages).not.toHaveBeenCalled()
+    expect((followup.mock.calls[0]?.[0] as UserMessage).content).toEqual([
+      { type: 'image', attachment: STAGED_IMAGE },
+      { type: 'file', attachment: file },
+      { type: 'text', text: 'edited' },
+    ])
+  })
+
+  it('rejects a durable attachment that is not part of the session history', async () => {
+    const { controller } = await uploadHarness()
+    const unknown: ImageAttachmentRef = {
+      ...STAGED_IMAGE,
+      attachmentId: AttachmentId(`sha256:${'56'.repeat(32)}`),
+    }
+    await expect(controller.prompt(promptRequest([
+      { type: 'image', attachment: unknown },
+    ]), USER_SOURCE)).rejects.toMatchObject({
+      code: 'session/attachment-invalid',
+      details: { reason: 'ATTACHMENT_NOT_FOUND' },
+    })
+  })
+
+  it('edits a queued message with its existing attachments and newly admitted images', async () => {
+    const { agent, controller, saveImages } = await uploadHarness()
+    const file: FileAttachmentRef = {
+      attachmentId: AttachmentId(`sha256:${'78'.repeat(32)}`),
+      name: 'queued.txt',
+      bytes: 3,
+    }
+    const nextImage: ImageAttachmentRef = {
+      ...STAGED_IMAGE,
+      attachmentId: AttachmentId(`sha256:${'9a'.repeat(32)}`),
+    }
+    const queued = createUserMessage({
+      content: [{ type: 'image', attachment: STAGED_IMAGE }, { type: 'file', attachment: file }],
+      source: { kind: 'user', rpcId: 'req-1' as SessionRequestId },
+    })
+    agent.inbox.append('next-turn', queued)
+    saveImages.mockResolvedValueOnce([nextImage])
+    await controller.updateQueue({
+      sessionId: SESSION,
+      itemId: queued.id,
+      action: {
+        kind: 'edit',
+        content: [
+          { type: 'image', attachment: STAGED_IMAGE },
+          { type: 'file', attachment: file },
+          { type: 'image', mediaType: 'image/png', data: 'AAAA' },
+          { type: 'text', text: 'updated' },
+        ],
+      },
+    })
+    expect(agent.inbox.nextTurn[0]?.content).toEqual([
+      { type: 'image', attachment: STAGED_IMAGE },
+      { type: 'file', attachment: file },
+      { type: 'image', attachment: nextImage },
+      { type: 'text', text: 'updated' },
+    ])
+  })
+
+  it('rejects a queued edit naming an attachment its row does not carry', async () => {
+    const { agent, controller } = await uploadHarness()
+    const queued = createUserMessage({
+      content: [{ type: 'text', text: 'queued' }],
+      source: { kind: 'user' },
+    })
+    agent.inbox.append('next-turn', queued)
+    await expect(controller.updateQueue({
+      sessionId: SESSION,
+      itemId: queued.id,
+      action: { kind: 'edit', content: [{ type: 'image', attachment: STAGED_IMAGE }] },
+    })).rejects.toMatchObject({
+      code: 'session/attachment-invalid',
+      details: { reason: 'ATTACHMENT_NOT_FOUND' },
+    })
+    expect(agent.inbox.nextTurn[0]?.content).toEqual([{ type: 'text', text: 'queued' }])
+  })
+
   it('stages an uploaded image and admits its receipt as that image, which commands do not accept', async () => {
     const { ctx, controller, uploads, agent, followup, saveImages } = await uploadHarness()
     saveImages.mockResolvedValueOnce([STAGED_IMAGE])

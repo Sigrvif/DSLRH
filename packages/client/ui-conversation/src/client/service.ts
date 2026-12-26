@@ -22,9 +22,10 @@ import type { FileAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachm
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
-  ComposerAttachment, ComposerFileAttachment, ComposerImageAttachment, DraftFileUpload,
+  ComposerAttachment, ComposerFileAttachment, ComposerImageAttachment, DraftFileUpload, DraftFileUploads,
 } from './contract/slots.ts'
-import type { QueueAction } from '@deepseek-ai/dsh-api-session-controller/types'
+// fork(edit-attachments): prepared prompt content for inline prompt editors.
+import type { PromptContentPart, QueueAction } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { MessageId } from '@deepseek-ai/dsh-llm/brand'
 import type { ComposerBlocks } from './contract/composer-blocks.ts'
 import type {
@@ -58,6 +59,58 @@ export interface IConversation {
    * @returns completion; converged QueueDock races resolve, while other failures reject.
    */
   updateQueue(itemId: MessageId, action: QueueAction): Promise<void>
+  // fork(edit-attachments): inline prompt/queue editors reuse the composer's draft attachment registry and send face.
+  /** Ordered draft attachment ids are created through the same browser registry as composer attachments. */
+  readonly fileUploads: { getSnapshot(): DraftFileUploads; subscribe(listener: () => void): () => void }
+  /**
+   * Create browser-owned draft attachments for an inline editor.
+   * @param sessionId - target Session identity.
+   * @param files - browser files in source order.
+   * @param uploadImages - whether images upload immediately (ordinary Sessions) or travel inline.
+   * @returns the ordered draft descriptors.
+   */
+  createDrafts(sessionId: SessionId, files: readonly File[], uploadImages: boolean): readonly ComposerAttachment[]
+  /**
+   * Resolve ordered draft ids to their live browser descriptors.
+   * @param ids - draft attachment ids.
+   * @returns the live descriptors in requested order.
+   */
+  resolveDraftAttachments(ids: readonly DraftAttachmentId[]): readonly ComposerAttachment[]
+  /**
+   * Release one browser-owned draft attachment and abort any active upload.
+   * @param id - draft attachment id.
+   */
+  releaseDraftAttachment(id: DraftAttachmentId): void
+  /**
+   * Release a set of browser-owned draft attachments.
+   * @param attachments - descriptors to release.
+   */
+  releaseDraftAttachments(attachments: readonly ComposerAttachment[]): void
+  /**
+   * Restart one failed draft attachment upload.
+   * @param sessionId - target Session identity.
+   * @param id - draft attachment id.
+   */
+  retryFileUpload(sessionId: SessionId, id: DraftAttachmentId): void
+  /**
+   * Serialize ordered draft attachments for a prompt or queue edit.
+   * fork(edit-attachments): prompt editors reuse ready image upload receipts.
+   * @param ids - ordered draft attachment ids.
+   * @param mode - `'command'` encodes images inline; `'prompt'` cites a ready image upload receipt.
+   * @returns wire attachment parts.
+   */
+  serializeDraftAttachments(
+    ids: readonly DraftAttachmentId[],
+    mode?: 'command' | 'prompt',
+  ): Promise<DraftAttachmentSerializationResult>
+  /**
+   * Send already-prepared prompt content through one Session's normal Host admission.
+   * @param sessionId - target Session identity.
+   * @param content - ordered text, image, file, and durable attachment parts.
+   * @param mode - queue or steer delivery.
+   * @returns completion; failures reject with the Host failure message.
+   */
+  sendPromptContent(sessionId: SessionId, content: readonly PromptContentPart[], mode?: InputSubmitMode): Promise<void>
   /**
    * Cancel the scoped session's in-flight turn while preserving its pending Queue.
    * @returns completion; failures reject as in send.
@@ -216,6 +269,27 @@ export class ConversationController extends Service implements IConversation {
     const session = this.scopedSession('send')
     const result = await session.prompt([{ type: 'text', text }], 'queue')
     if (!result.ok) throw new Error(`conversation.send failed: ${result.error.code}: ${result.error.message}`)
+  }
+
+  /**
+   * Send prepared prompt content through the addressed Session's normal Host admission.
+   * @param sessionId - target Session identity.
+   * @param content - ordered text, image, file, and durable attachment parts.
+   * @param mode - queue or steer delivery.
+   * @returns completion; failures reject with the Host failure message.
+   */
+  // fork(edit-attachments): send prepared prompt content without a composer draft handoff.
+  async sendPromptContent(
+    sessionId: SessionId,
+    content: readonly PromptContentPart[],
+    mode: InputSubmitMode = 'queue',
+  ): Promise<void> {
+    const binding = this.requireSessions().binding(sessionId)
+    if (binding === undefined) throw new Error(`conversation.sendPromptContent: session "${sessionId}" has no binding`)
+    const result = await binding.session.prompt([...content], mode)
+    if (!result.ok) {
+      throw new Error(result.error.message)
+    }
   }
 
   /**
@@ -489,11 +563,14 @@ export class ConversationController extends Service implements IConversation {
    * sending or releasing them. Images are encoded even when an upload already
    * stored them, because commands accept only file receipts; generic files cite
    * receipts from their completed background uploads and never reread browser bytes.
+   * fork(edit-attachments): prompt mode cites ready image upload receipts instead.
    * @param attachmentIds - ordered draft-local attachment ids.
+   * @param mode - `'command'` keeps commands' inline-image contract; `'prompt'` reuses a ready upload receipt.
    * @returns wire payloads in id order.
    */
   async serializeDraftAttachments(
     attachmentIds: readonly DraftAttachmentId[],
+    mode: 'command' | 'prompt' = 'command',
   ): Promise<DraftAttachmentSerializationResult> {
     const attachments = this.resolveDraftAttachments(attachmentIds)
     if (attachments.length !== attachmentIds.length) {
@@ -502,7 +579,16 @@ export class ConversationController extends Service implements IConversation {
     const uploads = this.fileUploads.getSnapshot()
     return {
       attachments: await Promise.all(attachments.map(async (attachment) => {
-        if (attachment.kind === 'image') return { type: 'image' as const, ...await this.encodeImage(attachment.file) }
+        if (attachment.kind === 'image') {
+          const upload = uploads[attachment.id]
+          if (mode === 'prompt' && upload !== undefined) {
+            if (upload.status !== 'ready') {
+              throw new Error('conversation.serializeDraftAttachments: one or more files have not finished uploading')
+            }
+            return { type: 'file' as const, receiptId: upload.receiptId }
+          }
+          return { type: 'image' as const, ...await this.encodeImage(attachment.file) }
+        }
         const upload = uploads[attachment.id]
         if (upload === undefined || upload.status !== 'ready') {
           throw new Error('conversation.serializeDraftAttachments: one or more files have not finished uploading')

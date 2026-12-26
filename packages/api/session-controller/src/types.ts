@@ -3,11 +3,12 @@
 import type {} from '@deepseek-ai/dsh-agent/types'
 import type { NativeFileApplication } from '@deepseek-ai/dsh-native-command/types'
 import type {
-  ImageAttachmentLimits, ImageAttachmentRef, ImageMediaType,
+  FileAttachmentRef, ImageAttachmentLimits, ImageAttachmentRef, ImageMediaType,
 } from '@deepseek-ai/dsh-attachment'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { LlmAttemptId, MessageId } from '@deepseek-ai/dsh-llm/brand'
-import type { LlmModelBadge, TextBlock } from '@deepseek-ai/dsh-llm'
+// fork(edit-attachments): durable prompt attachment references.
+import type { LlmModelBadge } from '@deepseek-ai/dsh-llm'
 import type { AuxiliarySlotDescriptor } from '@deepseek-ai/dsh-auxiliary-model/types'
 import type { SessionId, SessionSeq, SessionSeqCursor } from '@deepseek-ai/dsh-session/types'
 import type { SessionProjectionMap, SessionProjectionSummaryExcluded, SessionProjectionSummaryValues } from '@deepseek-ai/dsh-session-projection/types'
@@ -89,6 +90,11 @@ export type PromptContentPart =
     readonly name?: string
   }
   | { readonly type: 'file'; readonly receiptId: Branded<'file-upload-receipt-id'> }
+  // fork(edit-attachments): durable image/file references reused by prompt and queue edits.
+  /** A durable image already recorded in this Session's user messages, reused by an edited prompt. */
+  | { readonly type: 'image'; readonly attachment: ImageAttachmentRef }
+  /** A durable file already recorded in this Session's user messages, reused by an edited prompt. */
+  | { readonly type: 'file'; readonly attachment: FileAttachmentRef }
 
 /** Complete model selection for one Session. */
 export interface ModelSelection {
@@ -151,8 +157,8 @@ export interface ModelCatalog {
 export type QueueAction =
   | {
     readonly kind: 'edit'
-    /** Non-empty text-only replacement content. */
-    readonly content: readonly TextBlock[]
+    /** Non-empty replacement content; durable attachment references must come from the edited row itself. */
+    readonly content: readonly PromptContentPart[]
   }
   | { readonly kind: 'remove' }
   | { readonly kind: 'steer' }

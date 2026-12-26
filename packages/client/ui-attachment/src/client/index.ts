@@ -8,6 +8,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-trajectory/client'
 import type {} from '@deepseek-ai/dsh-client-ui-file-drag/client'
 import { ComposerAttachments, type ComposerAttachmentsInjected } from './ComposerAttachments.tsx'
 import { MessageImages, MessageImagesContent } from './MessageImages.tsx'
+// fork(edit-attachments): reusable inline-editor attachment rail Factory.
+import { PromptAttachments } from './PromptAttachments.tsx'
 
 /** Slot registry required by the attachment presentation plugin. */
 export const inject = ['slots', 'fileDrag']
@@ -17,10 +19,15 @@ export const inject = ['slots', 'fileDrag']
  * @param ctx - client plugin context with the Slot registry.
  */
 export function apply(ctx: ClientContext): void {
+  // fork(edit-attachments): inline prompt/queue attachment editor Factory.
   ctx.slots.registerFactory({
     name: 'conversation.images.content', scope: 'root', locale: 'conversation',
     inject: () => ({ fileDrag: ctx.fileDrag.actions }),
   }, MessageImagesContent)
+  ctx.slots.registerFactory({
+    name: 'conversation.promptAttachments', scope: 'root', locale: 'conversation',
+    inject: () => ({ fileDrag: ctx.fileDrag.actions, readFileDrag: ctx.fileDrag.read }),
+  }, PromptAttachments)
   ctx.slots.inject('conversation.input.attachments', () => ctx.slots.register({
     name: 'conversation.input.attachments',
     inject: (): ComposerAttachmentsInjected => ({ readFileDrag: ctx.fileDrag.read }),

@@ -106,6 +106,23 @@ describe('ConversationController', () => {
     await b.runtime.dispose()
   })
 
+  it('sends prepared prompt content and reports missing or refused Session sends', async () => {
+    const b = await bench()
+    const content = [
+      { type: 'text' as const, text: 'with image' },
+      { type: 'image' as const, mediaType: 'image/png' as const, data: 'AA==' },
+    ]
+    await b.root.sendPromptContent('s1' as SessionId, content, 'steer')
+    expect(b.prompt).toHaveBeenCalledWith([...content], 'steer')
+    await expect(b.root.sendPromptContent('missing' as SessionId, content)).rejects.toThrow('has no binding')
+    b.prompt.mockResolvedValueOnce({
+      ok: false,
+      error: new RemoteError('session/agent-busy', 'busy', { reason: 'busy' }),
+    } as never)
+    await expect(b.root.sendPromptContent('s1' as SessionId, content)).rejects.toThrow('busy')
+    await b.runtime.dispose()
+  })
+
   it('folds Session business failures into callback rejections', async () => {
     const b = await bench()
     b.prompt.mockResolvedValueOnce({ ok: false, error: new RemoteError('session/agent-busy', 'busy', { reason: 'busy' }) } as never)
@@ -366,6 +383,36 @@ describe('ConversationController', () => {
     expect(maxActive).toBe(2)
     expect(uploadFile.mock.calls.map(call => call[1])).not.toContain('removed.txt')
     expect(b.root.fileUploads.getSnapshot()[drafts[4]!.id]).toBeUndefined()
+    await b.runtime.dispose()
+  })
+
+  it('serializes prompt-mode uploaded images by their receipt and waits for the upload', async () => {
+    const b = await bench()
+    const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:prompt')
+    const revoked = vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined)
+    try {
+      const session = b.runtime.sessions.binding('s1')!.session
+      const gate = Promise.withResolvers<{
+        ok: true
+        value: { receiptId: never; image: typeof IMAGE_REF }
+      }>()
+      ;(session as { uploadImage?: unknown }).uploadImage = vi.fn(() => gate.promise)
+      const [draft] = b.root.createDrafts(session.sessionId, [
+        new File([Uint8Array.of(1)], 'shot.png', { type: 'image/png' }),
+      ], UPLOAD_IMAGES)
+      await expect(b.root.serializeDraftAttachments([draft!.id], 'prompt'))
+        .rejects.toThrow('one or more files have not finished uploading')
+      gate.resolve({ ok: true, value: { receiptId: 'image-receipt-1' as never, image: IMAGE_REF } })
+      await vi.waitFor(() => {
+        expect(b.root.fileUploads.getSnapshot()[draft!.id]?.status).toBe('ready')
+      })
+      await expect(b.root.serializeDraftAttachments([draft!.id], 'prompt')).resolves.toEqual({
+        attachments: [{ type: 'file', receiptId: 'image-receipt-1' }],
+      })
+    } finally {
+      created.mockRestore()
+      revoked.mockRestore()
+    }
     await b.runtime.dispose()
   })
 

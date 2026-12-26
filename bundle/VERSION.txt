@@ -1,3 +1,19 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.82 (2026-12-27, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Prompt and queue edit attachments (2.4.82, testing)
+                      The chat's Edit & resend editor and the queue dock's
+                      inline editor now show a message's durable images and
+                      files and let the user add or remove browser attachments
+                      before saving. Prompt and queue edits accept durable
+                      attachment references already owned by the addressed
+                      message (prompts: the Session's user messages), admit
+                      newly added images through the normal image path, and
+                      keep staged file receipts working. Both editors release
+                      unsent browser drafts on cancel, row loss, or success.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.81 (2026-12-26, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

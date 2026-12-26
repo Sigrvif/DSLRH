@@ -28,6 +28,7 @@ declare module '@deepseek-ai/dsh-llm' {
 
 async function commandHarness(
   childMode?: 'continuable' | 'seeded-continuable' | 'seed-only' | 'one-shot' | 'unknown' | 'corrupt',
+  provideAttachments = true,
 ): Promise<{
   ctx: Context
   controller: SessionCommandController
@@ -43,6 +44,11 @@ async function commandHarness(
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(TypertRegistry)
   installSessionReadTestServices(ctx)
+  if (provideAttachments) {
+    ctx.provide('attachments', {
+      admitPromptContent: async (content: readonly unknown[]) => content,
+    } as never)
+  }
   await ctx.sessionProjections.register(subagentIdentityProjectionDefinition)
   const sessionId = SessionId('commands-session')
   const ancestor = Session.create(SessionId('ancestor'))
@@ -173,7 +179,6 @@ describe('Session queue commands', () => {
       action: {
         kind: 'edit',
         content: [{
-          // @ts-expect-error -- remote edit payloads can carry unsupported image blocks.
           type: 'image',
           attachment: {
             attachmentId: AttachmentId('att-edit'), mediaType: 'image/png', bytes: 1, width: 1, height: 1,
@@ -327,7 +332,7 @@ describe('Session queue commands', () => {
 
 describe('Session attachment reads', () => {
   it.each(['commands-session', 'other-session', 'missing-session'])('reads a supplied reference without looking up history for %s', async (id) => {
-    const { ctx, controller, agent, resolveAgent } = await commandHarness()
+    const { ctx, controller, agent, resolveAgent } = await commandHarness(undefined, false)
     const ref: ImageAttachmentRef = {
       attachmentId: AttachmentId(`sha256:${'ab'.repeat(32)}`),
       mediaType: 'image/png', bytes: 2, width: 1, height: 1,

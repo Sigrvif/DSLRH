@@ -58,18 +58,17 @@ import type {
   SessionUpdateQueueRequest,
   SessionUpdateQueueValue,
   SessionRequestId,
+  // fork(edit-attachments): shared prompt content candidate for prompt and queue edits.
+  PromptContentPart,
 } from './types.ts'
-
-type PromptContentCandidate =
-  | SessionPromptRequest['content'][number]
-  | Extract<SessionUpdateQueueRequest['action'], { readonly kind: 'edit' }>['content'][number]
 
 /**
  * Whether prompt content carries non-whitespace text or an attachment.
  * @param content - submitted or edited prompt parts.
  * @returns whether any part supplies ordinary prompt content.
  */
-export function hasPromptContent(content: readonly PromptContentCandidate[]): boolean {
+// fork(edit-attachments): queue edits accept the same attachment-bearing content as prompts.
+export function hasPromptContent(content: readonly PromptContentPart[]): boolean {
   return content.some(part => part.type !== 'text' || part.text.trim().length > 0)
 }
 
@@ -345,28 +344,18 @@ export class SessionCommandController {
         throw new RemoteError('session/agent-busy', 'generation continuation was not accepted', { reason: String(error) })
       }
     }
-    const admission = resolvePromptFileReceipts(
+    // fork(edit-attachments): resolve durable attachments owned by this Session's user messages.
+    const admission = resolvePromptContent(
       request.content,
       receiptId => this.ctx.fileUploads.resolve(agent, receiptId),
+      sessionUserAttachmentIds(agent.session),
     )
     // Encoded images and image upload receipts both make an image prompt.
     const hasImage = admission.content.some(part => part.type === 'image')
     const admit = async (): Promise<SessionPromptValue> => {
       try {
         if (this.hasPromptRequest(agent.session, request.requestId)) return { accepted: true }
-        if (hasImage) {
-          const current = agent.model.current()
-          if (current !== undefined) {
-            const model = await this.ctx.llm.resolveModelInfo(current.provider, current.model)
-            if (model.inputModalities !== undefined && !model.inputModalities.includes('image')) {
-              throw new RemoteError(
-                'session/attachment-invalid',
-                `Model "${current.model}" does not support image input.`,
-                { reason: 'MODEL_DOES_NOT_SUPPORT_IMAGES' },
-              )
-            }
-          }
-        }
+        if (hasImage) await this.assertImageInputSupported(agent)
         const content = await this.ctx.attachments.admitPromptContent(admission.content)
         if (this.hasPromptRequest(agent.session, request.requestId)) return { accepted: true }
         const message: UserMessage = createUserMessage({ content, source })
@@ -453,23 +442,6 @@ export class SessionCommandController {
    * @returns acknowledgement that the queue mutation was applied.
    */
   async updateQueue(request: SessionUpdateQueueRequest): Promise<SessionUpdateQueueValue> {
-    if (request.action.kind === 'edit') {
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
-      if (request.action.content.some(block => block.type !== 'text')) {
-        throw new RemoteError(
-          'session/attachment-invalid',
-          'queue edits accept text content only',
-          { reason: 'QUEUE_EDIT_NON_TEXT' },
-        )
-      }
-      if (!hasPromptContent(request.action.content)) {
-        throw new RemoteError(
-          'gateway/bad-request',
-          'queue edit content must include non-whitespace text',
-          {},
-        )
-      }
-    }
     let agent = this.ctx.agents.get(request.sessionId)
     if (agent === undefined) {
       const found = await this.agents.resolveAgent(request.sessionId)
@@ -497,16 +469,55 @@ export class SessionCommandController {
       throw new RemoteError('session/queue-item-not-found', 'queued item is no longer pending', { itemId: request.itemId })
     }
     const { target, message } = located
+    // fork(edit-attachments): queue edits resolve staged files, reuse row-owned durable attachments, and admit new images.
+    if (request.action.kind === 'edit') {
+      const action = request.action
+      if (!hasPromptContent(action.content)) {
+        throw new RemoteError(
+          'gateway/bad-request',
+          'queue edit content must include non-whitespace text or an attachment',
+          {},
+        )
+      }
+      const admission = resolvePromptContent(
+        action.content,
+        receiptId => this.ctx.fileUploads.resolve(agent, receiptId),
+        attachmentIdsInContent(message.content),
+      )
+      const hasNewImage = action.content.some(part => part.type === 'image' && 'data' in part)
+      const applyEdit = async (): Promise<void> => {
+        if (hasNewImage) await this.assertImageInputSupported(agent)
+        const content = await this.ctx.attachments.admitPromptContent(admission.content)
+        const latestTurn = agent.inbox.nextTurn.find(candidate => candidate.id === request.itemId)
+        const latestStep = agent.inbox.nextStep.find(candidate => candidate.id === request.itemId)
+        const latest = latestTurn ?? latestStep
+        if (latest === undefined) {
+          throw new RemoteError('session/queue-item-not-found', 'queued item is no longer pending', { itemId: request.itemId })
+        }
+        const requestId = message.source.kind === 'user' && 'rpcId' in message.source
+          ? message.source.rpcId
+          : undefined
+        const binding = requestId !== undefined && admission.receiptIds.length > 0
+          ? this.ctx.fileUploads.bindPrompt(agent, admission.receiptIds, requestId)
+          : undefined
+        try {
+          agent.inbox.replace(request.itemId, freezeMessage<UserMessage>({
+            ...latest,
+            content: [...content],
+          }))
+          binding?.commit()
+        } finally {
+          binding?.[Symbol.dispose]()
+        }
+      }
+      if (hasNewImage) await this.agents.serializeImageAdmission(agent, applyEdit)
+      else await applyEdit()
+      return { accepted: true }
+    }
     if (request.action.kind === 'steer' && (target !== 'next-turn' || agent.status !== 'running')) {
       throw new RemoteError('session/steer-unavailable', 'current turn no longer accepts steering', { itemId: request.itemId })
     }
     switch (request.action.kind) {
-      case 'edit':
-        agent.inbox.replace(request.itemId, freezeMessage<UserMessage>({
-          ...message,
-          content: [...request.action.content],
-        }))
-        break
       case 'remove': {
         agent.inbox.remove(request.itemId)
         const source = message.source
@@ -524,6 +535,24 @@ export class SessionCommandController {
         assertNever(request.action, 'queue action')
     }
     return { accepted: true }
+  }
+
+  /**
+   * Reject image-bearing prompt admission on a model that explicitly excludes image input.
+   * @param agent - target Agent whose current model selection is checked.
+   */
+  // fork(edit-attachments): shared image-input gate for prompt admission and new queue-edit images.
+  private async assertImageInputSupported(agent: Agent): Promise<void> {
+    const current = agent.model.current()
+    if (current === undefined) return
+    const model = await this.ctx.llm.resolveModelInfo(current.provider, current.model)
+    if (model.inputModalities !== undefined && !model.inputModalities.includes('image')) {
+      throw new RemoteError(
+        'session/attachment-invalid',
+        `Model "${current.model}" does not support image input.`,
+        { reason: 'MODEL_DOES_NOT_SUPPORT_IMAGES' },
+      )
+    }
   }
 
   /**
@@ -620,24 +649,90 @@ export class SessionCommandController {
   }
 }
 
-/** Replace each file part with the file or image its staged receipt names. */
-function resolvePromptFileReceipts(
-  content: SessionPromptRequest['content'],
+/**
+ * Attachment ids present in a user message's recorded or pending content.
+ * @param content - ordered message blocks.
+ * @returns the durable image and file attachment ids carried by the message.
+ */
+// fork(edit-attachments): durable attachment ownership checks for prompt and queue edits.
+function attachmentIdsInContent(content: UserMessage['content']): ReadonlySet<string> {
+  const ids = new Set<string>()
+  for (const part of content) {
+    if (part.type === 'image' || part.type === 'file') ids.add(String(part.attachment.attachmentId))
+  }
+  return ids
+}
+
+/**
+ * Attachment ids carried by durable user messages in one Session's log.
+ * @param session - Session whose durable user messages may be reused by a prompt edit.
+ * @returns the attachment ids recorded in user messages.
+ */
+function sessionUserAttachmentIds(session: Session): ReadonlySet<string> {
+  const ids = new Set<string>()
+  // oxlint-disable-next-line typescript/no-deprecated -- Existing history replay for attachment reuse.
+  for (const event of session.snapshotEvents()) {
+    if (event.type !== 'user/message') continue
+    for (const id of attachmentIdsInContent(event.data.content)) ids.add(id)
+  }
+  return ids
+}
+
+/** Reject a durable attachment reference the caller did not already own in this context. */
+function assertDurableAttachmentAllowed(
+  attachment: { readonly attachmentId: unknown },
+  allowedIds: ReadonlySet<string> | undefined,
+): void {
+  if (allowedIds?.has(String(attachment.attachmentId)) === true) return
+  throw new RemoteError(
+    'session/attachment-invalid',
+    'Attachment is not part of this conversation.',
+    { reason: 'ATTACHMENT_NOT_FOUND' },
+  )
+}
+
+/**
+ * Replace each staged file receipt with its attachment, and pass through durable
+ * references only when the addressed message or Session history already owns them.
+ * @param content - submitted or edited prompt parts.
+ * @param staged - staged-upload resolver for this Agent.
+ * @param allowedDurableIds - attachment ids the edited context may reuse.
+ * @returns Host admission parts and the receipt ids they cited.
+ */
+function resolvePromptContent(
+  content: readonly PromptContentPart[],
   staged: (receiptId: FileUploadReceiptId) => StagedAttachment | undefined,
+  allowedDurableIds: ReadonlySet<string> | undefined,
 ): { readonly content: AttachmentAdmissionPart[]; readonly receiptIds: readonly FileUploadReceiptId[] } {
   const receiptIds = new Set<FileUploadReceiptId>()
   const resolved = content.map((part): AttachmentAdmissionPart => {
-    if (part.type !== 'file') return part
-    const attachment = staged(part.receiptId)
-    if (attachment === undefined) {
-      throw new RemoteError(
-        'session/attachment-invalid',
-        'File was not uploaded for this session.',
-        { reason: 'FILE_NOT_STAGED' },
-      )
+    if (part.type === 'text') return { type: 'text', text: part.text }
+    if (part.type === 'file') {
+      if ('attachment' in part) {
+        assertDurableAttachmentAllowed(part.attachment, allowedDurableIds)
+        return { type: 'file', attachment: part.attachment }
+      }
+      const attachment = staged(part.receiptId)
+      if (attachment === undefined) {
+        throw new RemoteError(
+          'session/attachment-invalid',
+          'File was not uploaded for this session.',
+          { reason: 'FILE_NOT_STAGED' },
+        )
+      }
+      receiptIds.add(part.receiptId)
+      return attachment
     }
-    receiptIds.add(part.receiptId)
-    return attachment
+    if ('data' in part) {
+      return {
+        type: 'image',
+        mediaType: part.mediaType,
+        data: part.data,
+        ...(part.name === undefined ? {} : { name: part.name }),
+      }
+    }
+    assertDurableAttachmentAllowed(part.attachment, allowedDurableIds)
+    return { type: 'image', attachment: part.attachment, encodedBytes: part.attachment.bytes }
   })
   return { content: resolved, receiptIds: [...receiptIds] }
 }
