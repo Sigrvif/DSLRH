@@ -1,3 +1,17 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.80 (2026-12-26, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Happy Eyeballs connect timeout for high-latency links (2.4.80, testing)
+                      Profile boot raises Node's per-address Happy Eyeballs
+                      TCP connect timeout from 250 ms to 1000 ms before the
+                      proxy dispatcher or any plugin starts, so model requests
+                      work over high-latency VPN/proxy routes. The launching
+                      environment can override it with
+                      DSH_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS (integer 10 to
+                      2147483647); invalid values fail startup loudly.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.79 (2026-12-25, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

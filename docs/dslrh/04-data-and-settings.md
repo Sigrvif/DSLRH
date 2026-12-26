@@ -72,6 +72,7 @@ One switch is hand-edit only: the `tool-fs` row's `applyPatch` (2.4.39). It has 
 | `DEEPSEEK_API_KEY` / `DEEPSEEK_BASE_URL` | Official DeepSeek route + search, if used |
 | `DSH_GUI_BROWSER` | Substitute browser executable for the GUI (testing) |
 | `DSH_GUI_INSTANCE` | Named GUI instance fallback for `--instance <name>` (sets `browser-profiles/<name>` and tags the server command line) |
+| `DSH_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS` | Per-address Happy Eyeballs TCP connect timeout in milliseconds (default `1000`; integer `10`–`2147483647`; launching environment only, restart required). Node's upstream default is 250 ms, which can reject every address on a high-latency VPN/proxy route before its TCP connection completes (2.4.80) |
 | `HTTP(S)_PROXY` / `NO_PROXY` / `ALL_PROXY` | Standard proxy env, honored for all outbound requests |
 
 Exported **into** agent shells: `DSH_HOME`, `DSH_SHELL`, `DSH_SESSION_ID`, `DSH_PROFILE`, `DSH_PROFILE_DIR`, `DSH_WEB_URL` (secret-looking names are scrubbed out).

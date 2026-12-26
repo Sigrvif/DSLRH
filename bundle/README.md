@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Happy Eyeballs connect timeout for high-latency links (2.4.80, testing build)
+
+Node's `fetch()` rejects high-latency VPN, proxy or Tor routes when a TCP connect exceeds Happy Eyeballs' 250 ms per-address default. Profile boot now sets that timeout to 1000 ms before the proxy dispatcher or any plugin starts, preserving IPv6 fallback; `DSH_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS` overrides it with an integer from 10 through 2147483647 from the launching environment (restart required; invalid values fail startup).
+
 ## Fold reminder timing balances small and large windows (2.4.79, testing build)
 
 Fold reminders keep their 10%-of-window growth cadence but no longer fire below 20% usage (`nudgeMinRatio`). Wording changes at whichever bound comes first: informational while usage is below 50% and under 300k tokens; advisory from either 50% or 300k; demanding from either 70% or 600k; urgent from 90%. The phrases, tokens-free line, baseline-cause reporting, and `acp_status` guidance keep their previous wording.

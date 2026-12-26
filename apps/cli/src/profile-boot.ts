@@ -11,6 +11,9 @@
  */
 
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+// fork(network-timeout): Node 24's 250 ms Happy Eyeballs per-address connect timeout
+// fails high-latency VPN/proxy routes before a connection completes; raise it at boot.
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FiberState, type Context } from '@deepseek-ai/cordis'
@@ -39,6 +42,33 @@ import { provideCmdline, type AppReady } from '@deepseek-ai/dsh-cmdline'
 import { createProcessShutdown, type ProcessShutdown } from './process-shutdown.ts'
 
 const NAME = 'dsh'
+
+/** fork(network-timeout): per-address Happy Eyeballs connect timeout (Node default is 250 ms). */
+const NETWORK_FAMILY_ATTEMPT_TIMEOUT_ENV = 'DSH_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS'
+const DEFAULT_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS = 1000
+const MIN_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS = 10
+const MAX_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS = 2_147_483_647
+
+/**
+ * Resolve the Happy Eyeballs per-address timeout from the launch environment.
+ * @param environment - immutable launch environment snapshot.
+ * @returns the configured timeout in milliseconds.
+ * @throws when the override is not an integer in the supported Node range.
+ */
+function networkFamilyAttemptTimeout(environment: LaunchEnvironmentSnapshot): number {
+  const raw = environment.getFrom(NETWORK_FAMILY_ATTEMPT_TIMEOUT_ENV, ['process'])?.value.trim()
+  if (raw === undefined || raw === '') return DEFAULT_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS
+  const range = `${NAME}: ${NETWORK_FAMILY_ATTEMPT_TIMEOUT_ENV} must be an integer from ${MIN_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS}`
+    + ` to ${MAX_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS}`
+  if (!/^\d+$/u.test(raw)) throw new TypeError(`${range} (got ${JSON.stringify(raw)})`)
+  const value = Number(raw)
+  if (!Number.isSafeInteger(value)
+    || value < MIN_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS
+    || value > MAX_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS) {
+    throw new TypeError(`${range} (got ${JSON.stringify(raw)})`)
+  }
+  return value
+}
 
 /** Launcher-owned readiness signal committed only after boot and host setup succeed. */
 function createAppReady(): { service: AppReady; commit(): void } {
@@ -269,6 +299,9 @@ export interface RunProfileOptions {
  * @throws after disposing startup resources; cleanup failures retain the original error.
  */
 export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Context; shutdown: ProcessShutdown }> {
+  // fork(network-timeout): raise Node's process-wide Happy Eyeballs attempt timeout
+  // before the proxy dispatcher or any plugin can open an outbound connection.
+  setDefaultAutoSelectFamilyAttemptTimeout(networkFamilyAttemptTimeout(options.environment))
   // Before the first plugin mounts and before anything can issue a request: Node's fetch ignores the
   // proxy environment on its own, so every profile would otherwise connect directly. Resolving from
   // the launcher's snapshot — not `process.env` — is what lets a proxy declared in a `.env` layer

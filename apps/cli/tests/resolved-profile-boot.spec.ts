@@ -1,6 +1,8 @@
 /** Application-owned profiles share the named profile launch lifecycle. */
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+// fork(network-timeout): profile boot sets Node's process-wide Happy Eyeballs timeout.
+import { getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -25,7 +27,10 @@ vi.mock('@deepseek-ai/dsh-app-boot', async (importOriginal) => {
 vi.mock('@deepseek-ai/dsh-http-proxy', () => ({ installProxyFromEnvironment: vi.fn() }))
 
 const homes: string[] = []
+// fork(network-timeout): restore the process-wide timeout after each profile test.
+const originalFamilyAttemptTimeout = getDefaultAutoSelectFamilyAttemptTimeout()
 afterEach(() => {
+  setDefaultAutoSelectFamilyAttemptTimeout(originalFamilyAttemptTimeout)
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   vi.resetAllMocks()
@@ -109,7 +114,11 @@ describe('runProfile with an application-owned profile', () => {
     ctx.provide('hmr', {})
     const dispose = vi.spyOn(ctx.fiber, 'dispose')
     const disposeProxy = vi.fn().mockResolvedValue(undefined)
-    vi.mocked(installProxyFromEnvironment).mockResolvedValue(disposeProxy)
+    let proxyTimeout: number | undefined
+    vi.mocked(installProxyFromEnvironment).mockImplementation(async () => {
+      proxyTimeout = getDefaultAutoSelectFamilyAttemptTimeout()
+      return disposeProxy
+    })
     vi.mocked(boot).mockImplementation(async (_name, _root, _patches, setup) => {
       await setup?.(ctx)
       return ctx
@@ -140,6 +149,7 @@ describe('runProfile with an application-owned profile', () => {
         patchFiles: [overlay], args: ['--port', '0', '--no-open'],
       })
       expect(installProxyFromEnvironment).toHaveBeenCalledWith(environment, expect.any(Function))
+      expect(proxyTimeout).toBe(1000)
       const resolution = vi.mocked(createRuntimeResolution).mock.settledResults
         .find(result => result.type === 'fulfilled')?.value
       expect(resolution?.profileDir).toBe(home)
@@ -171,5 +181,61 @@ describe('runProfile with an application-owned profile', () => {
       await ctx.fiber.dispose()
       process.exitCode = oldExitCode
     }
+  })
+
+  // fork(network-timeout): default, override, and invalid timeout validation at boot.
+  it('honors the family attempt timeout override before proxy installation', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'dsh-resolved-profile-timeout-'))
+    homes.push(home)
+    mkdirSync(join(home, 'runtime'))
+    writeFileSync(join(home, 'runtime/package.json'), '{"name":"test-runtime","version":"1.0.0"}')
+    writeFileSync(join(home, 'package.json'), '{"name":"test-bundle","version":"1.0.0"}')
+    vi.stubEnv('DSH_HOME', home)
+    vi.spyOn(process, 'on').mockReturnValue(process)
+    const ctx = new Context()
+    ctx.provide('loader', { create: vi.fn() })
+    ctx.provide('hmr', {})
+    let proxyTimeout: number | undefined
+    vi.mocked(installProxyFromEnvironment).mockImplementation(async () => {
+      proxyTimeout = getDefaultAutoSelectFamilyAttemptTimeout()
+      return vi.fn().mockResolvedValue(undefined)
+    })
+    vi.mocked(boot).mockImplementation(async (_name, _root, _patches, setup) => {
+      await setup?.(ctx)
+      throw new Error('stop after boot')
+    })
+    const profile: Profile = {
+      skippedBundles: [],
+      name: 'desktop',
+      dir: home,
+      patchPath: join(home, 'cordis.patch.yml'),
+      patches: [],
+      layers: [],
+    }
+    const environment = createLaunchEnvironmentSnapshot([{
+      source: 'process',
+      values: { DSH_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS: '2500' },
+    }])
+    try {
+      await expect(runProfile({
+        environment, profile: 'desktop', patchFiles: [], args: [],
+        resolvedProfile: { profile, installAnchor: join(home, 'runtime/package.json') },
+      })).rejects.toThrow('stop after boot')
+      expect(proxyTimeout).toBe(2500)
+      expect(getDefaultAutoSelectFamilyAttemptTimeout()).toBe(2500)
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it.each(['soon', '0', '9', '2147483648'])('rejects invalid family attempt timeout %j before installing the proxy', async (value) => {
+    const environment = createLaunchEnvironmentSnapshot([{
+      source: 'process',
+      values: { DSH_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS: value },
+    }])
+    await expect(runProfile({
+      environment, profile: 'desktop', patchFiles: [], args: [],
+    })).rejects.toThrow(/DSH_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS must be an integer/u)
+    expect(installProxyFromEnvironment).not.toHaveBeenCalled()
   })
 })

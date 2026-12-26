@@ -55,6 +55,8 @@ Everything else — sessions, settings, credentials, attachments, spill fallback
 
 The web startup readiness probe requests the listener's own origin (`http(s)://<bind-host>:<port>/`) before printing or opening the Web GUI URL — never the advertised `publicUrl`, which might not route back from this host. Its local TLS probe accepts the listener certificate without verification, while the printed and opened URL still uses normal browser TLS. The probe is bounded at 150 attempts with a 2 s request timeout and 200 ms pause, then warns and proceeds.
 
+Outbound `fetch()` connections use Node's Happy Eyeballs address selection with a 1000 ms per-address TCP connect timeout instead of Node's 250 ms default, so high-latency VPN/proxy/Tor routes are not rejected before their connection completes. The boot-time setting applies before the proxy dispatcher or any plugin mounts; `DSH_NETWORK_FAMILY_ATTEMPT_TIMEOUT_MS` overrides it (see [04](04-data-and-settings.md); 2.4.80).
+
 There is **no version or update check** anywhere in the harness.
 
 ### Telemetry, precisely
