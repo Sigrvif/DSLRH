@@ -9,11 +9,11 @@
  */
 
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { ReactNode } from 'react'
+import type { ClipboardEvent, ReactNode } from 'react'
 import type { ChatNode, ChatNodeViewProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import { IconEditOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconEditOutlineRegular, readClipboardFiles, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
   ComposerAttachment, DraftAttachmentId, DraftFileUploads, IConversation, PromptAttachmentItem, UserMessageNode,
@@ -299,6 +299,15 @@ const ChatPromptEditor = memo(function ChatPromptEditor({
     }
   }
 
+  const pasteFiles = (event: ClipboardEvent<HTMLDivElement>): void => {
+    if (busy) return
+    const clipboard = readClipboardFiles(event.clipboardData)
+    const files = clipboard.files.filter(file => !clipboard.directories.has(file))
+    if (files.length === 0) return
+    if (event.clipboardData.getData('text/plain') === '') event.preventDefault()
+    addFiles(files)
+  }
+
   const removeItem = (key: string): void => {
     const found = itemsRef.current.find(item => item.key === key)
     if (found === undefined) return
@@ -385,7 +394,7 @@ const ChatPromptEditor = memo(function ChatPromptEditor({
   })
 
   return (
-    <div className={css.editor} data-testid="prompt-editor">
+    <div className={css.editor} data-testid="prompt-editor" onPaste={pasteFiles}>
       {renderFactorySlot('conversation.promptAttachments', {
         items: viewItems,
         canAdd: !busy,

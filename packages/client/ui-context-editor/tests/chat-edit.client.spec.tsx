@@ -211,6 +211,48 @@ describe('ChatPromptEditor', () => {
     expect(kit.sendPrompt).not.toHaveBeenCalled()
   })
 
+  it('adds clipboard images pasted into the inline editor', async () => {
+    const api = mockApi()
+    provideChatEditFace(api, labelsOf(), bubbleOf())
+    chatEdit.open('m-1')
+    const descriptor = {
+      kind: 'image' as const,
+      id: 'draft-pasted' as never,
+      file: new File(['p'], 'pasted.png', { type: 'image/png' }),
+      previewUrl: 'blob:pasted',
+    }
+    const createDrafts = vi.fn(() => [descriptor])
+    const kit = editorKit({ createDrafts })
+    const view = render(createElement(ContextEditUserNodeView, { node: userNode(), ...kit } as never))
+    const editor = await waitFor(() => view.container.querySelector('[data-testid="prompt-editor"]')!)
+    const textarea = editor.querySelector('textarea')!
+    const image = new File(['x'], 'pasted.png', { type: 'image/png' })
+    const folder = new File([], 'folder')
+    expect(fireEvent.paste(textarea, { clipboardData: {
+      items: [
+        { kind: 'string', getAsFile: () => null },
+        { kind: 'file', getAsFile: () => image },
+        { kind: 'file', getAsFile: () => folder, webkitGetAsEntry: () => ({ isDirectory: true }) },
+      ],
+      getData: () => '',
+    } })).toBe(false)
+    expect(kit.createDrafts).toHaveBeenCalledWith([image], true)
+    expect(editor.querySelector('[data-attachment-key="draft-pasted"]')).not.toBeNull()
+
+    const mixed = new File(['m'], 'mixed.png', { type: 'image/png' })
+    createDrafts.mockImplementationOnce(() => [{
+      ...descriptor,
+      id: 'draft-mixed' as never,
+      file: mixed,
+      previewUrl: 'blob:mixed',
+    }])
+    expect(fireEvent.paste(textarea, { clipboardData: {
+      items: [{ kind: 'file', getAsFile: () => mixed }],
+      getData: () => 'pasted text',
+    } })).toBe(true)
+    expect(kit.createDrafts).toHaveBeenLastCalledWith([mixed], true)
+  })
+
   it('keeps the editor open with the error when the exclusion fails', async () => {
     const api = mockApi()
     api.excludeFrom = vi.fn(() => Promise.reject(new Error('session has an open turn')))

@@ -1,3 +1,22 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.83 (2026-12-27, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Inline paste, expanded process groups, and restart-safe fold reminders (2.4.83, testing)
+                      Opening a completed Turn now reveals its process groups
+                      in the open default (reset groups return to the
+                      preference's start state), so one click on the Turn
+                      control exposes group bodies and rows; the Collapse tool
+                      groups preference still opts back into collapsed groups.
+                      The Chat Edit & resend editor and queue inline editor
+                      accept files/images pasted into the focused editor
+                      through the same attachment rail. Context-fold nudges
+                      rebuild their cadence from durable notices and fold
+                      records after a restart and reset the growth gate at
+                      the folded-down baseline, so nudges continue every 10%
+                      of the window after a fold.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.82 (2026-12-27, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

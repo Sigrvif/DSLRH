@@ -278,6 +278,14 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Inline paste, expanded process groups, and restart-safe fold reminders (2.4.83, testing build)
+
+Opening a completed Turn now reveals its process groups in their open default: a group hidden with its Turn resets to the **Collapse tool groups** preference's start state (open by default), so one click on the Turn control shows the group bodies and rows. The preference still opts back into collapsed-at-start groups.
+
+The Chat **Edit & resend** editor and the queue dock's inline editor now accept clipboard files and images pasted into the focused editor, through the same attachment rail as the picker and drag-and-drop. Text-only paste stays native; a mixed text-and-file paste adds the files and leaves the text paste to the editor.
+
+Context-fold nudges reconstruct their cadence from durable session notices and fold records after a restart instead of treating the resumed pressure as session start. A landed fold also resets the growth gate at the folded-down baseline, so reminders continue at the normal 10%-of-window cadence after a fold.
+
 ## Prompt and queue edit attachments (2.4.82, testing build)
 
 The chat's **Edit & resend** editor and the queue dock's inline editor now show the message's existing durable images and files and let you add or remove browser attachments before saving. Both editors share the new `conversation.promptAttachments` attachment-rail Factory, reuse the conversation draft upload registry, and release unsent browser drafts on cancel, row loss, or success.

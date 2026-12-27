@@ -124,6 +124,8 @@ Settings → General → Work details offers four modes for choosing how much to
 | Individual reasoning and tool bodies | Manual expansion | Manual expansion | Manual expansion | Manual expansion |
 | Eligible completed Turn | Initially collapsed | Initially collapsed | Initially collapsed | Always open; duration/status header cannot collapse it |
 
+Fork override: with **Collapse tool groups** off (the default), process-group bodies start open in every mode and reset open when a closing Turn reveals; with the preference on, the table above applies.
+
 ### Defaults and saving preferences
 
 Work details uses the Host setting `ui-chat.transcriptView`. The client reads it according to these rules:

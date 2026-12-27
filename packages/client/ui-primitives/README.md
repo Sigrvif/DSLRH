@@ -34,6 +34,8 @@ Automatic modal entry and modal/menu return focus, including after Escape and ap
 
 This package is a Web-shell build input. Its static ESM retains third-party imports and styles for Vite; independent consumers supply its development dependencies ([dependency rules](../AGENTS.md#dependency-declaration)).
 
+`readClipboardFiles(dataTransfer)` extracts pasted browser files and known directory members through the browser entry API for clients that share clipboard-file intake.
+
 Compose feature UI from these atoms whenever the web client needs a standard control or an agent-output renderer. They render through React only and take `--dsw-*` design tokens from the theme, so they fit any plugin without importing the theme or the slot system.
 
 <a id="component-catalog"></a>

@@ -938,6 +938,35 @@ describe('ChatView', () => {
     expect(firstHeader.getAttribute('aria-expanded')).toBe('false')
   })
 
+  it('keeps process groups open when a completed Turn reveals (fork context-editor)', () => {
+    const nodes = [
+      userInTurn(1, 'question', 1), reasoningAssistant(2, 'analysis', 1, 1),
+      assistant(3, 'final answer', 1, 2),
+    ]
+    const builder = new ChatSnapshotBuilder()
+    const groups = new ConversationGroupStore<ProcessGroupData>()
+    const state = new ProcessState()
+    const project = () => installGroupedSnapshot(builder, state, groups, chatSnapshotFixture({
+      nodes,
+      turnTimings: new Map([[1, { startTime: 0 }]]),
+      turnEnds: new Map([[1, 4]]),
+    }))
+    const h = makeHarness({ chat: project() }, { running: false }, undefined, false)
+    h.setGrouped(groups)
+    h.setTranscriptView('detailed')
+    const view = render(<h.ChatView {...h.props} />)
+    const control = turnProcessControl(view.container)!
+    expect(control.getAttribute('aria-expanded')).toBe('false')
+    const root = view.container.querySelector<HTMLElement>('[data-chat-group-key]')!
+    expect(root.closest('[hidden]')).not.toBeNull()
+    const body = root.querySelector<HTMLElement>('[data-step-process-body]')!
+    expect(body.hasAttribute('hidden')).toBe(false)
+    fireEvent.click(control)
+    expect(root.closest('[hidden]')).toBeNull()
+    expect(body.hasAttribute('hidden')).toBe(false)
+    expect(view.getByText('analysis').closest('[hidden]')).toBeNull()
+  })
+
   it('hides folded rows from the transcript and keeps the marker (fork context-editor)', () => {
     const base = chatSnapshotFixture({
       nodes: [

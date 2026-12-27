@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-Each session's conversation view gains a Context tab showing the effective next-request context row by row — role, text, token estimate, badges, and named exclusion stubs. From there search, edit messages in place, exclude a row or its tail, batch-edit, restore originals, expand checkpoints, or condense; Requests pages the captured log, and Tools/params store per-session overrides. The chat side adds edit-and-resend: a pencil opens an inline editor for the message's text, durable images/files, and added browser attachments; resending excludes the replaced tail and sends the edited parts in order. Everything rides the self-mounted `contextEditor` remote.
+Each session's conversation view gains a Context tab showing the effective next-request context row by row — role, text, token estimate, badges, and named exclusion stubs. From there search, edit messages in place, exclude a row or its tail, batch-edit, restore originals, expand checkpoints, or condense; Requests pages the captured log, and Tools/params store per-session overrides. The chat side adds edit-and-resend: a pencil opens an inline editor for the message's text, durable images/files, and added browser attachments picked, dropped, or pasted; resending excludes the replaced tail and sends the edited parts in order. Everything rides the self-mounted `contextEditor` remote.
 
 ## Table of Contents
 

@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent } from 'react'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 // fork(edit-attachments): queue row edits carry stored and newly added attachments.
 import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -8,7 +8,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
   IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular,
   FileTypeIcon, fileSizeText, IconEditOutlineRegular, InlineEditor, IconQueueOutlineRegular, IconSendOutlineRegular,
-  IconTrashOutlineRegular, Tooltip,
+  IconTrashOutlineRegular, readClipboardFiles, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type { QueueAction } from '@deepseek-ai/dsh-api-session-controller/types'
@@ -270,6 +270,14 @@ export function QueueDock({
       notify('error', failure instanceof Error ? failure.message : String(failure))
     }
   }, [createDrafts, notify, ordinarySession])
+  const pasteEditFiles = useCallback((event: ClipboardEvent<HTMLDivElement>): void => {
+    if (busy !== null) return
+    const clipboard = readClipboardFiles(event.clipboardData)
+    const files = clipboard.files.filter(file => !clipboard.directories.has(file))
+    if (files.length === 0) return
+    if (event.clipboardData.getData('text/plain') === '') event.preventDefault()
+    addEditFiles(files)
+  }, [addEditFiles, busy])
   const removeEditItem = useCallback((key: string): void => {
     const current = editingRef.current
     if (current === null) return
@@ -402,7 +410,7 @@ export function QueueDock({
                 {editing?.id === row.id
                   ? (
                     // fork(edit-attachments): inline attachment rail above the queue text editor.
-                    <div className={css.editorArea}>
+                    <div className={css.editorArea} onPaste={pasteEditFiles}>
                       {renderFactorySlot('conversation.promptAttachments', {
                         items: viewItemsOf(editing.attachments, uploads),
                         canAdd: busy === null,

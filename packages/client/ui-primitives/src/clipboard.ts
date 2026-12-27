@@ -59,3 +59,35 @@ export async function writeClipboard(text: string): Promise<boolean> {
   }
   /* oxlint-enable typescript/no-deprecated */
 }
+
+/** Browser files and known directory members carried by clipboard data. */
+export interface ClipboardFiles {
+  /** Clipboard files in source order. */
+  readonly files: readonly File[]
+  /** Members of `files` identified as directories by the browser entry API. */
+  readonly directories: ReadonlySet<File>
+}
+
+/**
+ * Extract browser files from a paste event's clipboard data. Browsers that
+ * lack the entry API report no directories rather than guessing.
+ * @param clipboardData - clipboard data from a paste event.
+ * @returns clipboard files and the directory members among them.
+ */
+export function readClipboardFiles(
+  clipboardData: Pick<DataTransfer, 'items'> | null | undefined,
+): ClipboardFiles {
+  const files: File[] = []
+  const directories = new Set<File>()
+  if (clipboardData === null || clipboardData === undefined) return { files, directories }
+  for (const item of clipboardData.items) {
+    if (item.kind !== 'file') continue
+    const file = item.getAsFile()
+    if (file === null) continue
+    files.push(file)
+    if (typeof item.webkitGetAsEntry === 'function' && item.webkitGetAsEntry()?.isDirectory === true) {
+      directories.add(file)
+    }
+  }
+  return { files, directories }
+}

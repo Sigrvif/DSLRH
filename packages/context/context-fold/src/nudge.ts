@@ -23,8 +23,8 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { ContextFormed, UserMessage } from '@deepseek-ai/dsh-llm'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import type { Session } from '@deepseek-ai/dsh-session'
-import { deriveFoldRecords } from './fold.ts'
+import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
+import { deriveFoldRecords, type FoldRecord } from './fold.ts'
 import { reminderTier } from './status.ts'
 import type { ResolvedFoldConfig } from './tools.ts'
 
@@ -46,7 +46,13 @@ interface NudgeState {
   baselineReason: 'start' | 'fold' | 'shrink'
 }
 
-const states = new Map<string, NudgeState>()
+type BaselineReason = NudgeState['baselineReason']
+
+const NUDGE_SUMMARY = 'context pressure nudge'
+const NUDGE_USAGE_PATTERN = new RegExp(
+  'Context usage: ~([\\d,]+) of [\\d,]+ \\(\\d+%\\), ~[\\d,]+ tokens free, '
+  + 'grown ~([\\d,]+) (since the last fold|since the last context reduction|since this session began)\\.',
+)
 
 /** A downward pressure move smaller than this is estimate drift, not an event. */
 const EXTERNAL_SHRINK_MIN_TOKENS = 2_000
@@ -64,28 +70,125 @@ function nudgeMessage(text: string, summary: string): UserMessage {
   })
 }
 
+function messageText(message: UserMessage): string {
+  return message.content
+    .map(block => typeof (block as { text?: unknown }).text === 'string' ? (block as { text: string }).text : '')
+    .join('')
+}
+
+function parseNudgeText(text: string): { pressure: number; baseline: number; reason: BaselineReason } | undefined {
+  const match = NUDGE_USAGE_PATTERN.exec(text)
+  if (match === null) return undefined
+  const pressure = Number((match[1] ?? '').replaceAll(',', ''))
+  const grown = Number((match[2] ?? '').replaceAll(',', ''))
+  if (!Number.isFinite(pressure) || !Number.isFinite(grown)) return undefined
+  const reason: BaselineReason = match[3] === 'since the last fold'
+    ? 'fold'
+    : match[3] === 'since the last context reduction' ? 'shrink' : 'start'
+  return { pressure, baseline: Math.max(0, pressure - grown), reason }
+}
+
+function nudgePressureOf(event: SessionEvent): { pressure: number; baseline: number; reason: BaselineReason } | undefined {
+  if (event.type !== 'user/message') return undefined
+  const { source } = event.data
+  if (source.kind !== 'context-fold' || source.form !== 'notice' || source.summary !== NUDGE_SUMMARY) return undefined
+  return parseNudgeText(messageText(event.data))
+}
+
+/** Latest pressure reading recorded before a fold: a nudge or the assistant request that saw it. */
+function pressureBefore(events: readonly SessionEvent[], beforeSeq: number): number | undefined {
+  let latestSeq = -1
+  let pressure: number | undefined
+  const consider = (seq: number, value: number | undefined): void => {
+    if (value === undefined || !Number.isFinite(value) || seq <= latestSeq) return
+    latestSeq = seq
+    pressure = value
+  }
+  for (const event of events) {
+    const seq = Number(event.seq)
+    if (seq >= beforeSeq) continue
+    if (event.type === 'assistant/message') {
+      const usage = event.data.usage
+      if (usage !== undefined) {
+        consider(seq, usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0))
+      }
+      continue
+    }
+    const nudge = nudgePressureOf(event)
+    if (nudge !== undefined) consider(seq, nudge.pressure)
+  }
+  return pressure
+}
+
+/** Rebuild the in-memory cadence from durable notices and fold records after a restart. */
+function recoverState(
+  events: readonly SessionEvent[],
+  records: readonly FoldRecord[],
+  pressureTokens: number,
+): NudgeState | undefined {
+  const foldCount = records.length
+  let latestNudge: { seq: number; pressure: number; baseline: number; reason: BaselineReason } | undefined
+  for (const event of events) {
+    const nudged = nudgePressureOf(event)
+    if (nudged !== undefined) latestNudge = { seq: Number(event.seq), ...nudged }
+  }
+  const lastFold = records.at(-1)
+  if (lastFold === undefined && latestNudge === undefined) return undefined
+  if (lastFold !== undefined && (latestNudge === undefined || Number(lastFold.checkpointSeq) > latestNudge.seq)) {
+    const before = pressureBefore(events, Number(lastFold.checkpointSeq))
+    const baseline = before === undefined
+      ? pressureTokens
+      : Math.max(0, before - (lastFold.foldedTokens - lastFold.summaryTokens))
+    return {
+      baseline,
+      lastPressure: pressureTokens,
+      // Reset the growth gate at the fold baseline, matching a live fold; an
+      // urgent tier must earn a fresh nudge after new growth.
+      lastNudgePressure: baseline,
+      lastNudgeFoldCount: Math.max(0, foldCount - 1),
+      foldCount,
+      baselineReason: 'fold',
+    }
+  }
+  if (latestNudge === undefined) return undefined
+  return {
+    baseline: latestNudge.baseline,
+    lastPressure: pressureTokens,
+    lastNudgePressure: latestNudge.pressure,
+    lastNudgeFoldCount: foldCount,
+    foldCount,
+    baselineReason: latestNudge.reason,
+  }
+}
+
 function decide(
   session: Session,
   config: ResolvedFoldConfig,
   pressureTokens: number,
   contextWindow: number | undefined,
+  states: WeakMap<Session, NudgeState>,
 ): UserMessage | undefined {
   // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-  const foldCount = deriveFoldRecords(session.snapshotEvents()).length
-  const id = String(session.id)
-  const state: NudgeState = states.get(id) ?? {
-    baseline: pressureTokens,
-    lastPressure: pressureTokens,
-    lastNudgePressure: undefined,
-    lastNudgeFoldCount: foldCount,
-    foldCount,
-    baselineReason: 'start',
+  const events = session.snapshotEvents()
+  const records = deriveFoldRecords(events)
+  const foldCount = records.length
+  let state = states.get(session)
+  if (state === undefined) {
+    state = recoverState(events, records, pressureTokens) ?? {
+      baseline: pressureTokens,
+      lastPressure: pressureTokens,
+      lastNudgePressure: undefined,
+      lastNudgeFoldCount: foldCount,
+      foldCount,
+      baselineReason: 'start',
+    }
   }
   if (foldCount !== state.foldCount) {
     // A model fold landed: growth restarts from the folded-down pressure, and
     // the growth gate stays armed - the urgent tier's every-step repeat stops
     // until a fresh nudge fires after new growth.
     state.baseline = pressureTokens
+    state.lastNudgePressure = pressureTokens
     state.foldCount = foldCount
     state.baselineReason = 'fold'
   } else if (state.lastPressure - pressureTokens >= EXTERNAL_SHRINK_MIN_TOKENS
@@ -99,7 +202,7 @@ function decide(
     state.baselineReason = 'shrink'
   }
   state.lastPressure = pressureTokens
-  states.set(id, state)
+  states.set(session, state)
 
   if (contextWindow === undefined || contextWindow <= 0) return undefined
   const growth = pressureTokens - state.baseline
@@ -127,7 +230,7 @@ function decide(
   const usage = `Context usage: ~${formatTokens(pressureTokens)} of ${formatTokens(contextWindow)} (${Math.floor(ratio * 100)}%), ~${formatTokens(remaining)} tokens free, grown ~${formatTokens(Math.max(0, growth))} ${baselineLabel}.`
   return nudgeMessage(
     `${usage} ${nudgeInstruction(tier, remaining)}`,
-    'context pressure nudge',
+    NUDGE_SUMMARY,
   )
 }
 
@@ -159,6 +262,7 @@ function nudgeInstruction(tier: 'informational' | 'advisory' | 'demanding' | 'ur
  * @returns disposer removing the listener.
  */
 export function installNudge(ctx: Context, config: ResolvedFoldConfig): () => void {
+  const states = new WeakMap<Session, NudgeState>()
   return ctx.on('agent/pre-step', async ({ agent, signal }, next) => {
     const decision = await next()
     if (decision.kind === 'reject' || signal.aborted) return decision
@@ -171,7 +275,7 @@ export function installNudge(ctx: Context, config: ResolvedFoldConfig): () => vo
     const pressure = meter?.contextPressure?.(agent.session)
     const pressureTokens = pressure?.projectedTokens ?? pressure?.pressureTokens
     if (pressureTokens === undefined) return decision
-    const notice = decide(agent.session, config, pressureTokens, pressure?.contextWindow)
+    const notice = decide(agent.session, config, pressureTokens, pressure?.contextWindow, states)
     if (notice === undefined) return decision
     return { ...decision, messages: [...decision.messages, notice] }
   })

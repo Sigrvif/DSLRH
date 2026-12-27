@@ -607,6 +607,39 @@ describe('QueueDock', () => {
     expect(updateQueue).not.toHaveBeenCalled()
   })
 
+  it('adds clipboard images pasted into the queue editor', () => {
+    const snap = snapshotWith([row('i-paste', 'before')])
+    const source = liveSession(snap)
+    const descriptor = {
+      kind: 'image' as const,
+      id: 'draft-pasted' as never,
+      file: new File(['p'], 'pasted.png', { type: 'image/png' }),
+      previewUrl: 'blob:pasted',
+    }
+    const createDrafts = vi.fn(() => [descriptor])
+    const view = render(
+      <QueueDock
+        {...kitFor(snap, { createDrafts })}
+        useSession={source.useSession}
+        useProjection={source.useProjection}
+      />,
+    )
+    fireEvent.click(view.getByLabelText('编辑排队消息'))
+    const editor = view.getByLabelText('编辑排队消息') as HTMLTextAreaElement
+    const image = new File(['x'], 'pasted.png', { type: 'image/png' })
+    const folder = new File([], 'folder')
+    expect(fireEvent.paste(editor, { clipboardData: {
+      items: [
+        { kind: 'string', getAsFile: () => null },
+        { kind: 'file', getAsFile: () => image },
+        { kind: 'file', getAsFile: () => folder, webkitGetAsEntry: () => ({ isDirectory: true }) },
+      ],
+      getData: () => '',
+    } })).toBe(false)
+    expect(createDrafts).toHaveBeenCalledWith([image], true)
+    expect(view.container.querySelector('[data-attachment-key="draft-pasted"]')).not.toBeNull()
+  })
+
   it('blocks saving a failed upload in the editor and retries it', () => {
     const snap = snapshotWith([row('i-retry', 'retry me')])
     const source = liveSession(snap)

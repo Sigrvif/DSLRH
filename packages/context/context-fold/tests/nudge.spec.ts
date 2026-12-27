@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { appendFold, planFold } from '../src/fold.ts'
 import { installNudge } from '../src/nudge.ts'
 import type { ResolvedFoldConfig } from '../src/tools.ts'
-import { MODEL, plainSession } from './fixtures.ts'
+import { assistant, MODEL, plainSession } from './fixtures.ts'
 
 const contexts: Context[] = []
 afterEach(async () => {
@@ -274,6 +274,115 @@ describe('installNudge', () => {
     expect(nudges(decision)).toBe(1)
     const text = JSON.stringify(decision.kind === 'enter' ? decision.messages : [])
     expect(text).toContain('since the last fold')
+  })
+
+  it('releases the growth gate from the folded-down baseline', async () => {
+    const { step } = await mounted()
+    const session = plainSession('nudge-fold-rearm')
+    await step(session)
+    pressure = 60000
+    expect(nudges(await step(session))).toBe(1)
+    const plan = planFold(session.snapshotEvents(), { keepLast: 2, minFoldChars: 1 })
+    appendFold(session, plan, [{ type: 'text', text: 'Open objectives: fold rearm verification' }], {
+      summaryTokens: 8, provider: MODEL, model: MODEL,
+    })
+    pressure = 30000
+    expect(nudges(await step(session))).toBe(0)
+    pressure = 40000
+    const decision = await step(session)
+    expect(nudges(decision)).toBe(1)
+    const text = JSON.stringify(decision.kind === 'enter' ? decision.messages : [])
+    expect(text).toContain('since the last fold')
+    expect(text).toContain('grown ~10,000')
+  })
+
+  it('restores the nudge cadence from persisted notices after a restart', async () => {
+    const seedCtx = await mounted()
+    const seed = plainSession('nudge-restart-seed')
+    pressure = 0
+    await seedCtx.step(seed)
+    pressure = 20000
+    const seedDecision = await seedCtx.step(seed)
+    expect(nudges(seedDecision)).toBe(1)
+    const notice = seedDecision.kind === 'enter' ? seedDecision.messages[0] : undefined
+    if (notice === undefined) throw new Error('expected the seed nudge message')
+
+    const resumed = plainSession('nudge-restart-resume')
+    resumed.append('user/message', notice, { surfaceOp: 'append' })
+    const restarted = await mounted()
+    pressure = 30000
+    const decision = await restarted.step(resumed)
+    expect(nudges(decision)).toBe(1)
+    const text = JSON.stringify(decision.kind === 'enter' ? decision.messages : [])
+    expect(text).toContain('since this session began')
+    expect(text).toContain('grown ~30,000')
+  })
+
+  it('restores the post-fold baseline from the log after a restart', async () => {
+    const seedCtx = await mounted()
+    const seed = plainSession('nudge-restart-fold-seed')
+    pressure = 0
+    await seedCtx.step(seed)
+    pressure = 60000
+    const seedDecision = await seedCtx.step(seed)
+    expect(nudges(seedDecision)).toBe(1)
+    const notice = seedDecision.kind === 'enter' ? seedDecision.messages[0] : undefined
+    if (notice === undefined) throw new Error('expected the seed nudge message')
+
+    const resumed = plainSession('nudge-restart-fold')
+    resumed.append('user/message', notice, { surfaceOp: 'append' })
+    const plan = planFold(resumed.snapshotEvents(), { keepLast: 2, minFoldChars: 1 })
+    appendFold(resumed, plan, [{ type: 'text', text: 'Open objectives: restart fold verification' }], {
+      summaryTokens: 8, provider: MODEL, model: MODEL,
+    })
+    const baseline = Math.max(0, 60000 - (plan.foldedTokens - 8))
+    const restarted = await mounted()
+    pressure = baseline + 10000
+    const decision = await restarted.step(resumed)
+    expect(nudges(decision)).toBe(1)
+    const text = JSON.stringify(decision.kind === 'enter' ? decision.messages : [])
+    expect(text).toContain('since the last fold')
+    expect(text).toContain('grown ~10,000')
+  })
+
+  it('restores the fold baseline from a prior provider sample when no notice exists', async () => {
+    const resumed = plainSession('nudge-restart-fold-sample')
+    resumed.append('assistant/message', {
+      stream: [],
+      turn: 2,
+      step: 1,
+      message: assistant('provider sample'),
+      usage: { inputTokens: 60000, outputTokens: 0 },
+    }, { surfaceOp: 'append' })
+    const plan = planFold(resumed.snapshotEvents(), { keepLast: 2, minFoldChars: 1 })
+    appendFold(resumed, plan, [{ type: 'text', text: 'Open objectives: provider sample fold' }], {
+      summaryTokens: 8, provider: MODEL, model: MODEL,
+    })
+    const baseline = Math.max(0, 60000 - (plan.foldedTokens - 8))
+    const restarted = await mounted()
+    pressure = baseline + 10000
+    const decision = await restarted.step(resumed)
+    expect(nudges(decision)).toBe(1)
+    const text = JSON.stringify(decision.kind === 'enter' ? decision.messages : [])
+    expect(text).toContain('since the last fold')
+    expect(text).toContain('grown ~10,000')
+  })
+
+  it('resumes a fold without a prior measurement from the observed pressure', async () => {
+    const resumed = plainSession('nudge-restart-fold-nosignal')
+    const plan = planFold(resumed.snapshotEvents(), { keepLast: 2, minFoldChars: 1 })
+    appendFold(resumed, plan, [{ type: 'text', text: 'Open objectives: no signal fold' }], {
+      summaryTokens: 8, provider: MODEL, model: MODEL,
+    })
+    const restarted = await mounted()
+    pressure = 50000
+    expect(nudges(await restarted.step(resumed))).toBe(0)
+    pressure = 60000
+    const decision = await restarted.step(resumed)
+    expect(nudges(decision)).toBe(1)
+    const text = JSON.stringify(decision.kind === 'enter' ? decision.messages : [])
+    expect(text).toContain('since the last fold')
+    expect(text).toContain('grown ~10,000')
   })
 
   it('names session start and external-shrink baselines honestly', async () => {

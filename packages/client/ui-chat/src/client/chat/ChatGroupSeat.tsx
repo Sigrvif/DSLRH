@@ -172,8 +172,10 @@ export const ChatGroupSeat = memo(function ChatGroupSeat({ groupKey, useChatGrou
   const deferCompletedTurns = props.usePresentation(policy => policy.collapseTiming === 'next-input')
   useGroupHeaderAction(headerRef, !grouped || (deferCompletedTurns && outerHidden))
   useEffect(() => {
-    if (outerHidden && rootRef.current !== null && hiddenOrCollapsing(rootRef.current)) setOpen(false)
-  }, [outerHidden, rootRef, setOpen])
+    // fork(context-editor): a reset group returns to the configured start
+    // state — open by default — so revealing a folded Turn shows its groups.
+    if (outerHidden && rootRef.current !== null && hiddenOrCollapsing(rootRef.current)) setOpen(!collapseGroups)
+  }, [collapseGroups, outerHidden, rootRef, setOpen])
   const reveal = useCallback(() => { setOpen(true) }, [setOpen])
   const bodyRef = props.useGroupAction(grouped && !open, reveal)
   const contentRef = useRef<HTMLDivElement>(null)
