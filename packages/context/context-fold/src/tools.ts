@@ -18,6 +18,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { appendFold, deriveFoldRecords, FoldError, messageOf, planFold } from './fold.ts'
 import type { FoldPlan, FoldRecord } from './fold.ts'
+import { composeFoldSummary, preservedContext } from './preserved.ts'
 import { renderFoldMessage } from './render.ts'
 import { searchContext } from './search.ts'
 import type { SearchHit } from './search.ts'
@@ -33,7 +34,7 @@ import {
   SEARCH_CONTEXT_DESCRIPTION,
   ACP_STATUS_DESCRIPTION,
 } from './prompts.ts'
-import { PRESERVED_OPEN, PRESERVED_CLOSE, headingRest, summaryPreview } from './summary.ts'
+import { headingRest, summaryPreview } from './summary.ts'
 
 /** Every fold knob, resolved from plugin config (Task 8) or constructed directly in tests. */
 export interface ResolvedFoldConfig {
@@ -107,60 +108,6 @@ function gateValue(error: FoldError): CompressValue {
     reason: error.message,
     hint: 'Nothing older than the protected tail is foldable yet; call acp_status to see usage and what can be folded.',
   }
-}
-
-function textOf(content: readonly ContentBlock[]): string {
-  return content
-    .map(block => (typeof (block as { text?: unknown }).text === 'string' ? (block as { text: string }).text : ''))
-    .join('')
-}
-
-function extractPreservedContext(content: readonly ContentBlock[]): string | undefined {
-  const text = textOf(content)
-  const start = text.indexOf(PRESERVED_OPEN)
-  const end = text.indexOf(PRESERVED_CLOSE, start + PRESERVED_OPEN.length)
-  if (start < 0 || end < 0) return undefined
-  const inner = text.slice(start + PRESERVED_OPEN.length, end).trim()
-  return inner === '' ? undefined : inner
-}
-
-/**
- * Human user messages and workspace instructions covered by a fold are durable
- * constraints: preserve them verbatim beside the model's summary, and carry a
- * previous fold's preserved block forward when that checkpoint is folded again.
- */
-function preservedContext(events: readonly SessionEvent[], shadowedSeqs: readonly number[]): string[] {
-  const parts: string[] = []
-  const seen = new Set<string>()
-  for (const seq of shadowedSeqs) {
-    const event = events[seq]
-    if (event?.type !== 'user/message') continue
-    const message = messageOf(event)
-    if (message === undefined) continue
-    const kind = (message.source as { kind?: unknown }).kind
-    if (kind === 'compact-checkpoint') {
-      const inherited = extractPreservedContext(message.content)
-      if (inherited !== undefined && !seen.has(inherited)) {
-        seen.add(inherited)
-        parts.push(inherited)
-      }
-      continue
-    }
-    if (kind !== 'user' && kind !== 'agent-instructions') continue
-    const text = textOf(message.content).trim()
-    if (text === '') continue
-    const label = kind === 'user' ? 'user message' : 'workspace instructions'
-    const part = `[${label} seq ${String(seq)}]\n${text}`
-    if (seen.has(part)) continue
-    seen.add(part)
-    parts.push(part)
-  }
-  return parts
-}
-
-function composeFoldSummary(preserved: readonly string[], summary: string): string {
-  if (preserved.length === 0) return summary
-  return `${PRESERVED_OPEN}\nPreserved verbatim from folded history (durable constraints and requests; keep these on later folds):\n\n${preserved.join('\n\n')}\n${PRESERVED_CLOSE}\n\n${summary}`
 }
 
 const REQUIRED_SUMMARY_SECTIONS = [
@@ -266,7 +213,6 @@ function decompressTool(config: ResolvedFoldConfig): ToolDefinition {
       if (session === undefined) {
         return Promise.reject(new Error('context-fold decompress: no agent session on the execution context; decompress runs only inside an agent turn'))
       }
-      // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
       const events = session.snapshotEvents()
       const records = deriveFoldRecords(events)
       if (records.length === 0) {
@@ -355,7 +301,6 @@ function searchContextTool(config: ResolvedFoldConfig): ToolDefinition {
       if (session === undefined) {
         return Promise.reject(new Error('context-fold search_context: no agent session on the execution context; search runs only inside an agent turn'))
       }
-      // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
       const events = session.snapshotEvents()
       const records = deriveFoldRecords(events)
       const limit = Math.max(1, args.limit ?? config.searchLimit)
@@ -488,7 +433,6 @@ function compressTool(ctx: Context, config: ResolvedFoldConfig): ToolDefinition 
       }
       let plan: FoldPlan
       try {
-        // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
         const events = session.snapshotEvents()
         const hasRange = args.startSeq !== undefined || args.endSeq !== undefined
         plan = planFold(events, hasRange

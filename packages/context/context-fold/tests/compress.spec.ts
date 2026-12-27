@@ -93,6 +93,44 @@ function valueOf(result: ToolExecutionResult): CompressValue {
   return result.value as unknown as CompressValue
 }
 
+interface WorkspaceChange {
+  action: 'set' | 'replace' | 'remove'
+  path: string
+}
+
+function appendWorkspace(session: Session, text: string, changes: readonly WorkspaceChange[]): void {
+  session.append('user/message', createUserMessage({
+    content: [{ type: 'text', text }],
+    source: {
+      kind: 'agent-instructions',
+      form: 'instructions',
+      changes: changes.map((change, index) => ({
+        ...change,
+        scope: change.path,
+        digest: `digest-${String(index)}`,
+      })),
+    } as never,
+  }), { surfaceOp: 'append' })
+}
+
+function workspaceReminder(sections: readonly { path: string; content: string }[]): string {
+  return [
+    '<system-reminder>',
+    sections
+      .map(section => `Additional instructions from: ${section.path}\n\n${section.content}`)
+      .join('\n\n'),
+    '</system-reminder>',
+  ].join('\n')
+}
+
+function lastCheckpointText(session: Session): string {
+  const checkpoints = session.snapshotEvents().filter(event =>
+    event.type === 'user/message' && (event.data.source as { kind?: string }).kind === 'compact-checkpoint')
+  const last = checkpoints.at(-1)
+  if (last === undefined || last.type !== 'user/message') return ''
+  return last.data.content.filter(block => block.type === 'text').map(block => block.text).join('')
+}
+
 describe('compress tool', () => {
   it('folds the planned range and records the checkpoint in the log', async () => {
     const session = Session.create(SessionId('compress-happy'))
@@ -283,6 +321,236 @@ describe('compress tool', () => {
       : ''
     expect(text).toContain('KEEP: never release without maintainer review')
     expect(text).toContain('NEW: include the Windows test package')
+  })
+
+  it('deduplicates identical preserved user content across different seqs', async () => {
+    const session = Session.create(SessionId('compress-dedup-user'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+      { kind: 'user', text: 'Exact duplicate instruction: keep this once.' },
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+      { kind: 'user', text: 'Exact duplicate instruction: keep this once.' },
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+      { kind: 'user', text: 'recent user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
+    const { call } = await mounted()
+    expect(valueOf(await call(session, { summary: SUMMARY })).ok).toBe(true)
+    const text = lastCheckpointText(session)
+    expect(text.match(/Exact duplicate instruction: keep this once\./g)).toHaveLength(1)
+  })
+
+  it('keeps one preserved header and one copy of duplicate user text across folds', async () => {
+    const session = Session.create(SessionId('compress-dedup-refold'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+      { kind: 'user', text: 'Carry once: never release without maintainer review.' },
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+      { kind: 'user', text: 'recent user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
+    const { call } = await mounted()
+    expect(valueOf(await call(session, { summary: SUMMARY })).ok).toBe(true)
+    addTurn(session, 2, [
+      { kind: 'user', text: 'Carry once: never release without maintainer review.' },
+      { kind: 'assistant', text: 'new assistant body with plenty of content to fold '.repeat(12) },
+      { kind: 'user', text: 'latest request' },
+      { kind: 'assistant', text: 'latest answer' },
+    ])
+    const second = valueOf(await call(session, {
+      summary: [
+        'Topic: duplicate carry test',
+        'Decisions and constraints: second fold',
+        'Files and line numbers: none',
+        'Commands and ids: none',
+        'Open questions and dead ends: none',
+        'Open objectives: keep the instruction once.',
+      ].join('\n'),
+    }))
+    expect(second.ok).toBe(true)
+    const text = lastCheckpointText(session)
+    expect(text.match(/Preserved verbatim from folded history/g)).toHaveLength(1)
+    expect(text.match(/Carry once: never release without maintainer review\./g)).toHaveLength(1)
+  })
+
+  it('keeps the latest workspace instructions per source and keeps other unchanged sources', async () => {
+    const session = Session.create(SessionId('compress-latest-workspace'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+    ])
+    appendWorkspace(session, workspaceReminder([
+      { path: 'DSH/dsh-fork/AGENTS.md', content: 'ROOT_VERSION_ONE' },
+      { path: 'DSH/dsh-fork/packages/client/AGENTS.md', content: 'CLIENT_STABLE' },
+    ]), [
+      { action: 'set', path: 'DSH/dsh-fork/AGENTS.md' },
+      { action: 'set', path: 'DSH/dsh-fork/packages/client/AGENTS.md' },
+    ])
+    appendWorkspace(session, [
+      '<system-reminder>',
+      'Updated instructions from: DSH/dsh-fork/AGENTS.md',
+      '',
+      'This file changed after it was loaded. Use the following content instead of the previously loaded instructions from this file.',
+      '',
+      'ROOT_VERSION_TWO',
+      '</system-reminder>',
+    ].join('\n'), [
+      { action: 'replace', path: 'DSH/dsh-fork/AGENTS.md' },
+    ])
+    addTurn(session, 2, [
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+      { kind: 'user', text: 'recent user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
+    const { call } = await mounted()
+    expect(valueOf(await call(session, { summary: SUMMARY })).ok).toBe(true)
+    const text = lastCheckpointText(session)
+    expect(text).toContain('ROOT_VERSION_TWO')
+    expect(text).not.toContain('ROOT_VERSION_ONE')
+    expect(text).toContain('CLIENT_STABLE')
+  })
+
+  it('replaces an inherited workspace source with its latest version on a later fold', async () => {
+    const session = Session.create(SessionId('compress-latest-workspace-inherited'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+    ])
+    appendWorkspace(session, workspaceReminder([
+      { path: 'WS/AGENTS.md', content: 'WORKSPACE_VERSION_ONE' },
+    ]), [
+      { action: 'set', path: 'WS/AGENTS.md' },
+    ])
+    addTurn(session, 2, [
+      { kind: 'user', text: 'recent user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
+    const { call } = await mounted()
+    expect(valueOf(await call(session, { summary: SUMMARY })).ok).toBe(true)
+    appendWorkspace(session, workspaceReminder([
+      { path: 'WS/AGENTS.md', content: 'WORKSPACE_VERSION_TWO' },
+    ]), [
+      { action: 'set', path: 'WS/AGENTS.md' },
+    ])
+    addTurn(session, 3, [
+      { kind: 'user', text: 'latest request' },
+      { kind: 'assistant', text: 'latest answer' },
+    ])
+    const second = valueOf(await call(session, {
+      summary: [
+        'Topic: inherited workspace replacement',
+        'Decisions and constraints: second fold',
+        'Files and line numbers: none',
+        'Commands and ids: none',
+        'Open questions and dead ends: none',
+        'Open objectives: keep the latest workspace version.',
+      ].join('\n'),
+    }))
+    expect(second.ok).toBe(true)
+    const text = lastCheckpointText(session)
+    expect(text).toContain('WORKSPACE_VERSION_TWO')
+    expect(text).not.toContain('WORKSPACE_VERSION_ONE')
+  })
+
+  it('keeps a workspace removal notice and drops the superseded instructions', async () => {
+    const session = Session.create(SessionId('compress-workspace-remove'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+    ])
+    appendWorkspace(session, workspaceReminder([
+      { path: 'WS/REMOVED.md', content: 'REMOVED_FILE_INSTRUCTIONS' },
+    ]), [
+      { action: 'set', path: 'WS/REMOVED.md' },
+    ])
+    appendWorkspace(session, [
+      '<system-reminder>',
+      'Instructions removed: WS/REMOVED.md',
+      '',
+      'The previously loaded instructions from this file no longer apply.',
+      '</system-reminder>',
+    ].join('\n'), [
+      { action: 'remove', path: 'WS/REMOVED.md' },
+    ])
+    addTurn(session, 2, [
+      { kind: 'user', text: 'recent user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
+    const { call } = await mounted()
+    expect(valueOf(await call(session, { summary: SUMMARY })).ok).toBe(true)
+    const text = lastCheckpointText(session)
+    expect(text).toContain('Instructions removed: WS/REMOVED.md')
+    expect(text).not.toContain('REMOVED_FILE_INSTRUCTIONS')
+  })
+
+  it('preserves workspace instructions verbatim when source metadata does not match the rendered sections', async () => {
+    const session = Session.create(SessionId('compress-workspace-fallback'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+    ])
+    appendWorkspace(session, [
+      '<system-reminder>',
+      'UNPARSED SAFETY INSTRUCTION: never drop this.',
+      '</system-reminder>',
+    ].join('\n'), [
+      { action: 'set', path: 'WS/AGENTS.md' },
+    ])
+    addTurn(session, 2, [
+      { kind: 'user', text: 'recent user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
+    const { call } = await mounted()
+    expect(valueOf(await call(session, { summary: SUMMARY })).ok).toBe(true)
+    expect(lastCheckpointText(session)).toContain('UNPARSED SAFETY INSTRUCTION: never drop this.')
+  })
+
+  it('deduplicates exact duplicate opaque workspace instruction text across seqs', async () => {
+    const session = Session.create(SessionId('compress-dedup-workspace'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+    ])
+    appendWorkspace(session, '<system-reminder>\nOPAQUE_WORKSPACE_RULE: keep once.\n</system-reminder>', [])
+    appendWorkspace(session, '<system-reminder>\nOPAQUE_WORKSPACE_RULE: keep once.\n</system-reminder>', [])
+    addTurn(session, 2, [
+      { kind: 'user', text: 'recent user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
+    const { call } = await mounted()
+    expect(valueOf(await call(session, { summary: SUMMARY })).ok).toBe(true)
+    const text = lastCheckpointText(session)
+    expect(text.match(/OPAQUE_WORKSPACE_RULE: keep once\./g)).toHaveLength(1)
+  })
+
+  it('omits only exact pure acknowledgements while keeping requests and status updates', async () => {
+    const session = Session.create(SessionId('compress-ack-filter'))
+    addTurn(session, 1, [
+      { kind: 'user', text: 'first user message stays visible' },
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+      { kind: 'user', text: 'Looks good. Approved.' },
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+      { kind: 'user', text: 'Please fix it.' },
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+      { kind: 'user', text: 'Looks good. Approved, but add tests.' },
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+      { kind: 'user', text: 'This session is now on v2.4.57.' },
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+      { kind: 'user', text: 'If everything looks correct, please release it.' },
+      { kind: 'assistant', text: 'old assistant body with plenty of content to fold '.repeat(12) },
+      { kind: 'user', text: 'recent user message' },
+      { kind: 'assistant', text: 'recent assistant answer' },
+    ])
+    const { call } = await mounted()
+    expect(valueOf(await call(session, { summary: SUMMARY })).ok).toBe(true)
+    const text = lastCheckpointText(session)
+    expect(text).not.toContain('Looks good. Approved.')
+    expect(text).toContain('Please fix it.')
+    expect(text).toContain('Looks good. Approved, but add tests.')
+    expect(text).toContain('This session is now on v2.4.57.')
+    expect(text).toContain('If everything looks correct, please release it.')
   })
 
   it('returns guidance when the foldable range is under the minimum', async () => {

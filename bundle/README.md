@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Deduplicated, version-aware preserved context (2.4.84, testing build)
+
+Context Fold's preserved-context block no longer accumulates exact copies or every historical revision of the same instruction files. Exact content is stored once, the latest rendered version of each workspace instruction source replaces older sections (a removal notice supersedes the removed file's instructions), and only exact bare acknowledgement messages are omitted. Inherited blocks are rebuilt from the original session events with a single framing header; unrecognized, mismatched, or legacy instruction text remains verbatim.
+
 ## Inline paste, expanded process groups, and restart-safe fold reminders (2.4.83, testing build)
 
 Opening a completed Turn now reveals its process groups in their open default: a group hidden with its Turn resets to the **Collapse tool groups** preference's start state (open by default), so one click on the Turn control shows the group bodies and rows. The preference still opts back into collapsed-at-start groups.

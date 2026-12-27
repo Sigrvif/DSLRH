@@ -1,3 +1,17 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.84 (2026-12-27, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Deduplicated, version-aware preserved context (2.4.84, testing)
+                      Context Fold's preserved-context block now stores exact
+                      duplicate content once, replaces superseded rendered
+                      workspace instruction sections per source path (including
+                      removal notices), and omits only exact bare status
+                      acknowledgements; inherited blocks are rebuilt from the
+                      original log events with one framing header, while
+                      unrecognized or ambiguous instruction text stays verbatim.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.83 (2026-12-27, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 
