@@ -68,29 +68,25 @@ function selectionOf(agent: Agent): Selection | undefined {
 class Screenshots {
   private readonly ctx: Context
   private readonly pending: Map<string, Promise<boolean>>
-  private readonly known: Map<string, boolean>
 
   constructor(ctx: Context) {
     this.ctx = ctx
     this.pending = new Map()
-    this.known = new Map()
   }
 
   /** Whether the model can view images, when that is known already; false before. */
   viewable(selection: Selection): boolean {
-    return this.known.get(Screenshots.key(selection)) === true
+    return this.ctx.appRunner.cachedImageViewing(selection.provider, selection.model) === true
   }
 
   /** Resolves whether the model can view images; once per provider and model. */
   views(selection: Selection): Promise<boolean> {
+    const cached = this.ctx.appRunner.cachedImageViewing(selection.provider, selection.model)
+    if (cached !== undefined) return Promise.resolve(cached)
     const key = Screenshots.key(selection)
     let answer = this.pending.get(key)
     if (answer === undefined) {
       answer = this.resolve(selection)
-        .then((viewable) => {
-          this.known.set(key, viewable)
-          return viewable
-        })
         .catch((error: unknown) => {
           this.pending.delete(key)
           throw error
@@ -106,7 +102,9 @@ class Screenshots {
 
   private async resolve(selection: Selection): Promise<boolean> {
     const info = await this.ctx.llm.resolveModelInfo(selection.provider, selection.model)
-    return info.inputModalities?.includes('image') === true
+    const viewable = info.inputModalities?.includes('image') === true
+    this.ctx.appRunner.rememberImageViewing(selection.provider, selection.model, viewable)
+    return viewable
   }
 
   /** Stores one screenshot for the model; undefined when this model cannot view images. */

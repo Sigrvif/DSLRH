@@ -7,6 +7,7 @@ import { AttachmentId, type ImageAttachmentRef } from '@deepseek-ai/dsh-attachme
 import { Context } from '@deepseek-ai/cordis'
 import type { ContentBlock, ToolSchema } from '@deepseek-ai/dsh-llm'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { createScope } from '@deepseek-ai/dsh-scope'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import type { ToolExecutionToken, ToolRunContext } from '@deepseek-ai/dsh-tools'
@@ -295,6 +296,38 @@ describe('the screenshot parameter', () => {
     w.broken.delete('ghost')
     await offered(w, ghost)
     expect(shaped(w, 'ghost').app_look).toContain('screenshot')
+  })
+
+  it('survives another preset tool half that never activated for the model', async () => {
+    const w = await world()
+    const seeing = await w.agent('seeing')
+    await offered(w, seeing)
+    // Every shipped preset mounts its own tools half eagerly; only the active
+    // preset's activation warms a per-model capability lookup. The shapers are
+    // host-wide, so an inactive half must see the capability the active half
+    // resolved instead of stripping screenshot for every request.
+    const other = createScope(w.ctx, { name: 'other-preset' })
+    const otherTools = other.ctx.plugin({
+      name: toolsName, inject: injectTools,
+      apply: applyTools,
+    })
+    await otherTools
+    const schemas = requestToolShapers().reduce<ToolSchema[]>(
+      (tools, shaper) => shaper.tools(tools, { provider: 'test', model: 'seeing' }),
+      w.ctx.tools.schemas(),
+    )
+    const look = schemas.find(tool => tool.name === 'app_look')
+    expect(look?.parameters).toMatchObject({ properties: { screenshot: { type: 'boolean' } } })
+    w.blind.add('text-only')
+    const blind = await w.agent('text-only')
+    await offered(w, blind)
+    const blindSchemas = requestToolShapers().reduce<ToolSchema[]>(
+      (tools, shaper) => shaper.tools(tools, { provider: 'test', model: 'text-only' }),
+      w.ctx.tools.schemas(),
+    )
+    expect(blindSchemas.find(tool => tool.name === 'app_look')?.parameters).not.toMatchObject({
+      properties: { screenshot: expect.anything() },
+    })
   })
 })
 

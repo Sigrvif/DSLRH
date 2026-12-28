@@ -12,7 +12,9 @@ Fork changes on top of upstream 0.2.2-alpha.2:
                       by the target's workspace window, Windows by process
                       tree) and Windows ignores console host windows; start
                       failures name the real-executable and app_start { url }
-                      routes.
+                      routes. The per-model image-input lookup is shared by
+                      all preset tool halves so vision models keep the
+                      app_look screenshot parameter.
 
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.84 (2026-12-27, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)

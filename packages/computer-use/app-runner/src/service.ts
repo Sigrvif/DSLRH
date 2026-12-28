@@ -38,6 +38,8 @@ async function panel<T>(run: () => Promise<T>): Promise<T> {
 export class AppRunnerService extends TypertRemoteService {
   private readonly runner: AppRunner
   private readonly config: Config
+  /** Shared per-model image-input cache for every preset-scoped tool half on this host. */
+  private readonly imageViewing = new Map<string, boolean>()
 
   constructor(ctx: Context, runner: AppRunner, config: Config) {
     super(ctx, 'appRunner')
@@ -67,6 +69,26 @@ export class AppRunnerService extends TypertRemoteService {
    */
   get toolsRunner(): AppRunner {
     return this.runner
+  }
+
+  /**
+   * Whether a model's image-input capability is already known to any preset tool half.
+   * @param provider - provider route id.
+   * @param model - model id within the route.
+   * @returns true or false once resolved, otherwise undefined.
+   */
+  cachedImageViewing(provider: string, model: string): boolean | undefined {
+    return this.imageViewing.get(`${provider}\n${model}`)
+  }
+
+  /**
+   * Remember a model's image-input capability for every preset tool half.
+   * @param provider - provider route id.
+   * @param model - model id within the route.
+   * @param viewable - whether the model accepts image input.
+   */
+  rememberImageViewing(provider: string, model: string, viewable: boolean): void {
+    this.imageViewing.set(`${provider}\n${model}`, viewable)
   }
 
   /**
