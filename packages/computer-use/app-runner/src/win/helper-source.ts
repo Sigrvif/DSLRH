@@ -906,7 +906,8 @@ namespace Dsh.AppRunner
         static Dictionary<string, object> Launch(Dictionary<string, object> args)
         {
             var info = new ProcessStartInfo();
-            info.FileName = Text(args["command"], "command");
+            string fileName = Text(args["command"], "command");
+            info.FileName = fileName;
             var words = ArgList(args, "args");
             var argv = new StringBuilder();
             if (words != null)
@@ -918,6 +919,18 @@ namespace Dsh.AppRunner
                 }
             }
             info.Arguments = argv.ToString();
+            // CreateProcess cannot start a batch file directly; a .cmd/.bat
+            // launcher wrapper runs through the command interpreter, whose
+            // console window the policy and the target filter both ignore.
+            string extension = Path.GetExtension(fileName).ToLowerInvariant();
+            if (extension == ".cmd" || extension == ".bat")
+            {
+                string comspec = Environment.GetEnvironmentVariable("ComSpec");
+                if (string.IsNullOrEmpty(comspec)) comspec = "cmd.exe";
+                string inner = QuoteArgument(fileName) + (argv.Length > 0 ? " " + argv.ToString() : "");
+                info.FileName = comspec;
+                info.Arguments = "/d /s /c \"" + inner + "\"";
+            }
             info.UseShellExecute = false;
             info.WindowStyle = ProcessWindowStyle.Hidden;
             if (args.ContainsKey("cwd") && args["cwd"] is string && ((string)args["cwd"]).Length > 0)
