@@ -325,9 +325,9 @@ describe('the screenshot parameter', () => {
       (tools, shaper) => shaper.tools(tools, { provider: 'test', model: 'text-only' }),
       w.ctx.tools.schemas(),
     )
-    expect(blindSchemas.find(tool => tool.name === 'app_look')?.parameters).not.toMatchObject({
-      properties: { screenshot: expect.anything() },
-    })
+    const blindLook = blindSchemas.find(tool => tool.name === 'app_look')
+    const blindProperties = (blindLook?.parameters as { properties?: Record<string, unknown> } | undefined)?.properties ?? {}
+    expect(Object.keys(blindProperties)).not.toContain('screenshot')
   })
 })
 
