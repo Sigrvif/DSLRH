@@ -477,6 +477,17 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the configured model allowlist; empty means every model.',
       },
       {
+        signature: 'cachedImageViewing(provider: string, model: string): boolean | undefined',
+        description: 'Whether a model\'s image-input capability is already known to any preset tool half.',
+        parameters: [{ name: 'provider', description: 'provider route id.' }, { name: 'model', description: 'model id within the route.' }],
+        returns: 'true or false once resolved, otherwise undefined.',
+      },
+      {
+        signature: 'rememberImageViewing(provider: string, model: string, viewable: boolean): void',
+        description: 'Remember a model\'s image-input capability for every preset tool half.',
+        parameters: [{ name: 'provider', description: 'provider route id.' }, { name: 'model', description: 'model id within the route.' }, { name: 'viewable', description: 'whether the model accepts image input.' }],
+      },
+      {
         signature: '@Remote status(request: AppsStatusRequest): Promise<AppsStatus>',
         description: 'The session\'s targets and action log.',
         parameters: [{ name: 'request', description: 'the session to report on.' }],

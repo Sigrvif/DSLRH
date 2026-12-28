@@ -68,6 +68,22 @@ enabled(): boolean
 models(): readonly string[]
 
 /**
+ * Whether a model's image-input capability is already known to any preset tool half.
+ * @param provider - provider route id.
+ * @param model - model id within the route.
+ * @returns true or false once resolved, otherwise undefined.
+ */
+cachedImageViewing(provider: string, model: string): boolean | undefined
+
+/**
+ * Remember a model's image-input capability for every preset tool half.
+ * @param provider - provider route id.
+ * @param model - model id within the route.
+ * @param viewable - whether the model accepts image input.
+ */
+rememberImageViewing(provider: string, model: string, viewable: boolean): void
+
+/**
  * The session's targets and action log.
  * @param request - the session to report on.
  * @returns the targets, the log, and what cannot run on this system when something cannot.
