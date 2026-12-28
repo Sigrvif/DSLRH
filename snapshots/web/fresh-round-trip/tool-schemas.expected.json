@@ -48,7 +48,7 @@
     },
     {
       "name": "app_go",
-      "description": "Load a web page in the app's browser tab. Returns the new observation.",
+      "description": "Load a web page in a page target's browser tab. Returns the new observation.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -90,7 +90,7 @@
     },
     {
       "name": "app_look",
-      "description": "Show the app's UI as a numbered list of elements (role, name, value, state). Other tools refer to elements by these numbers.",
+      "description": "Show an app's or web page's UI as a numbered list of elements (role, name, value, state). Other tools refer to elements by these numbers.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -110,13 +110,13 @@
     },
     {
       "name": "app_start",
-      "description": "Start a program, or open a web page, off the user's screen and without taking focus. Returns its first observation.",
+      "description": "Start a GUI program, or open a web page in a background browser tab, off the user's screen and without taking focus. Returns its first observation. Use `url` for web pages; do not pass a browser executable as `command`.",
       "parameters": {
         "type": "object",
         "properties": {
           "command": {
             "type": "string",
-            "description": "Program to run. Omit to open `url` instead."
+            "description": "Program to run. Omit to open `url` instead; do not pass a browser executable here."
           },
           "args": {
             "type": "array",
@@ -131,7 +131,7 @@
           },
           "url": {
             "type": "string",
-            "description": "Web page to open instead of a program."
+            "description": "Web page to open in a background browser tab instead of a program."
           },
           "name": {
             "type": "string",
@@ -142,7 +142,7 @@
     },
     {
       "name": "app_stop",
-      "description": "Close the app and its program.",
+      "description": "Close the app or page target and its program.",
       "parameters": {
         "type": "object",
         "properties": {
