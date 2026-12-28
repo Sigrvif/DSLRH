@@ -304,14 +304,18 @@ export class WindowsAppDriver implements Driver {
     const deadline = Date.now() + (this.options.windowTimeoutMs ?? WINDOW_TIMEOUT_MS)
     for (;;) {
       const windows = readWindows((await helper.call('windows', { pid })).result)
-      const primary = windows.find(window => window.visible) ?? windows[0]
+      const targets = windows.filter(window => window.console !== true)
+      const primary = targets.find(window => window.visible) ?? targets[0]
       if (primary !== undefined) {
         return { id: `win-${pid}`, pid, width: primary.width, height: primary.height, place: String(primary.hwnd) }
       }
       if (Date.now() >= deadline) {
+        const sawConsole = windows.some(window => window.console === true)
         await helper.call('close', { pid }).catch(() => {})
         this.started.delete(pid)
-        throw new AppError('failed', `${JSON.stringify(spec.command)} ran but showed no window. A program without a window cannot be driven here.`)
+        throw new AppError('failed', sawConsole
+          ? `${JSON.stringify(spec.command)} showed only a console window, not the GUI. If it is a launcher or wrapper, start the real GUI executable instead; for a web page use app_start { url } instead of launching its launcher.`
+          : `${JSON.stringify(spec.command)} ran but showed no window. A program without a window cannot be driven here; if it is a launcher or wrapper, start the real GUI executable instead, or use app_start { url } for a web page.`)
       }
       await pause(WINDOW_POLL_MS)
     }
@@ -489,7 +493,7 @@ export class WindowsAppDriver implements Driver {
   async alive(target: DriverTarget): Promise<boolean> {
     try {
       const helper = await this.up()
-      return readWindows((await helper.call('windows', { pid: target.pid ?? 0 })).result).length > 0
+      return readWindows((await helper.call('windows', { pid: target.pid ?? 0 })).result).some(window => window.console !== true)
     } catch {
       return false
     }
@@ -575,7 +579,7 @@ export class WindowsAppDriver implements Driver {
 
   /** The primary window of a target, fresh from the system. */
   private async windowOf(helper: Helper, target: DriverTarget): Promise<{ width: number; height: number }> {
-    const windows = readWindows((await helper.call('windows', { pid: target.pid ?? 0 })).result)
+    const windows = readWindows((await helper.call('windows', { pid: target.pid ?? 0 })).result).filter(window => window.console !== true)
     const primary = windows.find(window => window.hwnd === this.hwndOf(target)) ?? windows.find(window => window.visible) ?? windows[0]
     if (primary === undefined) throw new AppError('gone', 'The window of the program is gone.')
     return primary

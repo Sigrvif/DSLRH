@@ -144,6 +144,8 @@ export interface HelperWindow {
   readonly width: number
   readonly height: number
   readonly visible: boolean
+  /** True for a console host window (cmd/conhost/Windows Terminal), which is never a GUI target. */
+  readonly console?: boolean
 }
 
 /**
@@ -156,6 +158,7 @@ export function readWindows(result: Record<string, unknown>): readonly HelperWin
   for (const one of arrayAt(result, 'windows', 'window list')) {
     if (one === null || typeof one !== 'object' || Array.isArray(one)) throw new Error('the window list carries an entry that is not a window')
     const entry = one as Record<string, unknown>
+    const console = 'console' in entry ? booleanAt(entry, 'console', 'window') : false
     windows.push({
       hwnd: numberAt(entry, 'hwnd', 'window'),
       title: stringAt(entry, 'title', 'window'),
@@ -164,6 +167,7 @@ export function readWindows(result: Record<string, unknown>): readonly HelperWin
       width: numberAt(entry, 'w', 'window'),
       height: numberAt(entry, 'h', 'window'),
       visible: booleanAt(entry, 'visible', 'window'),
+      ...(console ? { console: true } : {}),
     })
   }
   return windows

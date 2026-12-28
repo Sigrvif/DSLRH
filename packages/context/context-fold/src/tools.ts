@@ -213,6 +213,7 @@ function decompressTool(config: ResolvedFoldConfig): ToolDefinition {
       if (session === undefined) {
         return Promise.reject(new Error('context-fold decompress: no agent session on the execution context; decompress runs only inside an agent turn'))
       }
+      // oxlint-disable-next-line typescript/no-deprecated -- Existing Context Fold log read; migration to session projections is deferred.
       const events = session.snapshotEvents()
       const records = deriveFoldRecords(events)
       if (records.length === 0) {
@@ -301,6 +302,7 @@ function searchContextTool(config: ResolvedFoldConfig): ToolDefinition {
       if (session === undefined) {
         return Promise.reject(new Error('context-fold search_context: no agent session on the execution context; search runs only inside an agent turn'))
       }
+      // oxlint-disable-next-line typescript/no-deprecated -- Existing Context Fold log read; migration to session projections is deferred.
       const events = session.snapshotEvents()
       const records = deriveFoldRecords(events)
       const limit = Math.max(1, args.limit ?? config.searchLimit)
@@ -433,6 +435,7 @@ function compressTool(ctx: Context, config: ResolvedFoldConfig): ToolDefinition 
       }
       let plan: FoldPlan
       try {
+        // oxlint-disable-next-line typescript/no-deprecated -- Existing Context Fold log read; migration deferred.
         const events = session.snapshotEvents()
         const hasRange = args.startSeq !== undefined || args.endSeq !== undefined
         plan = planFold(events, hasRange

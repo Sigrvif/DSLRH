@@ -282,7 +282,9 @@ export class AppRunner {
     this.assertLive()
     const { name, target } = this.find(owner, app)
     return this.attempt(owner, name, target, 'go', async () => {
-      if (target.driver.go === undefined) throw new AppError('unsupported', 'app_go needs a web page.')
+      if (target.driver.go === undefined) {
+        throw new AppError('unsupported', 'app_go needs a web page. Start a web page with app_start { url }; a browser launched as a program is not a page target.')
+      }
       await target.driver.go(target.handle, url)
       return { observation: await this.observe(target, {}), action: `go ${JSON.stringify(clip(url, 80))}` }
     })

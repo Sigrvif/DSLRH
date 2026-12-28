@@ -1,6 +1,8 @@
 /**
  * @deepseek-ai/dsh-app-runner/tools — the preset-scoped half of the app
  * tools: the seven `app_*` tools and their per-model screenshot shaper.
+ * The same half registers the tool-scoped model guidance section while
+ * those tools are offered.
  *
  * The host `app-runner` plugin owns the runner, the remote, and the live
  * settings; this plugin registers the tools in the presets that include it,
@@ -15,6 +17,7 @@ import { registerRequestToolShaper } from '@deepseek-ai/dsh-agent-loop'
 import type {} from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-llm'
 import type { ToolSchema } from '@deepseek-ai/dsh-llm'
+import type {} from '@deepseek-ai/dsh-system-prompt'
 import type { ToolActivationContext } from '@deepseek-ai/dsh-tools'
 import type {} from './service.ts'
 import { createAppTools, type StoredImage } from './tools.ts'
@@ -23,8 +26,29 @@ import type { Image } from './types.ts'
 /** Stable Cordis plugin name for the preset-scoped tool half. */
 export const name = 'app-runner-tools'
 
-/** Required services: the tool registry, the model catalog, and the host app runner. */
-export const inject = ['tools', 'llm', 'appRunner']
+/** Required services: the tool registry, the model catalog, the prompt registry, and the host app runner. */
+export const inject = ['tools', 'llm', 'appRunner', 'systemPrompt']
+
+/** The guidance for a model that can view screenshots. */
+const APPS_GUIDANCE_VISUAL = 'Use the app tools for interactive GUI programs and web pages: '
+  + '`app_start { command, args, cwd }` starts a program and `app_start { url }` opens a background browser tab; '
+  + 'do not launch a browser executable as `command`. '
+  + 'They run off-screen and without taking focus; nothing these tools do raises a window, switches tabs, or moves focus. '
+  + 'Every action returns the target\'s fresh element list; `app_look` with `screenshot: true` also returns a window image, '
+  + '`app_click`/`app_type`/`app_key`/`app_go` act on it, and `app_stop` closes it. '
+  + 'Prefer these tools over shell launching or `web_fetch` for interactive GUI programs and pages. '
+  + 'If `app_look` returns no elements, the target exposes no accessible UI; use a screenshot or report that.'
+
+/** The guidance for a model that cannot view screenshots. */
+const APPS_GUIDANCE_TEXT = 'Use the app tools for interactive GUI programs and web pages: '
+  + '`app_start { command, args, cwd }` starts a program and `app_start { url }` opens a background browser tab; '
+  + 'do not launch a browser executable as `command`. '
+  + 'They run off-screen and without taking focus; nothing these tools do raises a window, switches tabs, or moves focus. '
+  + 'Every action returns the target\'s fresh element list; use `app_look` to inspect, '
+  + '`app_click`/`app_type`/`app_key`/`app_go` to act, and `app_stop` to close it. '
+  + 'Prefer these tools over shell launching or `web_fetch` for interactive GUI programs and pages. '
+  + 'These tools are text-first for this model because it cannot view screenshots: '
+  + 'if `app_look` reports no accessible elements, the target cannot be inspected — report that and stop instead of retrying.'
 
 /** The model a request runs for. */
 interface Selection {
@@ -129,9 +153,23 @@ export function apply(ctx: Context): void {
   for (const tool of createAppTools({
     runner: ctx.appRunner.toolsRunner,
     store: (image, agent, signal) => screenshots.store(image, agent, signal),
+    viewable: async (agent) => {
+      const selection = selectionOf(agent)
+      if (selection === undefined) return false
+      return await screenshots.views(selection).catch(() => false)
+    },
   })) {
     ctx.tools.register(tool, { when: offered })
   }
+  ctx.systemPrompt.section({
+    name: 'tool:app_runner',
+    order: ctx.systemPrompt.getSectionOrder('TOOL_COMPUTER_USE'),
+    interpolate: false,
+    text: ({ scope, toolSet, modelSelection }) => {
+      if (ctx.tools.get('app_start', scope, toolSet) === undefined) return ''
+      return modelSelection !== undefined && screenshots.viewable(modelSelection) ? APPS_GUIDANCE_VISUAL : APPS_GUIDANCE_TEXT
+    },
+  })
   ctx.effect(() => registerRequestToolShaper({
     tools: (tools, selection) => screenshots.viewable(selection) ? tools : tools.map(withoutScreenshot),
   }))

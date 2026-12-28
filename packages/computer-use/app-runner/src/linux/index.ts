@@ -77,8 +77,10 @@ export class LinuxDesktopDriver implements Driver {
   private starting: Promise<Desktop> | undefined
   /** Whether the desktops a dead harness left behind have been reaped. */
   private swept = false
-  /** The window ids the driver has already laid out, by process. */
-  private readonly laidOut = new Map<number, Set<number>>()
+  /** The window ids the driver has already laid out, by target. */
+  private readonly laidOut = new Map<string, Set<number>>()
+  /** The launched process root of each target, so stopping closes its whole tree. */
+  private readonly roots = new Map<string, number>()
   /** The wheel's unspent pixels, so a smooth wheel's small deltas add up. */
   private readonly wheel: WheelCarry = { x: 0, y: 0 }
 
@@ -106,12 +108,14 @@ export class LinuxDesktopDriver implements Driver {
     /* v8 ignore next 1 -- Node publishes every pid the spawner takes; the guard is for providers that cannot. */
     if (pid === undefined) throw new AppError('failed', `Could not start ${JSON.stringify(spec.command)}: the system published no process id.`)
     /* v8 ignore next 1 -- the window-timeout option is the test's lever; production keeps the default. */
-    const window = await sway.window(pid, this.options.windowTimeoutMs ?? WINDOW_TIMEOUT_MS)
+    const window = await sway.windowIn(workspace, this.options.windowTimeoutMs ?? WINDOW_TIMEOUT_MS)
     if (window === undefined) {
       desktop.stop(pid)
-      throw new AppError('failed', `${JSON.stringify(spec.command)} ran but showed no window. A program without a window cannot be driven here.`)
+      throw new AppError('failed', `${JSON.stringify(spec.command)} ran but showed no window. A program without a window cannot be driven here; if it is a launcher or wrapper, start the real GUI executable instead, or use app_start { url } for a web page.`)
     }
-    return { id: `linux-${pid}`, pid, width: window.width, height: window.height, place: workspace }
+    const id = `linux-${window.id}`
+    this.roots.set(id, pid)
+    return { id, pid: window.pid, width: window.width, height: window.height, place: workspace }
   }
 
   /**
@@ -363,8 +367,10 @@ export class LinuxDesktopDriver implements Driver {
    */
   async stop(target: DriverTarget): Promise<void> {
     const desktop = await this.up()
-    /* v8 ignore next 1 -- a Linux target always carries its pid; the zero is the unstarted corner. */
-    desktop.stop(target.pid ?? 0)
+    const root = this.roots.get(target.id) ?? target.pid ?? 0
+    this.roots.delete(target.id)
+    this.laidOut.delete(target.id)
+    desktop.stop(root)
   }
 
   /**
@@ -377,6 +383,7 @@ export class LinuxDesktopDriver implements Driver {
     const desktop = this.desktop
     this.desktop = undefined
     this.laidOut.clear()
+    this.roots.clear()
     await desktop?.dispose()
   }
 
@@ -430,20 +437,21 @@ export class LinuxDesktopDriver implements Driver {
     return seat
   }
 
-  /** The windows of a target: its primary window and any others of the same process. */
+  /** The windows of a target: its primary window and any others on its workspace, launcher children included. */
   private async sighting(target: DriverTarget): Promise<Sighting> {
     const desktop = await this.up()
     const sway = await desktop.windows()
-    const windows = (await sway.windows()).filter(candidate => candidate.pid === target.pid)
-    const window = windows.find(candidate => candidate.id === Number(target.id.replace(/^linux-/, ''))) ?? windows[0]
+    const windows = (await sway.windows()).filter(candidate =>
+      target.place === undefined ? candidate.pid === target.pid : candidate.workspace === target.place)
+    const window = windows.find(candidate => `linux-${candidate.id}` === target.id)
+      ?? windows.find(candidate => candidate.pid === target.pid)
+      ?? windows[0]
     if (window === undefined) throw new AppError('gone', 'The window of the program is gone.')
     // A program's first window fills its workspace; any later one floats above it, like a dialog.
-    /* v8 ignore next 1 -- a Linux target always carries its pid. */
-    let known = this.laidOut.get(target.pid ?? 0)
+    let known = this.laidOut.get(target.id)
     if (known === undefined) {
       known = new Set()
-      /* v8 ignore next 1 -- a Linux target always carries its pid. */
-      this.laidOut.set(target.pid ?? 0, known)
+      this.laidOut.set(target.id, known)
     }
     for (const candidate of windows) {
       if (known.has(candidate.id)) continue

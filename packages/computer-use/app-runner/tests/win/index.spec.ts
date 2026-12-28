@@ -206,11 +206,39 @@ describe('the start of a program', () => {
     await withDriver(
       { fallback: { result: { windows: [] } }, byOp: { launch: [{ result: { pid: 4242 } }] } },
       async (driver, _log, requests) => {
-        await expect(driver.start({ command: 'sleepy.exe' })).rejects.toThrow('ran but showed no window')
+        await expect(driver.start({ command: 'sleepy.exe' })).rejects.toThrow(
+          /ran but showed no window.*launcher or wrapper.*real GUI executable.*app_start \{ url \}/s,
+        )
         expect(sent(requests).map(asked => asked.op)).toContain('close')
       },
       { windowTimeoutMs: 300 },
     )
+  })
+
+  it('waits past a console wrapper for the child GUI window, never targeting the console', async () => {
+    const script = {
+      byOp: {
+        launch: [{ result: { pid: 4242 } }],
+        windows: [wins(win(80, { title: 'cmd.exe', console: true })), wins(win(111, { title: 'DSLRH' }))],
+      },
+    }
+    await withDriver(script, async (driver) => {
+      const started = await driver.start({ command: 'dsh-gui.cmd' })
+      expect(started.place).toBe('111')
+      expect(started.pid).toBe(4242)
+    }, { windowTimeoutMs: 1000 })
+  })
+
+  it('explains a console-only launcher instead of returning its cmd window', async () => {
+    const script = {
+      byOp: { launch: [{ result: { pid: 4242 } }] },
+      fallback: wins(win(80, { title: 'cmd.exe', console: true })),
+    }
+    await withDriver(script, async (driver) => {
+      await expect(driver.start({ command: 'dsh-gui.cmd' })).rejects.toThrow(
+        /showed only a console window.*launcher or wrapper.*real GUI executable.*app_start \{ url \}/s,
+      )
+    }, { windowTimeoutMs: 250 })
   })
 
   it('refuses a launch the system published no process id for', async () => {

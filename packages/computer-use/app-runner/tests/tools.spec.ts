@@ -80,6 +80,16 @@ async function call(f: Fixture, name: string, args: JsonValue, agent: Agent | 'n
 const FIRST = 'app "notepad" — window "notepad"\n[1] button "OK"\n[2] text'
 
 describe('the app tools', () => {
+  it('describe apps and pages clearly, point page work at url, and warn against browser executables', async () => {
+    const f = await fixture()
+    expect(f.tools.get('app_start')?.description).toContain('background browser tab')
+    expect(f.tools.get('app_start')?.description).toContain('without taking focus')
+    expect(f.tools.get('app_start')?.description).toContain('do not pass a browser executable')
+    expect(f.tools.get('app_look')?.description).toContain('web page')
+    expect(f.tools.get('app_go')?.description).toContain('browser tab')
+    expect(f.tools.get('app_stop')?.description).toContain('page target')
+  })
+
   it('start a program and return its first observation', async () => {
     const f = await fixture()
     expect(await call(f, 'app_start', { command: '/usr/bin/notepad', args: ['notes.txt'], cwd: '/tmp', name: 'notes' })).toEqual([
@@ -173,7 +183,9 @@ describe('the app tools', () => {
   it('refuse a web page action in a program, and a program that cannot be read', async () => {
     const native = await fixture({ noGo: true })
     await call(native, 'app_start', { command: 'notepad' })
-    expect(await call(native, 'app_go', { app: 'notepad', url: 'https://example.com' })).toEqual([text('app_go needs a web page.')])
+    expect(await call(native, 'app_go', { app: 'notepad', url: 'https://example.com' })).toEqual([text(
+      'app_go needs a web page. Start a web page with app_start { url }; a browser launched as a program is not a page target.',
+    )])
     const broken = await fixture({ brokenAtStart: true })
     expect(await call(broken, 'app_start', { command: 'nope' })).toEqual([text('Could not read nope after starting it: no tree')])
   })

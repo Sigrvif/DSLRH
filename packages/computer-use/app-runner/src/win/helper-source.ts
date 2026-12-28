@@ -332,6 +332,22 @@ namespace Dsh.AppRunner
         [StructLayout(LayoutKind.Sequential)]
         struct BITMAPINFO { public BITMAPINFOHEADER Header; public uint Colors; }
 
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct PROCESSENTRY32
+        {
+            public uint Size;
+            public uint Usage;
+            public uint ProcessId;
+            public IntPtr DefaultHeapId;
+            public uint ModuleId;
+            public uint Threads;
+            public uint ParentProcessId;
+            public int PriorityClass;
+            public uint Flags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+            public string ExeFile;
+        }
+
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
         [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hwnd, ref POINT point);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
@@ -371,6 +387,10 @@ namespace Dsh.AppRunner
         [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
         [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int sx, int sy, uint rop);
         [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+        [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint processId);
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool Process32First(IntPtr snapshot, ref PROCESSENTRY32 entry);
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool Process32Next(IntPtr snapshot, ref PROCESSENTRY32 entry);
+        [DllImport("kernel32.dll", SetLastError = true)] static extern bool CloseHandle(IntPtr handle);
 
         delegate bool EnumProc(IntPtr hwnd, IntPtr data);
         delegate void WinEventProc(IntPtr hook, uint evt, IntPtr hwnd, long idObject, long idChild, uint thread, uint time);
@@ -389,6 +409,7 @@ namespace Dsh.AppRunner
         const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
         const uint EVENT_OBJECT_CREATE = 0x8000, EVENT_OBJECT_SHOW = 0x8002, WINEVENT_OUTOFCONTEXT = 0;
         const uint GA_ROOT = 2;
+        const uint TH32CS_SNAPPROCESS = 0x00000002;
 
         static IntPtr WindowLong(IntPtr hwnd, int index)
         {
@@ -433,6 +454,83 @@ namespace Dsh.AppRunner
             return false;
         }
 
+        // Console host windows belong to a wrapper or a terminal, never to the
+        // GUI program the model asked to start; the driver reports them only
+        // as a diagnostic and never returns one as a target.
+        static bool IsConsoleClass(string cls)
+        {
+            return cls == "ConsoleWindowClass" || cls == "CASCADIA_HOSTING_WINDOW_CLASS" || cls == "PseudoConsoleWindow";
+        }
+
+        // The parent-process map of every live process, from a Toolhelp snapshot.
+        static Dictionary<int, int> ProcessParents()
+        {
+            var parents = new Dictionary<int, int>();
+            IntPtr snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if (snapshot == IntPtr.Zero || snapshot == new IntPtr(-1)) return parents;
+            try
+            {
+                PROCESSENTRY32 entry = new PROCESSENTRY32();
+                entry.Size = (uint)Marshal.SizeOf(typeof(PROCESSENTRY32));
+                if (Process32First(snapshot, ref entry))
+                {
+                    do { parents[(int)entry.ProcessId] = (int)entry.ParentProcessId; }
+                    while (Process32Next(snapshot, ref entry));
+                }
+            }
+            finally { CloseHandle(snapshot); }
+            return parents;
+        }
+
+        // The process and every live descendant, including a child whose
+        // launcher already exited (its process entry keeps the parent id).
+        static HashSet<int> ProcessTree(int root)
+        {
+            var tree = new HashSet<int>();
+            if (root <= 0) return tree;
+            tree.Add(root);
+            var parents = ProcessParents();
+            bool changed = true;
+            while (changed)
+            {
+                changed = false;
+                foreach (KeyValuePair<int, int> pair in parents)
+                {
+                    if (!tree.Contains(pair.Key) && tree.Contains(pair.Value))
+                    {
+                        tree.Add(pair.Key);
+                        changed = true;
+                    }
+                }
+            }
+            return tree;
+        }
+
+        // Every process the helper tracks, roots and descendants alike.
+        static HashSet<int> TrackedProcesses()
+        {
+            var roots = new List<int>();
+            lock (Gate) { foreach (int root in Tracked) roots.Add(root); }
+            var all = new HashSet<int>();
+            if (roots.Count == 0) return all;
+            var parents = ProcessParents();
+            foreach (int root in roots) all.Add(root);
+            bool changed = true;
+            while (changed)
+            {
+                changed = false;
+                foreach (KeyValuePair<int, int> pair in parents)
+                {
+                    if (!all.Contains(pair.Key) && all.Contains(pair.Value))
+                    {
+                        all.Add(pair.Key);
+                        changed = true;
+                    }
+                }
+            }
+            return all;
+        }
+
         static bool IsAppWindow(IntPtr hwnd)
         {
             if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
@@ -452,7 +550,8 @@ namespace Dsh.AppRunner
             if (hwnd == IntPtr.Zero) return false;
             uint pid;
             GetWindowThreadProcessId(hwnd, out pid);
-            lock (Gate) { return Tracked.Contains((int)pid) && !TakenPids.Contains((int)pid); }
+            if (!TrackedProcesses().Contains((int)pid)) return false;
+            lock (Gate) { return !TakenPids.Contains((int)pid); }
         }
 
         // The window policy: never activated, at the bottom of the stack.
@@ -470,16 +569,18 @@ namespace Dsh.AppRunner
         {
             foreach (IntPtr w in WindowsOf((uint)pid))
             {
-                if (IsWindowVisible(w) && !IsInternalClass(ClassOf(w))) ApplyPolicy(w, true);
+                string cls = ClassOf(w);
+                if (IsWindowVisible(w) && !IsInternalClass(cls) && !IsConsoleClass(cls)) ApplyPolicy(w, true);
             }
         }
 
         static void PinAllPinnedBottom()
         {
             List<int> pinnedPids = new List<int>();
+            HashSet<int> tracked = TrackedProcesses();
             lock (Gate)
             {
-                foreach (int pid in Tracked)
+                foreach (int pid in tracked)
                 {
                     if (!TakenPids.Contains(pid)) pinnedPids.Add(pid);
                 }
@@ -532,7 +633,8 @@ namespace Dsh.AppRunner
                     uint fpid;
                     GetWindowThreadProcessId(hwnd, out fpid);
                     bool fTracked, fTaken;
-                    lock (Gate) { fTracked = Tracked.Contains((int)fpid); fTaken = TakenPids.Contains((int)fpid); }
+                    fTracked = TrackedProcesses().Contains((int)fpid);
+                    lock (Gate) { fTaken = TakenPids.Contains((int)fpid); }
                     if (!fTracked && (int)fpid != CurrentPid)
                     {
                         if (IsWindowVisible(hwnd)) LastUserForeground = hwnd;
@@ -551,10 +653,12 @@ namespace Dsh.AppRunner
                 if (GetAncestor(hwnd, GA_ROOT) != hwnd) return;
                 uint pid;
                 GetWindowThreadProcessId(hwnd, out pid);
+                string cls = ClassOf(hwnd);
+                if (IsInternalClass(cls) || IsConsoleClass(cls)) return;
                 bool known, taken;
-                lock (Gate) { known = Tracked.Contains((int)pid); taken = TakenPids.Contains((int)pid); }
+                known = TrackedProcesses().Contains((int)pid);
+                lock (Gate) { taken = TakenPids.Contains((int)pid); }
                 if (!known || taken) return;
-                if (IsInternalClass(ClassOf(hwnd))) return;
                 long baseStyle = BaseStyle(hwnd);
                 bool hasFrame = (baseStyle & WS_CAPTION) != 0 || (baseStyle & WS_THICKFRAME) != 0;
                 if (evt == EVENT_OBJECT_CREATE)
@@ -620,7 +724,7 @@ namespace Dsh.AppRunner
                 pid = owner;
             }
             bool ours;
-            lock (Gate) { ours = Tracked.Contains((int)pid) || (int)pid == CurrentPid; }
+            ours = TrackedProcesses().Contains((int)pid) || (int)pid == CurrentPid;
             var report = Map();
             report["changed"] = now != before;
             report["pid"] = (long)pid;
@@ -840,25 +944,31 @@ namespace Dsh.AppRunner
             var result = Map();
             var primary = new List<object>();
             var secondary = new List<object>();
-            foreach (IntPtr hwnd in WindowsOf((uint)Int(args["pid"], "process")))
+            HashSet<int> pids = ProcessTree(Int(args["pid"], "process"));
+            foreach (int eachPid in pids)
             {
-                if (!IsAppWindow(hwnd)) continue;
-                RECT rect;
-                if (!GetWindowRect(hwnd, out rect)) continue;
-                int w = rect.Right - rect.Left;
-                int h = rect.Bottom - rect.Top;
-                bool visible = IsWindowVisible(hwnd);
-                string title = TitleOf(hwnd);
-                var one = Map();
-                one["hwnd"] = (long)hwnd.ToInt64();
-                one["title"] = title;
-                one["x"] = (long)rect.Left;
-                one["y"] = (long)rect.Top;
-                one["w"] = (long)w;
-                one["h"] = (long)h;
-                one["visible"] = visible;
-                if (visible && w > 40 && h > 40) primary.Add(one);
-                else secondary.Add(one);
+                foreach (IntPtr hwnd in WindowsOf((uint)eachPid))
+                {
+                    if (!IsAppWindow(hwnd)) continue;
+                    RECT rect;
+                    if (!GetWindowRect(hwnd, out rect)) continue;
+                    int w = rect.Right - rect.Left;
+                    int h = rect.Bottom - rect.Top;
+                    bool visible = IsWindowVisible(hwnd);
+                    bool console = IsConsoleClass(ClassOf(hwnd));
+                    string title = TitleOf(hwnd);
+                    var entry = Map();
+                    entry["hwnd"] = (long)hwnd.ToInt64();
+                    entry["title"] = title;
+                    entry["x"] = (long)rect.Left;
+                    entry["y"] = (long)rect.Top;
+                    entry["w"] = (long)w;
+                    entry["h"] = (long)h;
+                    entry["visible"] = visible;
+                    entry["console"] = console;
+                    if (visible && w > 40 && h > 40 && !console) primary.Add(entry);
+                    else secondary.Add(entry);
+                }
             }
             primary.AddRange(secondary);
             result["windows"] = primary;
@@ -1191,24 +1301,58 @@ namespace Dsh.AppRunner
         static Dictionary<string, object> Close(Dictionary<string, object> args)
         {
             int pid = Int(args["pid"], "process");
-            foreach (IntPtr hwnd in WindowsOf((uint)pid))
+            HashSet<int> tree = ProcessTree(pid);
+            foreach (int eachPid in tree)
             {
-                if (IsAppWindow(hwnd)) PostMessage(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
-            }
-            bool closed = true;
-            try
-            {
-                Process running = Process.GetProcessById(pid);
-                if (!running.HasExited && !running.WaitForExit(5000))
+                foreach (IntPtr hwnd in WindowsOf((uint)eachPid))
                 {
-                    running.Kill();
-                    closed = false;
+                    if (IsAppWindow(hwnd)) PostMessage(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
                 }
             }
-            catch (ArgumentException) { }
-            catch (InvalidOperationException) { }
+            bool closed = true;
+            var alive = new List<int>();
+            foreach (int eachPid in tree)
+            {
+                try
+                {
+                    Process running = Process.GetProcessById(eachPid);
+                    if (!running.HasExited) alive.Add(eachPid);
+                }
+                catch (ArgumentException) { }
+                catch (InvalidOperationException) { }
+            }
+            DateTime deadline = DateTime.UtcNow.AddMilliseconds(5000);
+            while (alive.Count > 0 && DateTime.UtcNow < deadline)
+            {
+                Thread.Sleep(50);
+                alive.RemoveAll(delegate(int eachPid)
+                {
+                    try { return Process.GetProcessById(eachPid).HasExited; }
+                    catch (ArgumentException) { return true; }
+                    catch (InvalidOperationException) { return true; }
+                });
+            }
+            foreach (int eachPid in alive)
+            {
+                try
+                {
+                    Process running = Process.GetProcessById(eachPid);
+                    if (!running.HasExited)
+                    {
+                        running.Kill();
+                        closed = false;
+                    }
+                }
+                catch (ArgumentException) { }
+                catch (InvalidOperationException) { }
+            }
             lock (Gate)
             {
+                foreach (int eachPid in tree)
+                {
+                    Tracked.Remove(eachPid);
+                    TakenPids.Remove(eachPid);
+                }
                 Tracked.Remove(pid);
                 TakenPids.Remove(pid);
             }

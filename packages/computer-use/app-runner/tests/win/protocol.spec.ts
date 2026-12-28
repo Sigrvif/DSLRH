@@ -88,6 +88,8 @@ describe('the payload readers', () => {
   it('reads a window list', () => {
     const windows = readWindows({ windows: [{ hwnd: 1, title: 'a', x: 0, y: 0, w: 10, h: 20, visible: true }] })
     expect(windows).toEqual([{ hwnd: 1, title: 'a', x: 0, y: 0, width: 10, height: 20, visible: true }])
+    const console = readWindows({ windows: [{ hwnd: 2, title: 'cmd', x: 0, y: 0, w: 80, h: 25, visible: true, console: true }] })
+    expect(console).toEqual([{ hwnd: 2, title: 'cmd', x: 0, y: 0, width: 80, height: 25, visible: true, console: true }])
     expect(readerSafe(() => readWindows({ windows: [7] }))).toBe('the window list carries an entry that is not a window')
     expect(readerSafe(() => readWindows({ windows: [{ hwnd: 1 }] }))).toBe('the window carries no title')
     expect(readerSafe(() => readWindows({}))).toBe('the window list carries no windows')

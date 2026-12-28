@@ -6,7 +6,7 @@
  * no D-Bus daemon, no GTK development files, or no compositor to run.
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
@@ -313,7 +313,29 @@ describe.skipIf(!hasDaemon || !hasGtk || !hasSway || !hasGlib)('the Linux driver
     if (runtime === undefined) return
     const driver = new LinuxDesktopDriver({ ...driverOptions(runtime), windowTimeoutMs: 1_500 })
     try {
-      await expect(driver.start({ command: 'sleep', args: ['30'] })).rejects.toThrow('showed no window')
+      await expect(driver.start({ command: 'sleep', args: ['30'] })).rejects.toThrow(
+        /showed no window.*launcher or wrapper.*real GUI executable.*app_start \{ url \}/s,
+      )
+    } finally {
+      await driver.dispose()
+    }
+  })
+
+  it('finds and drives the GUI a launcher spawns, and stops the process tree', { timeout: 60_000 }, async () => {
+    fixtureDir = mkdtempSync(join(tmpdir(), 'dsh-fixture-'))
+    fixture = buildFixture(fixtureDir)
+    if (runtime === undefined) return
+    const launcher = join(fixtureDir, 'launcher.sh')
+    writeFileSync(launcher, `#!/bin/sh\n"${fixture as string}" &\nexit 0\n`, { mode: 0o755 })
+    const driver = new LinuxDesktopDriver(driverOptions(runtime))
+    try {
+      const target = await driver.start({ command: launcher })
+      await vi.waitFor(async () => {
+        const look = await driver.observe(target, { maxElements: 400 })
+        expect(look.elements.map(element => element.role)).toContain('button')
+      }, 8_000)
+      await driver.stop(target)
+      await vi.waitFor(async () => { await expect(driver.alive(target)).resolves.toBe(false) }, 5_000)
     } finally {
       await driver.dispose()
     }

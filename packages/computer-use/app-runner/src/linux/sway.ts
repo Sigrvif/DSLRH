@@ -241,9 +241,24 @@ export class Sway {
    * @returns the window; undefined when none appeared in time.
    */
   async window(pid: number, timeoutMs: number): Promise<SwayWindow | undefined> {
+    return await this.waitWindow(candidate => candidate.pid === pid, timeoutMs)
+  }
+
+  /**
+   * Polls the tree until a workspace has a window, whoever process behind it started.
+   * @param workspace - the workspace to wait on.
+   * @param timeoutMs - how long the program gets to show a window.
+   * @returns the window; undefined when none appeared in time.
+   */
+  async windowIn(workspace: string, timeoutMs: number): Promise<SwayWindow | undefined> {
+    return await this.waitWindow(candidate => candidate.workspace === workspace, timeoutMs)
+  }
+
+  /** Polls the tree until one window matches. */
+  private async waitWindow(match: (candidate: SwayWindow) => boolean, timeoutMs: number): Promise<SwayWindow | undefined> {
     const until = Date.now() + timeoutMs
     for (;;) {
-      const window = (await this.windows()).find(candidate => candidate.pid === pid)
+      const window = (await this.windows()).find(match)
       if (window !== undefined) return window
       if (Date.now() >= until) return undefined
       await new Promise((resolve) => { setTimeout(resolve, POLL_MS) })

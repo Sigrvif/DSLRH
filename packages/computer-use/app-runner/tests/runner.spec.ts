@@ -282,7 +282,10 @@ describe('looking and acting', () => {
 
   it('loads pages in pages only', async () => {
     const { runner, apps } = await opened({ noGo: true })
-    await expect(runner.go(OWNER, 'notepad', 'https://example.com')).rejects.toMatchObject({ code: 'unsupported', message: 'app_go needs a web page.' })
+    await expect(runner.go(OWNER, 'notepad', 'https://example.com')).rejects.toMatchObject({
+      code: 'unsupported',
+      message: 'app_go needs a web page. Start a web page with app_start { url }; a browser launched as a program is not a page target.',
+    })
     expect(callsStarting(apps[0], 'go')).toEqual([])
     expect(runner.status(OWNER).log.at(-1)).toMatchObject({ action: 'go', failed: true })
   })

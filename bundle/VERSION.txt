@@ -1,3 +1,19 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.85 (2026-12-28, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  App guidance, launcher support, and wrapper errors (2.4.85, testing)
+                      The app tools now carry a tool-scoped system-prompt
+                      guidance section (visual and text-only wording; empty
+                      when the tools are not offered), clearer descriptions
+                      and refusals, and a vision-aware empty-tree note. Both
+                      drivers follow launcher/wrapper child processes (Linux
+                      by the target's workspace window, Windows by process
+                      tree) and Windows ignores console host windows; start
+                      failures name the real-executable and app_start { url }
+                      routes.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.84 (2026-12-27, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

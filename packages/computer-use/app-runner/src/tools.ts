@@ -36,6 +36,8 @@ export interface AppToolsOptions {
   readonly runner: AppRunner
   /** Stores a screenshot for the model; resolves undefined when this model cannot view images. */
   readonly store: (image: Image, agent: Agent, signal: AbortSignal) => Promise<StoredImage | undefined>
+  /** Whether the model an agent runs can view screenshots; false when left out. */
+  readonly viewable?: (agent: Agent) => boolean | Promise<boolean>
 }
 
 /** The agent a tool call runs for; a call without one is not the model's, and gets no app. */
@@ -83,28 +85,46 @@ export function createAppTools(options: AppToolsOptions): ToolDefinition[] {
   }
   /** The state as text, and with it the stored image when one was asked for and the model can view it. */
   const state = async (observation: Observation, screenshot: boolean, agent: Agent, signal: AbortSignal): Promise<ToolValue> => {
-    const text = render(observation)
-    if (!screenshot) return { text }
-    if (observation.image === undefined) return { text: `${text}\nNo screenshot could be taken.` }
-    const stored = await store(observation.image, agent, signal)
-    if (stored === undefined) return { text: `${text}\nNo screenshot is included: this model cannot view images.` }
-    const scaled = stored.width !== observation.image.width || stored.height !== observation.image.height
-    return {
-      text: `${text}\nScreenshot: ${stored.width}x${stored.height} pixels${scaled ? `, scaled down from the ${observation.image.width}x${observation.image.height} window; positions above count in window pixels` : ''}.`,
-      image: stored,
+    let text = render(observation)
+    let stored: StoredImage | undefined
+    if (screenshot) {
+      if (observation.image === undefined) {
+        text += '\nNo screenshot could be taken.'
+      } else {
+        stored = await store(observation.image, agent, signal)
+        if (stored === undefined) {
+          text += '\nNo screenshot is included: this model cannot view images.'
+        } else {
+          const scaled = stored.width !== observation.image.width || stored.height !== observation.image.height
+          text += `\nScreenshot: ${stored.width}x${stored.height} pixels${scaled ? `, scaled down from the ${observation.image.width}x${observation.image.height} window; positions above count in window pixels` : ''}.`
+        }
+      }
     }
+    if (observation.elements.length === 0) {
+      const canView = await options.viewable?.(agent) === true
+      if (!canView) {
+        text += '\nNo accessible elements were reported. This model cannot view screenshots, so the target cannot be inspected through its accessible controls; report that instead of retrying.'
+      } else if (!screenshot) {
+        text += '\nNo accessible elements were reported; call app_look with screenshot: true to see the window.'
+      } else if (stored === undefined) {
+        text += '\nNo accessible elements were reported, and no screenshot is available.'
+      } else {
+        text += '\nNo accessible elements were reported; the screenshot is the only view of the window.'
+      }
+    }
+    return stored === undefined ? { text } : { text, image: stored }
   }
   const output = { type: 'json' } as const
 
   return [
     defineTool({
       name: 'app_start',
-      description: 'Start a program, or open a web page, off the user\'s screen and without taking focus. Returns its first observation.',
+      description: 'Start a GUI program, or open a web page in a background browser tab, off the user\'s screen and without taking focus. Returns its first observation. Use `url` for web pages; do not pass a browser executable as `command`.',
       parameters: {
-        command: { type: 'string', description: 'Program to run. Omit to open `url` instead.' },
+        command: { type: 'string', description: 'Program to run. Omit to open `url` instead; do not pass a browser executable here.' },
         args: { type: 'array', items: { type: 'string' }, description: 'Arguments for the program.' },
         cwd: { type: 'string', description: 'Working directory.' },
-        url: { type: 'string', description: 'Web page to open instead of a program.' },
+        url: { type: 'string', description: 'Web page to open in a background browser tab instead of a program.' },
         name: { type: 'string', description: 'Name for later calls. Default: the program\'s name.' },
       },
       output: { schema: output, render: renderValue },
@@ -121,7 +141,7 @@ export function createAppTools(options: AppToolsOptions): ToolDefinition[] {
     }),
     defineTool({
       name: 'app_look',
-      description: 'Show the app\'s UI as a numbered list of elements (role, name, value, state). Other tools refer to elements by these numbers.',
+      description: 'Show an app\'s or web page\'s UI as a numbered list of elements (role, name, value, state). Other tools refer to elements by these numbers.',
       parameters: {
         app: { type: 'string', description: 'Name of the app (from app_start).', required: true },
         element: { type: 'integer', description: 'List only this element and what is inside it.' },
@@ -186,7 +206,7 @@ export function createAppTools(options: AppToolsOptions): ToolDefinition[] {
     }),
     defineTool({
       name: 'app_go',
-      description: 'Load a web page in the app\'s browser tab. Returns the new observation.',
+      description: 'Load a web page in a page target\'s browser tab. Returns the new observation.',
       parameters: {
         app: { type: 'string', description: 'Name of the app (from app_start).', required: true },
         url: { type: 'string', description: 'Address to load.', required: true },
@@ -197,7 +217,7 @@ export function createAppTools(options: AppToolsOptions): ToolDefinition[] {
     }),
     defineTool({
       name: 'app_stop',
-      description: 'Close the app and its program.',
+      description: 'Close the app or page target and its program.',
       parameters: {
         app: { type: 'string', description: 'Name of the app (from app_start).', required: true },
       },

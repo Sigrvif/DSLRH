@@ -231,6 +231,20 @@ describe('the compositor connection', () => {
     await expect(sway.window(5, 130)).resolves.toBeUndefined()
   })
 
+  it('waits for the window on a workspace, whoever process behind it starts', async () => {
+    const { scripted, sway } = await joined()
+    scripted.tree = { type: 'root', nodes: [] }
+    const late = sway.windowIn('dsh:prog', 250)
+    setTimeout(() => {
+      scripted.tree = {
+        type: 'root',
+        nodes: [{ type: 'workspace', name: 'dsh:prog', nodes: [{ type: 'con', id: 9, pid: 5555, app_id: 'spike', rect: { x: 0, y: 0, width: 10, height: 10 }, window_rect: { x: 0, y: 0, width: 10, height: 10 } }] }],
+      }
+    }, 80)
+    await expect(late).resolves.toMatchObject({ pid: 5555, workspace: 'dsh:prog' })
+    await expect(sway.windowIn('dsh:missing', 130)).resolves.toBeUndefined()
+  })
+
   it('refuses a reply that is not the promised shape', async () => {
     const { scripted, sway } = await joined()
     scripted.tree = { type: 'root' }

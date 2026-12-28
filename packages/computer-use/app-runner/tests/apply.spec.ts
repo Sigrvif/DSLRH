@@ -8,6 +8,7 @@ import { Context } from '@deepseek-ai/cordis'
 import type { ContentBlock, ToolSchema } from '@deepseek-ai/dsh-llm'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
+import { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import type { ToolExecutionToken, ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
@@ -175,7 +176,22 @@ async function offered(w: World, agent: Agent): Promise<string[]> {
   const toolSet = await w.ctx.tools.resolve({
     agent, modelSelection: { provider: 'test', model: agent.options.model ?? 'none' }, signal: new AbortController().signal,
   })
-  return w.ctx.tools.schemas(agent, toolSet).map(tool => tool.name)
+  try {
+    return w.ctx.tools.schemas(agent, toolSet).map(tool => tool.name)
+  } finally {
+    toolSet.dispose()
+  }
+}
+
+/** The assembled system prompt one model gets in a step. */
+async function promptFor(w: World, agent: Agent): Promise<string> {
+  const modelSelection = { provider: 'test', model: agent.options.model ?? 'none' }
+  const toolSet = await w.ctx.tools.resolve({ agent, modelSelection, signal: new AbortController().signal })
+  try {
+    return renderPrompt(await w.ctx.systemPrompt.assemble({ scope: agent, agent, modelSelection, toolSet }))
+  } finally {
+    toolSet.dispose()
+  }
 }
 
 /** The parameter names of each registered tool, after the request shaper ran for a model. */
@@ -282,7 +298,60 @@ describe('the screenshot parameter', () => {
   })
 })
 
+describe('the model-facing app guidance', () => {
+  it('sits in the prompt only while the app tools are offered, and says how to use apps and pages', async () => {
+    const w = await world()
+    const seeing = await w.agent('seeing')
+    const prompt = await promptFor(w, seeing)
+    expect(prompt).toContain('Use the app tools')
+    expect(prompt).toContain('app_start { url }')
+    expect(prompt).toContain('background browser tab')
+    expect(prompt).toContain('do not launch a browser executable')
+    expect(prompt).toContain('without taking focus')
+    expect(prompt).toContain('screenshot: true')
+
+    const off = await world(configWith({ enabled: false }))
+    expect(await promptFor(off, await off.agent('seeing'))).not.toContain('Use the app tools')
+    const filtered = await world(configWith({ models: ['smart'] }))
+    expect(await promptFor(filtered, await filtered.agent('other'))).not.toContain('Use the app tools')
+    await w.fork.dispose()
+    expect(await promptFor(w, seeing)).not.toContain('Use the app tools')
+  })
+
+  it('tells a model that cannot view images the text path and to stop on an empty tree', async () => {
+    const w = await world()
+    w.blind.add('text-only')
+    const prompt = await promptFor(w, await w.agent('text-only'))
+    expect(prompt).toContain('Use the app tools')
+    expect(prompt).toContain('cannot view screenshots')
+    expect(prompt).toContain('no accessible elements')
+    expect(prompt).toContain('report that')
+    expect(prompt).not.toContain('screenshot: true')
+  })
+})
+
 describe('screenshots', () => {
+  it('say an empty tree cannot be inspected when the model cannot view images, and point a seeing model at a screenshot', async () => {
+    const w = await world(configWith(), ['app'])
+    w.blind.add('text-only')
+    const blind = await w.agent('text-only')
+    await run(w, blind, 'app_start', { command: 'notepad' })
+    w.drivers[0]!.windows.get('t1')!.elements = []
+    expect(await run(w, blind, 'app_look', { app: 'notepad' })).toEqual([{
+      type: 'text',
+      text: 'app "notepad" — window "notepad"\nIt shows nothing that can be described as elements.\n'
+        + 'No accessible elements were reported. This model cannot view screenshots, so the target cannot be inspected through its accessible controls; report that instead of retrying.',
+    }])
+    const seeing = await w.agent('seeing')
+    await run(w, seeing, 'app_start', { command: 'calc' })
+    w.drivers[1]!.windows.get('t1')!.elements = []
+    expect(await run(w, seeing, 'app_look', { app: 'calc' })).toEqual([{
+      type: 'text',
+      text: 'app "calc" — window "calc"\nIt shows nothing that can be described as elements.\n'
+        + 'No accessible elements were reported; call app_look with screenshot: true to see the window.',
+    }])
+  })
+
   it('are stored for a model that views images, in the size the store reads them back', async () => {
     const w = await world(configWith(), ['app'])
     const agent = await w.agent('seeing')
