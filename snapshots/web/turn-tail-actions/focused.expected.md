@@ -13,7 +13,8 @@
 - button "Branch into a new conversation"
 - status: Completed
 - button "Completed in {{duration}}" [expanded]
-- button "Analysis completed"
+- button "Analysis completed" [expanded]
+- button "Think The user wants me to begin with \"Reading the workspace now.\" and call bash with \"echo alpha\" in the same message. Then after the tool result, reply with the single word DONE and stop."
 - paragraph: Reading the workspace now.
 - button "Copy"
 - button "Branch into a new conversation"

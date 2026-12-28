@@ -298,10 +298,11 @@ describe('web e2e: assistant IconActions wait for the turn to end', () => {
       expect(await tool.isVisible()).toBe(false)
       await process.click()
       expect(await groupControl.isVisible()).toBe(true)
-      expect(await groupControl.getAttribute('aria-expanded')).toBe('false')
-      expect(await tool.isVisible()).toBe(false)
-      await groupControl.click()
+      // fork(context-editor): process groups open by default, so revealing the Turn shows the tool.
+      expect(await groupControl.getAttribute('aria-expanded')).toBe('true')
       expect(await tool.isVisible()).toBe(true)
+      await groupControl.click()
+      expect(await tool.isVisible()).toBe(false)
       await process.click()
     }
 

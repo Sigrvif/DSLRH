@@ -171,12 +171,10 @@ describe('minimal agent preset', () => {
     const group = page.locator('[data-chat-group-key]').filter({ has: page.locator('[data-sample="bash"]') }).first()
     const groupControl = group.locator('[data-process-activity]')
     await groupControl.waitFor({ timeout: 15_000 })
-    await expect.poll(() => groupControl.getAttribute('aria-expanded')).toBe('false')
-    const row = group.locator('[data-sample="bash"]').first()
-    expect(await row.isVisible()).toBe(false)
-    await groupControl.click()
+    // fork(context-editor): process groups open by default, so revealing the Turn shows the group body.
     await expect.poll(() => groupControl.getAttribute('aria-expanded')).toBe('true')
-    await row.waitFor({ timeout: 15_000 })
+    const row = group.locator('[data-sample="bash"]').first()
+    expect(await row.isVisible()).toBe(true)
     await expect.poll(() => row.getAttribute('aria-expanded')).toBe('false')
     await row.click()
 
