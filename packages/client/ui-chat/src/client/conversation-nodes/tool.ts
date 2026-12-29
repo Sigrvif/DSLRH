@@ -3,7 +3,7 @@ import type {
   ConversationMatch, ConversationNodeContext, ConversationNodeDefinition, PreparingToolCall, StartedToolCall,
   ToolCallBlock, ToolResultNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { contextEditAnchorSeq, isAppendSurfaceEvent, isContextEditReplacement, isReplacementSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
+import { contextEditAnchorSeq, isAppendSurfaceEvent, isContextEditReplacement, isReplacementSurfaceEvent, restoredAnchorSeq } from '@deepseek-ai/dsh-session/surface'
 import type {} from '@deepseek-ai/dsh-tool-executor-ptc/client'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import type { ChatNode, ToolChatData } from '../contract/chat-nodes.ts'
@@ -102,8 +102,8 @@ function rootResult(match: ConversationMatch, previous?: StartedToolCall): ToolR
   const message = match.event.data.message
   return {
     kind: 'tool-result',
-    // fork(context-editor): a replacement result settles at its cited call's seq.
-    seq: contextEditAnchorSeq(match.event) ?? match.event.seq,
+    // fork(context-editor): a replacement or restored result settles at its cited call's seq.
+    seq: contextEditAnchorSeq(match.event) ?? restoredAnchorSeq(match.event) ?? match.event.seq,
     time: match.event.time,
     callId: String(message.source.callId),
     name: previous?.name ?? '',
@@ -348,9 +348,11 @@ export const toolDefinition: ConversationNodeDefinition<ToolState> = {
     const visibility = preparing && interruptedAt !== undefined ? 'hidden' : 'visible'
     const location = contextLocation(context)
     const data = current?.data.root === projected ? current.data : { root: projected } satisfies ToolChatData
+    const restored = context.matches.some(match =>
+      match.event.type === 'tool/result' && restoredAnchorSeq(match.event) !== undefined)
     if (current?.data === data && current.anchorSeq === anchor
-      && current.visibility === visibility && current.location === location) return current
-    return chatNode(context, 'tool-call', anchor, data, { visibility, location })
+      && current.visibility === visibility && current.location === location && current.restored === (restored || undefined)) return current
+    return chatNode(context, 'tool-call', anchor, data, { visibility, location, restored })
   },
 }
 

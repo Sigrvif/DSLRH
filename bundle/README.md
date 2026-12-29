@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Restored rows keep their original Chat slots (2.4.87, testing build)
+
+Restored prompts, assistant steps and tool rows now present at the original slots they cite instead of at the log tail, so restored reasoning and its tool cards interleave in chronological order. Restored rows are exempt from Chat's folded-range reduction, and restored tool results keep their call cards visible. Expanding a checkpoint still restores nested checkpoints inside it together.
+
 ## Notice framing and Chat restore fixes (2.4.86, testing build)
 
 Automated harness notices and snapshots — change reports, time/runtime/tmux readings, context-fold nudges, background-job notices, model switches, plan/workflow notices, repeat-tool reminders and action-card status updates — are now framed in `<system-reminder>` like workspace instructions and skill catalogs, so small local models do not mistake them for new human prompts or harness retries. Restoring a checkpoint in the Context tab now removes the old tail copies from Chat, keeps restored prompts visible outside the folded range, and puts them back into their original turns.

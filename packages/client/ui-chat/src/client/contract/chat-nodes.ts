@@ -11,6 +11,8 @@ export interface ChatConversationViewNode extends ConversationViewNode {
   readonly anchorSeq: number
   readonly location: ConversationLocation
   readonly visibility: 'visible' | 'hidden'
+  /** A row re-materialized by a Context Editor restore; it keeps the original slot. */
+  readonly restored?: true
   /**
    * Group-tree position, visible or hidden; absence joins the surrounding step
    * run. An `exchange` Node's Turn and every later Turn before the next opening

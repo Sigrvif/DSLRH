@@ -287,6 +287,7 @@ function settledNode(
       : { kind: 'turn' as const, turn },
     visibility: 'visible' as const,
     groupTree: fixtureGroupTree(node.kind, turn !== undefined),
+    ...(node as { restored?: true }).restored === true ? { restored: true as const } : {},
   }
   switch (node.kind) {
     case 'assistant':

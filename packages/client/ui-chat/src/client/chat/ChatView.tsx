@@ -83,6 +83,9 @@ export function ChatView({
       compactedRanges.some(range => anchorSeq >= range.start - 0.95 && anchorSeq <= range.end + 0.95)
     for (const node of nodeStore.values()) {
       if (node.kind === 'compaction' || node.kind === 'manual-compaction') continue
+      // Restored rows intentionally anchor at the slot of the originals they
+      // replace, so the fold range must not hide them again.
+      if (node.restored === true) continue
       if (inFoldedRange(node.anchorSeq)) hidden.add(node.key)
     }
     if (hidden.size === 0) return all

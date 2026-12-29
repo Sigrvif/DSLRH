@@ -991,6 +991,16 @@ describe('ChatView', () => {
     expect(view.container.querySelector('[data-chat-flow-kind="compaction"]')).not.toBeNull()
   })
 
+  it('keeps restored rows visible inside the folded range (fork context-editor)', () => {
+    const restoredPrompt = { ...user(2, 'restored prompt'), restored: true as const }
+    const base = chatSnapshotFixture({ nodes: [user(1, 'kept prompt'), restoredPrompt] })
+    const reduced: ChatSnapshot = { ...base, compactedRanges: [{ start: 2, end: 2 }] }
+    const h = makeHarness({}, {}, reduced)
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByText('kept prompt')).toBeTruthy()
+    expect(view.getByText('restored prompt')).toBeTruthy()
+  })
+
   it.each(['compact', 'standard', 'detailed', 'verbose'] as const)(
     'defaults %s to completion-time historical presentation without motion', (mode) => {
       const h = makeCompletionHarness(mode)

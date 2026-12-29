@@ -2717,7 +2717,7 @@ describe('built-in conversation node Definitions', () => {
     expect(node(current, 'user')?.id).not.toBe('5:user/messagecheckpoint')
   })
 
-  it('keeps checkpoint-restored rows visible at fresh anchors and retires the old tail (fork context-editor)', () => {
+  it('keeps restored rows at their original slots and marks them restored (fork context-editor)', () => {
     const value = assembler([
       at(1, 'turn/start', { turn: 1 }),
       at(2, 'step/start', { turn: 1, step: 1 }),
@@ -2727,27 +2727,38 @@ describe('built-in conversation node Definitions', () => {
         step: 1,
         message: assistantMessage('original-assistant', 'answer'),
       }, { surfaceOp: 'append' }),
-      at(5, 'user/message', {
+      at(5, 'tool/call', { turn: 1, step: 1, callId: 'call-read', name: 'read', arguments: '{}' }),
+      at(6, 'tool/result', {
+        turn: 1, step: 1, message: toolResult('call-read', 'original result'),
+      }, { surfaceOp: 'append' }),
+      at(7, 'user/message', {
         ...textMessage('checkpoint', 'checkpoint'),
         source: { kind: 'compact-checkpoint', compactionId: 'cp-1' },
-      }, { surfaceOp: { op: 'replace', startSeq: 3, endSeq: 4 }, sourceEventSeqs: [3, 4] }),
-      at(6, 'user/message', textMessage('restored-user', 'original prompt'), {
-        surfaceOp: { op: 'replace', startSeq: 5, endSeq: 5 },
-        sourceEventSeqs: [5, 3, 4],
+      }, { surfaceOp: { op: 'replace', startSeq: 3, endSeq: 6 }, sourceEventSeqs: [3, 4, 6] }),
+      at(8, 'user/message', textMessage('restored-user', 'original prompt'), {
+        surfaceOp: { op: 'replace', startSeq: 7, endSeq: 7 },
+        sourceEventSeqs: [7, 3, 4, 6],
       }),
-      at(7, 'assistant/message', {
+      at(9, 'assistant/message', {
         turn: 1,
         step: 1,
         message: assistantMessage('restored-assistant', 'answer'),
-      }, { surfaceOp: 'append', sourceEventSeqs: [6, 5, 4] }),
+      }, { surfaceOp: 'append', sourceEventSeqs: [8, 7, 4] }),
+      at(10, 'tool/result', {
+        turn: 1, step: 1, message: toolResult('call-read', 'restored result'),
+      }, { surfaceOp: 'append', sourceEventSeqs: [8, 7, 6] }),
     ])
 
     const current = snapshot(value)
     const users = [...current.nodes.values()].filter(candidate => candidate.kind === 'user')
     expect(users).toHaveLength(1)
-    expect(users[0]?.data).toMatchObject({ seq: 6, messageId: 'restored-user' })
-    expect(users[0]?.anchorSeq).toBe(6)
-    expect(node(current, 'assistant-step')?.anchorSeq).toBe(7)
+    expect(users[0]?.data).toMatchObject({ seq: 3, messageId: 'restored-user' })
+    expect(users[0]?.anchorSeq).toBe(3)
+    expect(users[0]?.restored).toBe(true)
+    expect(node(current, 'assistant-step')?.anchorSeq).toBe(4)
+    expect(node(current, 'assistant-step')?.restored).toBe(true)
+    expect(node(current, 'tool-call')?.anchorSeq).toBe(5)
+    expect(node(current, 'tool-call')?.restored).toBe(true)
   })
 
   it('assembles retry chains and keeps manual and automatic compaction ownership separate', () => {

@@ -4,7 +4,7 @@ import type {
   SteeringMessageNode, UserMessageNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 
-import { contextEditAnchorSeq, isAppendSurfaceEvent, isContextEditReplacement, isReplacementSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
+import { contextEditAnchorSeq, isAppendSurfaceEvent, isContextEditReplacement, isReplacementSurfaceEvent, restoredAnchorSeq } from '@deepseek-ai/dsh-session/surface'
 import type { InboxState } from './inbox.ts'
 import type { ProcessEvidenceState } from './turn-process.ts'
 import { chatNode, contextLocation } from './common.ts'
@@ -107,19 +107,10 @@ export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
   start: (_context, match, reader) => {
     const event = match.event
     if (event.type !== 'user/message') throw new Error('input-message start requires user/message')
-    // fork(context-editor): a marked replacement presents at the seq of the
-    // original it cites, so the bubble keeps its position and pairing facts.
-    // A restore of a single row keeps that slot too; a checkpoint expansion
-    // re-materializes rows as fresh replacements/appends outside the folded
-    // range, so those use their own log seq and stay visible to Chat.
-    const cited = event.sourceEventSeqs
-    const earliestCited = cited !== undefined && cited.length > 0
-      ? Math.min(...[...cited].map(Number))
-      : undefined
-    const checkpointRestore = !isContextEditReplacement(event)
-      && cited !== undefined
-      && (isAppendSurfaceEvent(event) || cited.length > 2)
-    const seq = contextEditAnchorSeq(event) ?? (checkpointRestore ? event.seq : earliestCited) ?? event.seq
+    // fork(context-editor): a replacement or restore presents at the seq of
+    // the original it cites, so the bubble keeps its position and pairing
+    // facts. ChatView exempts restored rows from the folded-range reduction.
+    const seq = contextEditAnchorSeq(event) ?? restoredAnchorSeq(event) ?? event.seq
     if (event.data.source.kind !== 'user') {
       const nextTurn = reader.previous<InboxState>('inbox-next-turn')?.state
       const nextStep = reader.previous<InboxState>('inbox-next-step')?.state
@@ -165,9 +156,11 @@ export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
   buildViewNode: (context) => {
     if (context.state === undefined) return null
     const location = contextLocation(context)
+    const startEvent = context.start?.event
+    const restored = startEvent?.type === 'user/message' && restoredAnchorSeq(startEvent) !== undefined
     if (context.state.kind === 'context' && context.start?.event.type === 'user/message'
       && context.start.event.data.source.kind === 'retry' && context.start.event.data.content.length === 0) {
-      return chatNode(context, 'turn-trigger', context.state.seq, context.state, { location, groupTree: 'input' })
+      return chatNode(context, 'turn-trigger', context.state.seq, context.state, { location, groupTree: 'input', restored })
     }
     const waking = context.state.kind === 'context'
       && context.start?.event.type === 'user/message'
@@ -181,7 +174,7 @@ export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
       waking ? 'turn-trigger' : context.state.kind,
       context.state.seq,
       context.state,
-      { location, groupTree: opensExchange ? 'exchange' : (human || waking) ? 'input' : undefined },
+      { location, groupTree: opensExchange ? 'exchange' : (human || waking) ? 'input' : undefined, restored },
     )
   },
 }

@@ -58,6 +58,7 @@ export function chatNode<Kind extends ChatNodeKind>(
     readonly location?: ConversationLocation
     readonly visibility?: 'visible' | 'hidden'
     readonly groupTree?: ChatGroupTree | undefined
+    readonly restored?: boolean
   } = {},
 ): ChatNode<Kind> {
   return {
@@ -69,6 +70,7 @@ export function chatNode<Kind extends ChatNodeKind>(
     location: options.location ?? contextLocation(context),
     visibility: options.visibility ?? 'visible',
     groupTree: options.groupTree,
+    ...options.restored === true ? { restored: true as const } : {},
     data,
   }
 }

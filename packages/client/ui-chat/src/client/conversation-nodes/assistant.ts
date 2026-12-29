@@ -3,7 +3,7 @@ import type {
   AssistantBlock, AssistantMessageNode, ConversationLocation, ConversationMatch,
   ConversationNodeContext, ConversationNodeDefinition,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { contextEditAnchorSeq, isContextEditReplacement, isReplacementSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
+import { contextEditAnchorSeq, isContextEditReplacement, isReplacementSurfaceEvent, restoredAnchorSeq } from '@deepseek-ai/dsh-session/surface'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-llm-retry/types'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
@@ -208,9 +208,9 @@ function finalNode(
     const event = final.event
     return {
       kind: 'assistant',
-      // fork(context-editor): a replacement settles at its cited original's seq,
-      // so the step's presentation anchor stays where the answer lived.
-      seq: contextEditAnchorSeq(event) ?? event.seq,
+      // fork(context-editor): a replacement or restore settles at its cited
+      // original's seq, so the step's presentation anchor stays where the answer lived.
+      seq: contextEditAnchorSeq(event) ?? restoredAnchorSeq(event) ?? event.seq,
       messageId: event.data.message.id,
       time: event.time,
       turn: state.turn,
@@ -371,8 +371,11 @@ export const assistantDefinition: ConversationNodeDefinition<AssistantState> = {
     // A successful message retains its live anchor alongside pending Tool calls.
     const anchorSeq = (settled?.interrupted === true ? settled.seq : state.firstVisibleSeq ?? settled?.seq)
       ?? context.matches[0]?.event.seq ?? 0
+    const finalEvent = state.final?.event
+    const restored = finalEvent?.type === 'assistant/message' && restoredAnchorSeq(finalEvent) !== undefined
     return chatNode(context, 'assistant-step', anchorSeq, data, {
       visibility: settled?.interrupted === true || visible ? 'visible' : 'hidden',
+      restored,
     })
   },
 }

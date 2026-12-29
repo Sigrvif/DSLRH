@@ -875,6 +875,32 @@ export function contextEditAnchorSeq(event: {
   return earliest
 }
 
+/**
+ * The earliest seq an unmarked restored surface message cites. Checkpoint
+ * expansion and row restores re-materialize messages as fresh events that cite
+ * the originals they replace; Chat sorts and groups those rows by the original
+ * slot while the restore replacement shadows the old copies.
+ * @param event - a session event; type, marker, and citations are read.
+ * @returns the earliest cited seq, or undefined for a non-restored event.
+ */
+export function restoredAnchorSeq(event: {
+  readonly type?: unknown
+  readonly data?: unknown
+  readonly surfaceOp?: unknown
+  readonly sourceEventSeqs?: readonly number[]
+}): number | undefined {
+  if (contextEditMarkerOf(event) !== undefined) return undefined
+  if (event.type !== 'user/message' && event.type !== 'assistant/message' && event.type !== 'tool/result') return undefined
+  const cited = event.sourceEventSeqs
+  if (!Array.isArray(cited) || cited.length === 0) return undefined
+  let earliest = Number(cited[0])
+  for (const seq of cited) {
+    const value = Number(seq)
+    if (Number.isSafeInteger(value) && value < earliest) earliest = value
+  }
+  return Number.isSafeInteger(earliest) ? earliest : undefined
+}
+
 // fork(context-editor): the Chat transcript reduces folded history to its
 // summary. Every compaction checkpoint carries the log range it shadowed on
 // the event itself (its replace surfaceOp), so the client fold can hide the
