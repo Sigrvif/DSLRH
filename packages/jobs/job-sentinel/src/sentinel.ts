@@ -18,7 +18,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type { JobEvent, JobId, JobRegistry, JobView } from '@deepseek-ai/dsh-jobs'
 import type { ContextFormed, UserMessage } from '@deepseek-ai/dsh-llm'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { Config } from './config.ts'
 
@@ -83,7 +83,7 @@ function noticeText(session: string, views: readonly JobView[], now: number): st
 
 function noticeMessage(session: string, views: readonly JobView[], now: number): UserMessage {
   return createUserMessage({
-    content: [{ type: 'text', text: noticeText(session, views, now) }],
+    content: [{ type: 'text', text: wrapSystemReminder(noticeText(session, views, now)) }],
     source: {
       kind: 'job-sentinel',
       form: 'notice',

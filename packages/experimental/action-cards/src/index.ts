@@ -2,7 +2,7 @@
 import { FiberState, Service, type Context } from '@deepseek-ai/cordis'
 import { z, type ZodError, type ZodType } from 'zod'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
-import { createUserMessage, HarnessError, type ToolCallId } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, HarnessError, wrapSystemReminder, type ToolCallId } from '@deepseek-ai/dsh-llm'
 import { defineTool, type ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { appendPluginRecord, SessionSeq, type Session } from '@deepseek-ai/dsh-session'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -248,7 +248,7 @@ export class ActionCards extends TypertRemoteService {
       })
       return { ...decision, messages: [...decision.messages, createUserMessage({
         source: { kind: 'action-cards', through: SessionSeq(Math.max(...pending)), form: 'notice', summary: 'Action card status updated' },
-        content: [{ type: 'text', text: [STATUS_PREAMBLE, ...guidance, STATUS_CLOSING].join(' ') + '\n' + JSON.stringify(updates) }],
+        content: [{ type: 'text', text: wrapSystemReminder([STATUS_PREAMBLE, ...guidance, STATUS_CLOSING].join(' ') + '\n' + JSON.stringify(updates)) }],
       })] }
     }, { prepend: true })
     this.ctx.effect(() => async () => {

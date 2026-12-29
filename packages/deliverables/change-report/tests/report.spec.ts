@@ -4,6 +4,7 @@ import type { PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { WorkspaceChangesSummary } from '@deepseek-ai/dsh-workspace-changes'
 import { afterEach, describe, expect, it } from 'vitest'
+import { wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import { apply, type Config } from '../src/index.ts'
 import { reportText } from '../src/report.ts'
 
@@ -95,7 +96,7 @@ describe('pre-step injection', () => {
     if (first.kind !== 'enter') return
     expect(first.messages).toHaveLength(1)
     expect(first.messages[0]!.source).toMatchObject({ kind: 'change-report', form: 'notice' })
-    expect(first.messages[0]!.content[0]).toMatchObject({ type: 'text', text: reportText(summaries.get('s1:5')!) })
+    expect(first.messages[0]!.content[0]).toMatchObject({ type: 'text', text: wrapSystemReminder(reportText(summaries.get('s1:5')!)) })
     const second = await step(ctx, 's1' as SessionId)
     if (second.kind !== 'enter') return
     expect(second.messages).toEqual([])
@@ -109,7 +110,7 @@ describe('pre-step injection', () => {
     const decision = await step(ctx, 's2' as SessionId)
     if (decision.kind !== 'enter') return
     expect(decision.messages).toHaveLength(1)
-    expect(decision.messages[0]!.content[0]).toMatchObject({ text: reportText(summaries.get('s2:6')!) })
+    expect(decision.messages[0]!.content[0]).toMatchObject({ text: wrapSystemReminder(reportText(summaries.get('s2:6')!)) })
   })
 
   it('skips a summary the recorder no longer serves, and stays silent while disabled', async () => {

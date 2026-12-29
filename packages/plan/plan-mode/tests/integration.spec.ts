@@ -1,7 +1,7 @@
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import LlmRuntime, { createUserMessage, type GenerateOptions, type Message, type StreamChunk } from '@deepseek-ai/dsh-llm'
+import LlmRuntime, { createUserMessage, wrapSystemReminder, type GenerateOptions, type Message, type StreamChunk } from '@deepseek-ai/dsh-llm'
 import SessionStore, { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -155,7 +155,7 @@ describe('plan mode through the agent loop', () => {
     const notices = log.filter(event => event.type === 'user/message' && event.data.source.kind !== 'user')
     expect(notices).toHaveLength(1)
     expect(notices[0]?.type === 'user/message' && notices[0].data.content).toEqual([
-      { type: 'text', text: 'The user switched this session to plan mode.' },
+      { type: 'text', text: wrapSystemReminder('The user switched this session to plan mode.') },
     ])
     // The changed prompt replaces surface node 0 in place; the header is
     // re-logged as a series snapshot because tools and config are unchanged.
@@ -223,7 +223,7 @@ describe('plan mode through the agent loop', () => {
     expect(systemText(agent)).toContain(PLAN_CONFIG.section)
     const notice = log.find(event => event.type === 'user/message' && event.data.source.kind !== 'user')
     expect(notice?.type === 'user/message' && notice.data.content).toEqual([
-      { type: 'text', text: 'The user switched this session to plan mode.' },
+      { type: 'text', text: wrapSystemReminder('The user switched this session to plan mode.') },
     ])
   })
 

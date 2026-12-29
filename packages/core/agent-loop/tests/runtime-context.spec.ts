@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
 import { RuntimeContextProjection } from '../src/runtime-context.ts'
@@ -15,7 +15,7 @@ const SOURCE = 'runtime-context'
 
 function contextMessage(text: string) {
   return createUserMessage({
-    content: [{ type: 'text', text }],
+    content: [{ type: 'text', text: wrapSystemReminder(text) }],
     source: { kind: SOURCE },
   })
 }

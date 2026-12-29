@@ -3305,7 +3305,7 @@ SHA-256: `05d2ae1e0c7f8770f83f9a09047afb39a335d8ac986df3193659aa1e581472cf`
 
 SHA-256: `92d218ad13253b66b4730f93b1733fcf8079a5d8b5066e380ee8ab25b7f416eb`
 
-来源：[`packages/llm/llm/src/message.ts:168`](../packages/llm/llm/src/message.ts)
+来源：[`packages/llm/llm/src/message.ts:187`](../packages/llm/llm/src/message.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -3505,7 +3505,7 @@ SHA-256: `abd6ca62a5ab166553848324a23fef90eed7f59c8021bd63e7ea5bc6fd666b0c`
 
 SHA-256: `40a613b612e3c79eff9756fb78666258be61e560b135d200235239cf00a679e2`
 
-来源：[`packages/llm/llm/src/message.ts:158`](../packages/llm/llm/src/message.ts)
+来源：[`packages/llm/llm/src/message.ts:177`](../packages/llm/llm/src/message.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -4221,7 +4221,7 @@ SHA-256: `6f72ece8f317cd080c4f20a93f1bf709965f5b81ac4669528f5a023191cfcf20`
 
 SHA-256: `42d96e876234e3e5cd968866d252c4ccdb49fbd749b749dc5fbbcd6bf4d029f1`
 
-来源：[`packages/llm/llm/src/message.ts:204`](../packages/llm/llm/src/message.ts)
+来源：[`packages/llm/llm/src/message.ts:223`](../packages/llm/llm/src/message.ts)
 
 以下类型之一：
 
@@ -4314,7 +4314,7 @@ SHA-256: `390eed1028aba02774f14408647acec10ec5516e97d4f15ecde2b9989d5a69f2`
 
 SHA-256: `55758f422c2c442395b38d8c21ddb3c3faac0094ec28895fd2b13939f13fe707`
 
-来源：[`packages/llm/llm/src/message.ts:137`](../packages/llm/llm/src/message.ts)
+来源：[`packages/llm/llm/src/message.ts:156`](../packages/llm/llm/src/message.ts)
 
 | kind | form 属性 | 其他必需字段 | 完整定义 |
 |---|---|---|---|
@@ -5083,7 +5083,7 @@ SHA-256: `335e242de1fcc17b6ca920fc420d71bec2d76e53e37955c00948b65ab77f05c5`
 
 SHA-256: `09f3f8dc417f278257202714132f98ba7b52957d7b558c4a04456603890eb363`
 
-来源：[`packages/llm/llm/src/message.ts:152`](../packages/llm/llm/src/message.ts)
+来源：[`packages/llm/llm/src/message.ts:171`](../packages/llm/llm/src/message.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5391,7 +5391,7 @@ SHA-256: `3cfc3a56502da1f8c6153c2c56657bab4b749056968634dd0991d325ec1c919f`
 
 SHA-256: `4b259f7f8f0a44ad5e90b70a73553ced1df27012d126921d397ff403b6c86731`
 
-来源：[`packages/llm/llm/src/message.ts:181`](../packages/llm/llm/src/message.ts)
+来源：[`packages/llm/llm/src/message.ts:200`](../packages/llm/llm/src/message.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
@@ -5553,7 +5553,7 @@ SHA-256: `f1687f982fa3d41ef29e159feed154ecd13af4dd209acaee16038f223f2e9402`
 
 SHA-256: `b76d8fe411fe4ad7962c48a8009f9871e1a2734b8b53c063516c590b04fc3951`
 
-来源：[`packages/llm/llm/src/message.ts:163`](../packages/llm/llm/src/message.ts)
+来源：[`packages/llm/llm/src/message.ts:182`](../packages/llm/llm/src/message.ts)
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|

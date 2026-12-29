@@ -90,4 +90,24 @@ describe('fork(context-editor) cited locations', () => {
     const replacement = index.locationOf({ seq: 6 } as SessionEvent)
     expect(replacement).toEqual(plain)
   })
+
+  it('resolves restored appends to the original turn they cite', () => {
+    const index = new ConversationLocationIndex()
+    index.rebuild([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'step/start', { turn: 1, step: 1 }),
+      at(3, 'user/message', userMessage('original prompt'), { surfaceOp: 'append' }),
+      at(4, 'step/end', { turn: 1, step: 1 }),
+      at(5, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+      at(6, 'turn/start', { turn: 2 }),
+      at(7, 'step/start', { turn: 2, step: 1 }),
+      at(8, 'step/end', { turn: 2, step: 1 }),
+      at(9, 'turn/end', { turn: 2, reason: { kind: 'completed' } }),
+      at(10, 'user/message', userMessage('original prompt'), {
+        surfaceOp: 'append',
+        sourceEventSeqs: [3],
+      }),
+    ])
+    expect(index.locationOf({ seq: 10 } as SessionEvent)).toEqual(index.locationOf({ seq: 3 } as SessionEvent))
+  })
 })

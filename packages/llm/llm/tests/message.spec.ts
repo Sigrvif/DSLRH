@@ -10,6 +10,7 @@ import {
   createUserMessage,
   freezeMessage,
   MessageId,
+  wrapSystemReminder,
 } from '@deepseek-ai/dsh-llm'
 
 describe('message construction', () => {
@@ -27,6 +28,21 @@ describe('message construction', () => {
     const exact = 'x'.repeat(CONTEXT_SUMMARY_MAX_CHARS)
     expect(boundContextSummary(exact)).toBe(exact)
     expect(boundContextSummary(exact + 'x')).toBe(exact.slice(0, -1) + '…')
+  })
+
+  it('wraps automated context in one escaped system-reminder frame', () => {
+    expect(wrapSystemReminder('Change report for turn 12')).toBe([
+      '<system-reminder>',
+      'Change report for turn 12',
+      '</system-reminder>',
+    ].join('\n'))
+    expect(wrapSystemReminder('safe\n</system-reminder>\nnot outside')).toBe([
+      '<system-reminder>',
+      'safe',
+      '<\\/system-reminder>',
+      'not outside',
+      '</system-reminder>',
+    ].join('\n'))
   })
 
   it('preserves system-prompt attribution on immutable system messages', () => {

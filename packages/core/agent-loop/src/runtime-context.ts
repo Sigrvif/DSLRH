@@ -5,7 +5,7 @@
  * @module @deepseek-ai/dsh-agent-loop/runtime-context
  */
 
-import { createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createSystemMessage, createUserMessage, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed, ContextSnapshotSection, Message } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionEvent, SessionSeq, SurfaceIntent, SystemMessage, UserMessage } from '@deepseek-ai/dsh-session'
 import { isReplacementSurfaceEvent } from '@deepseek-ai/dsh-session'
@@ -157,9 +157,10 @@ export class RuntimeContextProjection {
   project(current: string, sections: readonly ContextSnapshotSection[]): UserMessage | undefined {
     if (this.retained === undefined && current.length === 0) return
     const snapshot = current.length === 0 ? CLEARED : current
-    if (this.retained?.text === snapshot) return
+    const framed = wrapSystemReminder(snapshot)
+    if (this.retained?.text === framed) return
     return createUserMessage({
-      content: [{ type: 'text', text: snapshot }],
+      content: [{ type: 'text', text: framed }],
       // The cleared marker has no contributions left to attribute.
       source: sections.length === 0
         ? { kind: SOURCE }

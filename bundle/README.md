@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Notice framing and Chat restore fixes (2.4.86, testing build)
+
+Automated harness notices and snapshots — change reports, time/runtime/tmux readings, context-fold nudges, background-job notices, model switches, plan/workflow notices, repeat-tool reminders and action-card status updates — are now framed in `<system-reminder>` like workspace instructions and skill catalogs, so small local models do not mistake them for new human prompts or harness retries. Restoring a checkpoint in the Context tab now removes the old tail copies from Chat, keeps restored prompts visible outside the folded range, and puts them back into their original turns.
+
 ## App guidance, launcher support, and wrapper errors (2.4.85, testing build)
 
 The app tools now ship a tool-scoped system-prompt guidance section while they are offered (empty when disabled or filtered out; never in the minimal preset): it tells the model to use them for interactive GUI programs and pages, to open web pages with `app_start { url }` in a background browser tab rather than launching a browser executable, and that nothing raises a window or takes focus. A model without image input gets the text-only variant and is told to stop and report a target with no accessible elements; a viewing model is pointed at `app_look { screenshot: true }`. The per-model image capability is shared across every preset's app-tools half, so a vision model keeps the `screenshot` parameter. The tool descriptions and refusals now state those routes explicitly, including `app_go` on a program and a start that shows no GUI window or only a console window.

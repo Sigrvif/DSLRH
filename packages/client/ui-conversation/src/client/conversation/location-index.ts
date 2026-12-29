@@ -161,15 +161,20 @@ function sameReferences<T>(left: readonly T[], right: readonly T[]): boolean {
 }
 
 // fork(context-editor): a Context-tab replacement presents at the location of
-// the earliest event it cites, not where the append landed. Coordinates are
-// read from the same rebuild pass — cited seqs always precede their
+// the earliest event it cites, not where the append landed. Restored rows
+// (unmarked replacements/appends that cite originals) use the same rule so
+// unfolding a checkpoint returns prompts to their original turns. Coordinates
+// are read from the same rebuild pass — cited seqs always precede their
 // replacement — and an unloaded citation keeps the natural fallback.
 function citedCoordinates(
   event: SessionEventLike,
   indexed: ReadonlyMap<number, Coordinates>,
 ): Coordinates | undefined {
-  if (!isContextEditReplacement(event)) return undefined
   const cited = (event as { sourceEventSeqs?: unknown }).sourceEventSeqs
+  if (!isContextEditReplacement(event)) {
+    if ((event.type !== 'user/message' && event.type !== 'assistant/message' && event.type !== 'tool/result')
+      || !Array.isArray(cited)) return undefined
+  }
   if (!Array.isArray(cited) || cited.length === 0) return undefined
   let earliest = Number(cited[0])
   for (const seq of cited) {

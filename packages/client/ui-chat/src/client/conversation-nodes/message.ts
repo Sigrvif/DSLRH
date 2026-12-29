@@ -107,14 +107,19 @@ export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
   start: (_context, match, reader) => {
     const event = match.event
     if (event.type !== 'user/message') throw new Error('input-message start requires user/message')
-    // fork(context-editor): a replacement presents at the seq of the original
-    // it cites, so the bubble keeps its position and pairing facts. Restored
-    // rows cite their checkpoint first — the earliest citation is the slot.
+    // fork(context-editor): a marked replacement presents at the seq of the
+    // original it cites, so the bubble keeps its position and pairing facts.
+    // A restore of a single row keeps that slot too; a checkpoint expansion
+    // re-materializes rows as fresh replacements/appends outside the folded
+    // range, so those use their own log seq and stay visible to Chat.
     const cited = event.sourceEventSeqs
     const earliestCited = cited !== undefined && cited.length > 0
       ? Math.min(...[...cited].map(Number))
       : undefined
-    const seq = contextEditAnchorSeq(event) ?? earliestCited ?? event.seq
+    const checkpointRestore = !isContextEditReplacement(event)
+      && cited !== undefined
+      && (isAppendSurfaceEvent(event) || cited.length > 2)
+    const seq = contextEditAnchorSeq(event) ?? (checkpointRestore ? event.seq : earliestCited) ?? event.seq
     if (event.data.source.kind !== 'user') {
       const nextTurn = reader.previous<InboxState>('inbox-next-turn')?.state
       const nextStep = reader.previous<InboxState>('inbox-next-step')?.state

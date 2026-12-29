@@ -35,7 +35,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionEvent, SessionSeq, UserMessage } from '@deepseek-ai/dsh-session'
 import type { ProjectionDefinition, ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type { SkillDefinition } from '@deepseek-ai/dsh-skill'
@@ -375,7 +375,7 @@ export class WorkflowStageRuntime {
       ? 'The user approved the spec — this session is now in the execution stage. Follow working-in-steps; the execution skills are in the catalog.'
       : 'The user reopened the spec stage — brainstorming is available again; execution skills stay hidden until the spec is re-approved.'
     return createUserMessage({
-      content: [{ type: 'text', text }],
+      content: [{ type: 'text', text: wrapSystemReminder(text) }],
       // The notice is already one sentence, so it is its own summary.
       source: { kind: 'workflow-stage', form: 'notice', summary: text },
     })

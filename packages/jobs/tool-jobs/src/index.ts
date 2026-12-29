@@ -12,7 +12,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { boundContextSummary, createUserMessage, type ContentBlock } from '@deepseek-ai/dsh-llm'
+import { boundContextSummary, createUserMessage, wrapSystemReminder, type ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed, MessageId } from '@deepseek-ai/dsh-llm'
 import { TextRetainer } from '@deepseek-ai/dsh-output-retention'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -153,7 +153,7 @@ function noticeDetail(job: JobView): string {
 function inlineCompletionNotice(job: JobView, output: string, maxBytes: number): string | undefined {
   const head = `background job ${job.id}${noticeDetail(job)}`
   const text = output.length === 0 ? `${head}. No new output.` : `${head}. Output:\n${output.replace(/\n$/, '')}`
-  const bytes = encoder.encode(text).byteLength
+  const bytes = encoder.encode(wrapSystemReminder(text)).byteLength
   return bytes <= maxBytes && bytes <= (job.outputLimitBytes ?? Infinity) ? text : undefined
 }
 
@@ -163,7 +163,10 @@ function fitCompletionNotice(job: JobView): string {
   const action = '\nDone; job_output.'
   const complete = `${prefix}${detail}. Read its output with job_output.`
   const maxBytes = job.outputLimitBytes
-  if (maxBytes === undefined || encoder.encode(complete).byteLength <= maxBytes) return complete
+  if (maxBytes === undefined || encoder.encode(wrapSystemReminder(complete)).byteLength <= maxBytes) {
+    return wrapSystemReminder(complete)
+  }
+  if (encoder.encode(complete).byteLength <= maxBytes) return complete
   const omitted = '\n[notice truncated]'
   const fixed = `${prefix}${omitted}${action}`
   const fixedBytes = encoder.encode(fixed).byteLength
@@ -384,7 +387,7 @@ export function apply(ctx: Context, config: Config): void {
     const message = createUserMessage({
       content: [{
         type: 'text',
-        text: inline ?? fitCompletionNotice(event.job),
+        text: inline === undefined ? fitCompletionNotice(event.job) : wrapSystemReminder(inline),
       }],
       source: {
         kind: 'tool-jobs',

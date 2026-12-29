@@ -22,7 +22,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { ContextFormed, UserMessage } from '@deepseek-ai/dsh-llm'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import { deriveFoldRecords, type FoldRecord } from './fold.ts'
 import { reminderTier } from './status.ts'
@@ -65,7 +65,7 @@ function formatTokens(value: number): string {
 
 function nudgeMessage(text: string, summary: string): UserMessage {
   return createUserMessage({
-    content: [{ type: 'text', text }],
+    content: [{ type: 'text', text: wrapSystemReminder(text) }],
     source: { kind: 'context-fold', form: 'notice', summary },
   })
 }

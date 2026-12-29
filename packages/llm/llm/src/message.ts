@@ -133,6 +133,25 @@ export function boundContextSummary(summary: string): string {
     : `${summary.slice(0, CONTEXT_SUMMARY_MAX_CHARS - 1)}…`
 }
 
+// fork(notice-framing): automated context uses the same model-facing frame as
+// workspace instructions and skill catalogs so small models do not read it as
+// a human user message.
+const SYSTEM_REMINDER_OPEN = '<system-reminder>'
+const SYSTEM_REMINDER_CLOSE = '</system-reminder>'
+
+/**
+ * Wrap automated harness context in one escaped `<system-reminder>` frame.
+ * @param text - model-facing notice or snapshot text.
+ * @returns the framed text; a literal closing tag inside the body is escaped.
+ */
+export function wrapSystemReminder(text: string): string {
+  return [
+    SYSTEM_REMINDER_OPEN,
+    text.replaceAll(SYSTEM_REMINDER_CLOSE, '<\\/system-reminder>'),
+    SYSTEM_REMINDER_CLOSE,
+  ].join('\n')
+}
+
 /** Any known message source, derived from {@link MessageSourceMap}; switch on `kind` and fall through unknowns (merge-extensible). */
 export type MessageSource = MessageSourceMap[keyof MessageSourceMap]
 

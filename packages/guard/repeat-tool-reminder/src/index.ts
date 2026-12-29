@@ -9,7 +9,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -219,7 +219,7 @@ export function apply(ctx: Context, config: Config): void {
       ? GENTLE_REMINDER
       : detailedReminder(exec.name, count, previewArguments(canonical, argumentsPreviewChars))
     return createUserMessage({
-      content: [{ type: 'text', text }],
+      content: [{ type: 'text', text: wrapSystemReminder(text) }],
       source: { ...REMINDER_SOURCE, form: 'notice', summary: `${exec.name} × ${count}` },
     })
   }

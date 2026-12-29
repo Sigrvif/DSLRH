@@ -46,6 +46,25 @@ describe('fork(context-editor) timeline fold', () => {
     expect(contextEditShadowedSeqs(entries)).toEqual(new Set([0]))
   })
 
+  it('shadows every cited row when an unmarked restore replaces a checkpoint run', () => {
+    const entries = [
+      { type: 'event', event: userAppend(0, 'old tail') },
+      { type: 'event', event: userAppend(1, 'old prompt') },
+      {
+        type: 'event',
+        event: {
+          type: 'user/message',
+          seq: 2,
+          time: 3,
+          surfaceOp: { op: 'replace', startSeq: 1, endSeq: 1 },
+          sourceEventSeqs: [1, 0],
+          data: createUserMessage({ content: [{ type: 'text', text: 'old prompt' }], source: { kind: 'user' } }),
+        },
+      },
+    ] as never
+    expect(contextEditShadowedSeqs(entries)).toEqual(new Set([0, 1]))
+  })
+
   it('matches edited assistant replacements into their step', () => {
     const replacement = {
       type: 'assistant/message', seq: 5, time: 2,

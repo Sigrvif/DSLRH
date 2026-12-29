@@ -1,3 +1,18 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.86 (2026-12-29, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Notice framing and Chat restore fixes (2.4.86, testing)
+                      Automated notices and snapshots now use the same escaped
+                      <system-reminder> frame as workspace instructions and
+                      skill catalogs, so small models do not read change
+                      reports, time/runtime/job notices, fold nudges or
+                      plan/workflow notices as human prompts. Restoring a
+                      checkpoint in the Context tab now retires the old tail
+                      rows, keeps restored prompts visible outside the folded
+                      ranges, and returns them to their original Chat turns.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.85 (2026-12-28, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

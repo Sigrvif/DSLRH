@@ -821,15 +821,20 @@ export function contextEditShadowedSeqs(entries: readonly ContextEditIntakeEntry
   }
   for (const { event } of entries) {
     if (contextEditMarkerOf(event) === undefined) {
-      // fork(context-editor): an unmarked replacement that cites a compaction
-      // checkpoint — a restore putting the originals back, or a newer fold over
-      // an older one — supersedes that checkpoint's marker slot. Skip the
-      // checkpoint event so its transcript marker retires with the fold; the
-      // replacement's other citations are its own content and stay visible.
-      if (typeof event.surfaceOp === 'object' && event.surfaceOp !== null) {
+      // fork(context-editor): an unmarked replacement — a restore putting the
+      // originals back, or a newer fold over an older one — supersedes every
+      // message event it cites: the old checkpoint marker retires, and a
+      // restore's re-materialized tail copies replace the old tail rows
+      // instead of duplicating them in the transcript. System and developer
+      // replacements are not context-editor restores and keep their own
+      // replacement semantics.
+      const eventType = (event as { readonly type?: unknown }).type
+      if ((eventType === 'user/message' || eventType === 'assistant/message' || eventType === 'tool/result')
+        && typeof event.surfaceOp === 'object' && event.surfaceOp !== null) {
         for (const seq of event.sourceEventSeqs ?? []) {
-          const cited = bySeq.get(seq)
-          if (isCompactionCheckpointEvent(cited?.event ?? {})) shadowed.add(seq)
+          const citedType = (bySeq.get(seq)?.event as { readonly type?: unknown } | undefined)?.type
+          if (citedType === 'system/message' || citedType === 'developer/message') continue
+          shadowed.add(seq)
         }
       }
       continue

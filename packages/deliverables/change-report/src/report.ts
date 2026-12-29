@@ -7,7 +7,7 @@
  */
 
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { WorkspaceChangesSummary } from '@deepseek-ai/dsh-workspace-changes'
 
 /** Longest file list rendered before the remainder folds into one line. */
@@ -39,7 +39,7 @@ export function reportText(summary: WorkspaceChangesSummary): string {
  */
 export function reportMessage(summary: WorkspaceChangesSummary): UserMessage {
   return createUserMessage({
-    content: [{ type: 'text', text: reportText(summary) }],
+    content: [{ type: 'text', text: wrapSystemReminder(reportText(summary)) }],
     source: {
       kind: 'change-report',
       form: 'notice',

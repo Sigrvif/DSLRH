@@ -27,7 +27,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { z as zod } from 'zod'
 import type { ZodType } from 'zod'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 import type { Session, UserMessage } from '@deepseek-ai/dsh-session'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -473,7 +473,7 @@ export class PlanModeController extends Service {
       ? 'The user switched this session to plan mode.'
       : 'The user switched this session back to the default mode.'
     return createUserMessage({
-      content: [{ type: 'text', text }],
+      content: [{ type: 'text', text: wrapSystemReminder(text) }],
       // The narration is already one sentence, so it is its own summary.
       source: { kind: 'plan-mode', form: 'notice', summary: text },
     })

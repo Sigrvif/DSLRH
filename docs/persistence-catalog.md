@@ -3303,7 +3303,7 @@ One of:
 
 SHA-256: `92d218ad13253b66b4730f93b1733fcf8079a5d8b5066e380ee8ab25b7f416eb`
 
-Sources: [`packages/llm/llm/src/message.ts:168`](../packages/llm/llm/src/message.ts)
+Sources: [`packages/llm/llm/src/message.ts:187`](../packages/llm/llm/src/message.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -3503,7 +3503,7 @@ Sources: [`packages/web/web-search-deepseek/src/provider.ts:55`](../packages/web
 
 SHA-256: `40a613b612e3c79eff9756fb78666258be61e560b135d200235239cf00a679e2`
 
-Sources: [`packages/llm/llm/src/message.ts:158`](../packages/llm/llm/src/message.ts)
+Sources: [`packages/llm/llm/src/message.ts:177`](../packages/llm/llm/src/message.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -4219,7 +4219,7 @@ Sources: [`packages/llm/llm-retry/src/types.ts:43`](../packages/llm/llm-retry/sr
 
 SHA-256: `42d96e876234e3e5cd968866d252c4ccdb49fbd749b749dc5fbbcd6bf4d029f1`
 
-Sources: [`packages/llm/llm/src/message.ts:204`](../packages/llm/llm/src/message.ts)
+Sources: [`packages/llm/llm/src/message.ts:223`](../packages/llm/llm/src/message.ts)
 
 One of:
 
@@ -4312,7 +4312,7 @@ One of:
 
 SHA-256: `55758f422c2c442395b38d8c21ddb3c3faac0094ec28895fd2b13939f13fe707`
 
-Sources: [`packages/llm/llm/src/message.ts:137`](../packages/llm/llm/src/message.ts)
+Sources: [`packages/llm/llm/src/message.ts:156`](../packages/llm/llm/src/message.ts)
 
 | kind | Form property | Other required fields | Full definition |
 |---|---|---|---|
@@ -5081,7 +5081,7 @@ One of:
 
 SHA-256: `09f3f8dc417f278257202714132f98ba7b52957d7b558c4a04456603890eb363`
 
-Sources: [`packages/llm/llm/src/message.ts:152`](../packages/llm/llm/src/message.ts)
+Sources: [`packages/llm/llm/src/message.ts:171`](../packages/llm/llm/src/message.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5389,7 +5389,7 @@ Sources: [`packages/core/tools/src/contracts.ts:383`](../packages/core/tools/src
 
 SHA-256: `4b259f7f8f0a44ad5e90b70a73553ced1df27012d126921d397ff403b6c86731`
 
-Sources: [`packages/llm/llm/src/message.ts:181`](../packages/llm/llm/src/message.ts)
+Sources: [`packages/llm/llm/src/message.ts:200`](../packages/llm/llm/src/message.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -5551,7 +5551,7 @@ Sources: [`packages/core/session/src/types.ts:238`](../packages/core/session/src
 
 SHA-256: `b76d8fe411fe4ad7962c48a8009f9871e1a2734b8b53c063516c590b04fc3951`
 
-Sources: [`packages/llm/llm/src/message.ts:163`](../packages/llm/llm/src/message.ts)
+Sources: [`packages/llm/llm/src/message.ts:182`](../packages/llm/llm/src/message.ts)
 
 | Property | Presence | Type |
 |---|---|---|

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
-import { createUserMessage, ToolCallId, LlmAdapter } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, ToolCallId, LlmAdapter, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 import { Session, SessionId, SessionLogOffset, type SessionEvent } from '@deepseek-ai/dsh-session'
@@ -175,8 +175,10 @@ describe('durable step context', () => {
     expect(contextTexts(session)).toEqual([
       // fork(local-test): the browser zone equals the fallback zone, so the
       // attribution line is suppressed - the timestamp already names the zone.
-      'Time sampled while preparing turn 1, step 1: 2026-07-15T09:01:01+08:00[Asia/Shanghai]\n'
-      + 'Elapsed since the preceding model-visible message: 1d 1h 1m 1s.',
+      wrapSystemReminder(
+        'Time sampled while preparing turn 1, step 1: 2026-07-15T09:01:01+08:00[Asia/Shanghai]\n'
+        + 'Elapsed since the preceding model-visible message: 1d 1h 1m 1s.',
+      ),
     ])
     const event = session.snapshotEvents().at(-1)
     expect(event?.type).toBe('user/message')
@@ -218,11 +220,11 @@ describe('durable step context', () => {
 
     await fire(ctx, agent, 3, 2)
 
-    expect(contextTexts(session)[1]).toBe(
+    expect(contextTexts(session)[1]).toBe(wrapSystemReminder(
       'Time sampled while preparing turn 3, step 2: 2026-07-14T00:01:01+00:00[UTC]\n'
       + 'Browser time zone for this request: unavailable. Ask the user to clarify otherwise-unqualified dates and times.\n'
       + 'Elapsed since the preceding step context: 1m 1s.',
-    )
+    ))
   })
 
   it('formats in one browser zone and falls back when steering supplies mixed zones', async () => {

@@ -8,7 +8,7 @@ import ToolRuntime from '@deepseek-ai/dsh-tools'
 import AgentRegistry, { emitAgentEvent } from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -819,10 +819,10 @@ describe('completion notice delivery', () => {
     await tick()
     expect(inject).toHaveBeenCalledTimes(1)
     const message = inject.mock.calls[0]![0] as { content: readonly { type: string; text: string }[] }
-    expect(message.content[0]!.text).toBe(
+    expect(message.content[0]!.text).toBe(wrapSystemReminder(
       `background job ${startedId(ctx, 'bash-1')} (bash: pnpm run watch) finished `
       + '[status: killed, signal: SIGTERM; cancelled by the user]. No new output.',
-    )
+    ))
   })
 
   it('never wakes an idle owner under quiet delivery', async () => {
@@ -964,7 +964,7 @@ describe('completion notices', () => {
     expect(inject).toHaveBeenCalledWith({
       id: expect.any(String) as unknown,
       role: 'user',
-      content: [{ type: 'text', text: `background job ${startedId(ctx, 'bash-1')} (bash: pnpm test) finished [status: completed, exit code: 0]. No new output.` }],
+      content: [{ type: 'text', text: wrapSystemReminder(`background job ${startedId(ctx, 'bash-1')} (bash: pnpm test) finished [status: completed, exit code: 0]. No new output.`) }],
       source: {
         kind: 'tool-jobs',
         form: 'notice',
@@ -1308,7 +1308,7 @@ describe('completion notice output', () => {
     p.settle({ status: 'completed', detail: 'exit code: 0' })
     await tick()
 
-    expect(notice(inject).content[0].text).toBe(`background job ${id} (bash: pnpm test) finished [status: completed, exit code: 0]. Output:\nok 3 tests`)
+    expect(notice(inject).content[0].text).toBe(wrapSystemReminder(`background job ${id} (bash: pnpm test) finished [status: completed, exit code: 0]. Output:\nok 3 tests`))
     logged(ctx, owner, notice(inject))
     expect(text(await call(ctx, 'job_output', { job_id: id }, owner))).toBe('(no new output)\n[status: completed, exit code: 0]')
   })
@@ -1316,7 +1316,7 @@ describe('completion notice output', () => {
   it('inlines a notice of exactly inlineOutputBytes, counted in UTF-8 bytes, and points a longer one at job_output', async () => {
     // Job ids have a fixed length, so a placeholder id sizes the notice exactly.
     // Three characters, nine bytes: a character count would admit the longer notice too.
-    const bound = Buffer.byteLength(`background job bash-${'0'.repeat(16)} (bash: exact) finished [status: completed]. Output:\n日本語`)
+    const bound = Buffer.byteLength(wrapSystemReminder(`background job bash-${'0'.repeat(16)} (bash: exact) finished [status: completed]. Output:\n日本語`))
 
     const bounded = await setup({ inlineOutputBytes: bound })
     const boundedInject = vi.fn()
@@ -1331,15 +1331,15 @@ describe('completion notice output', () => {
     over.settle({ status: 'completed' })
     await tick()
 
-    expect(notice(boundedInject, 0).content[0].text).toBe(`background job ${fitsId} (bash: exact) finished [status: completed]. Output:\n日本語`)
+    expect(notice(boundedInject, 0).content[0].text).toBe(wrapSystemReminder(`background job ${fitsId} (bash: exact) finished [status: completed]. Output:\n日本語`))
     expect(Buffer.byteLength(notice(boundedInject, 0).content[0].text)).toBe(bound)
-    expect(notice(boundedInject, 1).content[0].text).toBe(`background job ${overId} (bash: exact) finished [status: completed]. Read its output with job_output.`)
+    expect(notice(boundedInject, 1).content[0].text).toBe(wrapSystemReminder(`background job ${overId} (bash: exact) finished [status: completed]. Read its output with job_output.`))
     logged(bounded.ctx, boundedOwner, notice(boundedInject, 1))
     expect(text(await call(bounded.ctx, 'job_output', { job_id: overId }, boundedOwner))).toBe('日本語x\n[status: completed]')
   })
 
   it('points a notice one byte over inlineOutputBytes at job_output even when the stream fits', async () => {
-    const bound = Buffer.byteLength(`background job bash-${'0'.repeat(16)} (bash: exact) finished [status: completed]. Output:\n日本語`)
+    const bound = Buffer.byteLength(wrapSystemReminder(`background job bash-${'0'.repeat(16)} (bash: exact) finished [status: completed]. Output:\n日本語`))
     const { ctx } = await setup({ inlineOutputBytes: bound - 1 })
     const inject = vi.fn()
     const owner = await fakeAgent(ctx, 'sess-1', { inject })
@@ -1349,7 +1349,7 @@ describe('completion notice output', () => {
     p.settle({ status: 'completed' })
     await tick()
 
-    expect(notice(inject).content[0].text).toBe(`background job ${id} (bash: exact) finished [status: completed]. Read its output with job_output.`)
+    expect(notice(inject).content[0].text).toBe(wrapSystemReminder(`background job ${id} (bash: exact) finished [status: completed]. Read its output with job_output.`))
     logged(ctx, owner, notice(inject))
     expect(text(await call(ctx, 'job_output', { job_id: id }, owner))).toBe('日本語\n[status: completed]')
   })
@@ -1363,7 +1363,7 @@ describe('completion notice output', () => {
     p.settle({ status: 'completed', result: 'r'.repeat(5_000) })
     await tick()
 
-    expect(notice(inject).content[0].text).toBe(`background job ${id} (test-task: answer) finished [status: completed]. Read its output with job_output.`)
+    expect(notice(inject).content[0].text).toBe(wrapSystemReminder(`background job ${id} (test-task: answer) finished [status: completed]. Read its output with job_output.`))
     // A logged pointer notice keeps the read: the model collects it through job_output.
     logged(ctx, owner, notice(inject))
     expect(text(await call(ctx, 'job_output', { job_id: id }, owner))).toBe(`${'r'.repeat(5_000)}\n[status: completed]`)
@@ -1380,7 +1380,7 @@ describe('completion notice output', () => {
     p.settle({ status: 'completed' })
     await tick()
 
-    expect(notice(inject).content[0].text).toBe(`background job ${id} (bash: quiet) finished [status: completed]. Read its output with job_output.`)
+    expect(notice(inject).content[0].text).toBe(wrapSystemReminder(`background job ${id} (bash: quiet) finished [status: completed]. Read its output with job_output.`))
     expect(text(await call(ctx, 'job_output', { job_id: id }, owner))).toBe('kept in the registry\n[status: completed]')
   })
 
@@ -1490,7 +1490,7 @@ describe('completion notice output', () => {
     p.settle({ status: 'completed' })
     await tick()
 
-    expect(notice(inject).content[0].text).toBe(`background job ${id} (bash: cat > a.mjs <<'EOF'…) finished [status: completed]. No new output.`)
+    expect(notice(inject).content[0].text).toBe(wrapSystemReminder(`background job ${id} (bash: cat > a.mjs <<'EOF'…) finished [status: completed]. No new output.`))
   })
 })
 

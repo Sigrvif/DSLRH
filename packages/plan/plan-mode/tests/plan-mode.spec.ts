@@ -4,7 +4,7 @@ import * as PtcToolExecutor from '@deepseek-ai/dsh-tool-executor-ptc'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, ToolCallId, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { RUN_CODE_NAME } from '@deepseek-ai/dsh-tools'
 import type { ToolExecutionToken, ToolRunContext } from '@deepseek-ai/dsh-tools'
@@ -300,7 +300,7 @@ describe('ctx.planMode: get/set', () => {
     const agent = await agentWithSession(ctx, 'agent-idle-narrate')
     header(agent.session)
     ctx.planMode.set(agent, true)
-    expect(noticeTexts(agent.session)).toEqual(['The user switched this session to plan mode.'])
+    expect(noticeTexts(agent.session)).toEqual([wrapSystemReminder('The user switched this session to plan mode.')])
   })
 })
 
@@ -373,9 +373,9 @@ describe('the boundary flush', () => {
     header(agent.session)
     ctx.planMode.set(agent, true)
     await boundary(ctx, agent, 'step-start')
-    expect(noticeTexts(agent.session)).toEqual(['The user switched this session to plan mode.'])
+    expect(noticeTexts(agent.session)).toEqual([wrapSystemReminder('The user switched this session to plan mode.')])
     await boundary(ctx, agent, 'step-start')
-    expect(noticeTexts(agent.session)).toEqual(['The user switched this session to plan mode.'])
+    expect(noticeTexts(agent.session)).toEqual([wrapSystemReminder('The user switched this session to plan mode.')])
   })
 
   it('narrates a switch back to the default mode with the default wording', async () => {
@@ -385,7 +385,7 @@ describe('the boundary flush', () => {
     header(agent.session)
     ctx.planMode.set(agent, false)
     await boundary(ctx, agent, 'step-start')
-    expect(noticeTexts(agent.session)).toEqual(['The user switched this session back to the default mode.'])
+    expect(noticeTexts(agent.session)).toEqual([wrapSystemReminder('The user switched this session back to the default mode.')])
   })
 
   it('stays silent when the header already reflects the flushed mode', async () => {

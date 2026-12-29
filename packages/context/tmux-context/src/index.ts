@@ -24,7 +24,7 @@ import { z as zod } from 'zod'
 import type { PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type { ShellExecutor, ShellRunResult } from '@deepseek-ai/dsh-shell'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 
 declare module '@deepseek-ai/dsh-llm' {
@@ -231,8 +231,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         || event.data.source.kind !== name) return state
       const [block] = event.data.content
       if (block?.type !== 'text') return state
-      const newline = block.text.indexOf('\n')
-      const stableState = newline === -1 ? '' : block.text.slice(newline + 1)
+      const sections = (event.data.source as { sections?: readonly { text?: unknown }[] }).sections
+      const raw = sections?.[0]?.text
+      const text = typeof raw === 'string' ? raw : block.text
+      const newline = text.indexOf('\n')
+      const stableState = newline === -1 ? '' : text.slice(newline + 1)
       return { state: stableState, time: event.time }
     },
   })
@@ -261,7 +264,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       ...decision,
       messages: [
         createUserMessage({
-          content: [{ type: 'text', text }],
+          content: [{ type: 'text', text: wrapSystemReminder(text) }],
           source: { kind: name, form: 'snapshot', sections: [{ name, text }] },
         }),
         ...decision.messages,
