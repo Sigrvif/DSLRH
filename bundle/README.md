@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Active-only compaction markers in Chat (2.4.88, testing build)
+
+Chat now shows only the compaction checkpoint that is still on the active model surface. Superseded fold markers remain in the session log and other tabs instead of appearing as historical Chat rows; paged loading applies newer checkpoints' citations across the complete loaded window so older pages cannot resurrect a retired marker.
+
 ## Restored rows keep their original Chat slots (2.4.87, testing build)
 
 Restored prompts, assistant steps and tool rows now present at the original slots they cite instead of at the log tail, so restored reasoning and its tool cards interleave in chronological order. Restored rows are exempt from Chat's folded-range reduction, and restored tool results keep their call cards visible. Expanding a checkpoint still restores nested checkpoints inside it together.

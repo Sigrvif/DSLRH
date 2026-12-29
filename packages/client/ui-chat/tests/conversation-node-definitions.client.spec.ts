@@ -2911,6 +2911,86 @@ describe('built-in conversation node Definitions', () => {
     })
   })
 
+  it('keeps only the active compaction marker when an older page carries superseded folds', () => {
+    const value = assembler([
+      at(15, 'compaction/start', { compactionId: 'newer', turn: null }),
+      at(16, 'compaction/summary', {
+        compactionId: 'newer',
+        summary: [{ type: 'text', text: 'newer summary' }],
+        shadowedSeqs: [7, 8, 9, 10, 11, 12, 13, 14],
+        shadowedTokenCount: 100,
+      }),
+      at(17, 'user/message', {
+        ...textMessage('newer-checkpoint', 'checkpoint'),
+        source: { kind: 'compact-checkpoint', compactionId: 'newer' },
+      }, { surfaceOp: { op: 'replace', startSeq: 7, endSeq: 14 }, sourceEventSeqs: [15, 16, 7, 8, 9, 10, 11, 12, 13, 14] }),
+    ], true)
+    expect(snapshot(value).nodes.values().filter(candidate => candidate.kind === 'compaction')).toHaveLength(1)
+
+    value.prepend([
+      at(1, 'user/message', textMessage('old-message', 'old'), { surfaceOp: 'append' }),
+      at(4, 'user/message', textMessage('old-message-2', 'old2'), { surfaceOp: 'append' }),
+      at(5, 'compaction/start', { compactionId: 'older', turn: null }),
+      at(6, 'compaction/summary', {
+        compactionId: 'older',
+        summary: [{ type: 'text', text: 'older summary' }],
+        shadowedSeqs: [1, 4],
+        shadowedTokenCount: 50,
+      }),
+      at(7, 'user/message', {
+        ...textMessage('older-checkpoint', 'checkpoint'),
+        source: { kind: 'compact-checkpoint', compactionId: 'older' },
+      }, { surfaceOp: { op: 'replace', startSeq: 1, endSeq: 4 }, sourceEventSeqs: [5, 6, 1, 4] }),
+    ], false)
+    value.flush()
+
+    const markers = snapshot(value).nodes.values().filter(candidate => candidate.kind === 'compaction')
+    expect(markers).toHaveLength(1)
+    expect(markers[0]?.anchorSeq).toBe(7)
+    expect(markers[0]?.id).not.toBe('older')
+  })
+
+  it('retires the old compaction marker when a newer fold lands live', () => {
+    const value = assembler([
+      at(1, 'user/message', textMessage('old-message', 'old'), { surfaceOp: 'append' }),
+      at(4, 'user/message', textMessage('old-message-2', 'old2'), { surfaceOp: 'append' }),
+      at(5, 'compaction/start', { compactionId: 'older', turn: null }),
+      at(6, 'compaction/summary', {
+        compactionId: 'older',
+        summary: [{ type: 'text', text: 'older summary' }],
+        shadowedSeqs: [1, 4],
+        shadowedTokenCount: 50,
+      }),
+      at(7, 'user/message', {
+        ...textMessage('older-checkpoint', 'checkpoint'),
+        source: { kind: 'compact-checkpoint', compactionId: 'older' },
+      }, { surfaceOp: { op: 'replace', startSeq: 1, endSeq: 4 }, sourceEventSeqs: [5, 6, 1, 4] }),
+    ])
+    expect(snapshot(value).nodes.values().filter(candidate => candidate.kind === 'compaction')).toHaveLength(1)
+
+    for (const entry of [
+      at(15, 'compaction/start', { compactionId: 'newer', turn: null }),
+      at(16, 'compaction/summary', {
+        compactionId: 'newer',
+        summary: [{ type: 'text', text: 'newer summary' }],
+        shadowedSeqs: [7, 8, 9, 10, 11, 12, 13, 14],
+        shadowedTokenCount: 100,
+      }),
+      at(17, 'user/message', {
+        ...textMessage('newer-checkpoint', 'checkpoint'),
+        source: { kind: 'compact-checkpoint', compactionId: 'newer' },
+      }, { surfaceOp: { op: 'replace', startSeq: 7, endSeq: 14 }, sourceEventSeqs: [15, 16, 7, 8, 9, 10, 11, 12, 13, 14] }),
+    ]) {
+      value.append(entry)
+      value.flush()
+    }
+
+    const markers = snapshot(value).nodes.values().filter(candidate => candidate.kind === 'compaction')
+    expect(markers).toHaveLength(1)
+    expect(markers[0]?.anchorSeq).toBe(7)
+    expect(markers[0]?.id).not.toBe('older')
+  })
+
   it('claims an edited checkpoint and shows its edited summary (fork context-editor)', () => {
     const value = assembler([
       at(1, 'turn/start', { turn: 1 }),

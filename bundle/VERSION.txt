@@ -1,3 +1,16 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.88 (2026-12-29, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Active-only compaction markers in Chat (2.4.88, testing)
+                      Chat now shows only compaction checkpoints still on
+                      the active model surface; older superseded fold markers
+                      stay in the log and other tabs instead of appearing as
+                      historical Chat rows. Paged loading now applies newer
+                      checkpoints' citations across the complete loaded window
+                      so an older page cannot resurrect a superseded marker.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.87 (2026-12-29, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

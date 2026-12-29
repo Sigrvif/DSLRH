@@ -400,7 +400,9 @@ export class ConversationNodeAssembler implements ConversationViewSnapshotStore 
     const affected = this.refreshMatchLocations(changedLocations)
     const pending = new Map<string, PendingMatch[]>()
     // fork(context-editor): live appends shadowed by a context-edit replacement fold away.
-    const liveShadowed = contextEditShadowedSeqs(fresh)
+    // A newer checkpoint in the existing window shadows an older page's
+    // compaction markers even though the shadowing event is not in `fresh`.
+    const liveShadowed = contextEditShadowedSeqs(this.sortedInputs())
     for (const entry of fresh) {
       if (liveShadowed.has(entry.event.seq)) continue
       publication = maximumPublication(publication, this.collectInput(entry, pending))
