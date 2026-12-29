@@ -3,7 +3,7 @@ import {
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import { notifySubscribers } from '@deepseek-ai/dsh-client-store'
 // fork(context-editor): replacements resolve to their cited source's location.
-import { isContextEditReplacement } from '@deepseek-ai/dsh-session/surface'
+import { isCompactionCheckpointEvent, isContextEditReplacement } from '@deepseek-ai/dsh-session/surface'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import type {
   ConversationLocation, ConversationLocationData,
@@ -173,7 +173,7 @@ function citedCoordinates(
   const cited = (event as { sourceEventSeqs?: unknown }).sourceEventSeqs
   if (!isContextEditReplacement(event)) {
     if ((event.type !== 'user/message' && event.type !== 'assistant/message' && event.type !== 'tool/result')
-      || !Array.isArray(cited)) return undefined
+      || isCompactionCheckpointEvent(event) || !Array.isArray(cited)) return undefined
   }
   if (!Array.isArray(cited) || cited.length === 0) return undefined
   let earliest = Number(cited[0])

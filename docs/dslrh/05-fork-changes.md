@@ -378,3 +378,7 @@ The 2.4.86 restore fix left restored assistant reasoning rows anchored at their 
 ## Active-only compaction markers in Chat (2.4.88)
 
 Chat could show several “Context compacted” markers for folds that had already been superseded, while the Context tab correctly showed only the single active checkpoint. The Chat tab now shows only compaction markers whose checkpoint is still on the active model surface; older fold markers remain in the session log and are available in the other tabs (Context/Trajectory) instead of reading as active Chat rows. Paged loading also applies newer checkpoints' citations across the complete loaded window (`contextEditShadowedSeqs(this.sortedInputs())`) so an older page cannot resurrect a checkpoint marker that a newer fold already retired.
+
+## Superseded compaction history stays in Trajectory (2.4.89)
+
+The 2.4.88 active-only rule also hid old compaction lifecycle records from the Trajectory tab, so the superseded summaries were not visible anywhere outside the session log. Checkpoint replacements now shadow only older checkpoints from the surface; their `compaction/start`, `compaction/summary` and `compaction/end` records stay available to Trajectory while Chat still hides the superseded markers (folded rows stay hidden in Chat through the folded ranges). Checkpoint rows also keep their own location instead of borrowing the earliest cited message's slot.

@@ -831,9 +831,23 @@ export function contextEditShadowedSeqs(entries: readonly ContextEditIntakeEntry
       const eventType = (event as { readonly type?: unknown }).type
       if ((eventType === 'user/message' || eventType === 'assistant/message' || eventType === 'tool/result')
         && typeof event.surfaceOp === 'object' && event.surfaceOp !== null) {
+        if (isCompactionCheckpointEvent(event)) {
+          // A fold checkpoint retires only earlier checkpoint markers from the
+          // surface; its folded messages stay in the log for the Trajectory
+          // view, and Chat hides them through the folded ranges.
+          for (const seq of event.sourceEventSeqs ?? []) {
+            const cited = bySeq.get(seq)?.event
+            if (isCompactionCheckpointEvent(cited ?? {})) shadowed.add(seq)
+          }
+          continue
+        }
         for (const seq of event.sourceEventSeqs ?? []) {
           const citedType = (bySeq.get(seq)?.event as { readonly type?: unknown } | undefined)?.type
-          if (citedType === 'system/message' || citedType === 'developer/message') continue
+          // Compaction lifecycle records stay readable in the Trajectory/log
+          // views even when their checkpoint is superseded; only the surface
+          // message events retire from Chat.
+          if (citedType === 'system/message' || citedType === 'developer/message'
+            || (typeof citedType === 'string' && citedType.startsWith('compaction/'))) continue
           shadowed.add(seq)
         }
       }

@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Superseded compaction history stays in Trajectory (2.4.89, testing build)
+
+Chat shows only active elements; superseded compaction summaries remain in the session log and are visible as Compaction entries in the Trajectory tab. Checkpoint replacements retire only older checkpoint markers from the active surface, so old `compaction/start`/`summary` records and folded messages stay readable in Trajectory. Checkpoint rows also keep their own location rather than borrowing a cited message's slot.
+
 ## Active-only compaction markers in Chat (2.4.88, testing build)
 
 Chat now shows only the compaction checkpoint that is still on the active model surface. Superseded fold markers remain in the session log and other tabs instead of appearing as historical Chat rows; paged loading applies newer checkpoints' citations across the complete loaded window so older pages cannot resurrect a retired marker.

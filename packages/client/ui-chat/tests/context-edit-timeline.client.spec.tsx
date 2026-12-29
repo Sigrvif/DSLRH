@@ -65,6 +65,47 @@ describe('fork(context-editor) timeline fold', () => {
     expect(contextEditShadowedSeqs(entries)).toEqual(new Set([0, 1]))
   })
 
+  it('keeps compaction lifecycle records available to the history views', () => {
+    const entries = [
+      { type: 'event', event: { type: 'compaction/start', seq: 5, data: {} } },
+      { type: 'event', event: { type: 'compaction/summary', seq: 6, data: {} } },
+      {
+        type: 'event',
+        event: {
+          type: 'user/message',
+          seq: 7,
+          data: createUserMessage({
+            content: [{ type: 'text', text: 'checkpoint' }],
+            source: { kind: 'compact-checkpoint', compactionId: 'old' },
+          }),
+          surfaceOp: { op: 'replace', startSeq: 1, endSeq: 4 },
+          sourceEventSeqs: [5, 6, 1, 4],
+        },
+      },
+      { type: 'event', event: { type: 'compaction/start', seq: 15, data: {} } },
+      { type: 'event', event: { type: 'compaction/summary', seq: 16, data: {} } },
+      {
+        type: 'event',
+        event: {
+          type: 'user/message',
+          seq: 17,
+          data: createUserMessage({
+            content: [{ type: 'text', text: 'checkpoint' }],
+            source: { kind: 'compact-checkpoint', compactionId: 'new' },
+          }),
+          surfaceOp: { op: 'replace', startSeq: 7, endSeq: 14 },
+          sourceEventSeqs: [15, 16, 7],
+        },
+      },
+    ]
+    const shadowed = contextEditShadowedSeqs(entries)
+    expect(shadowed.has(7)).toBe(true)
+    expect(shadowed.has(5)).toBe(false)
+    expect(shadowed.has(6)).toBe(false)
+    expect(shadowed.has(15)).toBe(false)
+    expect(shadowed.has(16)).toBe(false)
+  })
+
   it('matches edited assistant replacements into their step', () => {
     const replacement = {
       type: 'assistant/message', seq: 5, time: 2,

@@ -784,6 +784,36 @@ describe('Trajectory conversation Definitions', () => {
     ])
   })
 
+  it('keeps superseded compaction history visible in Trajectory', () => {
+    const current = snapshot(assembler([
+      at(1, 'compaction/start', { compactionId: 'old', turn: null }),
+      at(2, 'compaction/summary', {
+        compactionId: 'old', turn: null, summary: 'old summary',
+        provider: 'test', model: 'test', maxTokens: 100, usage: { inputTokens: 20, outputTokens: 5 },
+      }),
+      at(3, 'user/message', {
+        id: 'old-checkpoint', role: 'user', content: [{ type: 'text', text: 'old checkpoint' }],
+        source: { kind: 'compact-checkpoint', compactionId: 'old' },
+      }, { surfaceOp: { op: 'replace', startSeq: 0, endSeq: 0 }, sourceEventSeqs: [1, 2] }),
+      at(4, 'compaction/end', { compactionId: 'old', turn: null }),
+      at(5, 'compaction/start', { compactionId: 'new', turn: null }),
+      at(6, 'compaction/summary', {
+        compactionId: 'new', turn: null, summary: 'new summary',
+        provider: 'test', model: 'test', maxTokens: 100, usage: { inputTokens: 20, outputTokens: 5 },
+      }),
+      at(7, 'user/message', {
+        id: 'new-checkpoint', role: 'user', content: [{ type: 'text', text: 'new checkpoint' }],
+        source: { kind: 'compact-checkpoint', compactionId: 'new' },
+      }, { surfaceOp: { op: 'replace', startSeq: 3, endSeq: 4 }, sourceEventSeqs: [5, 6, 3] }),
+      at(8, 'compaction/end', { compactionId: 'new', turn: null }),
+    ]))
+
+    expect(current.requests).toMatchObject([
+      { purpose: 'compaction', startSeq: 1, status: 'complete', resultSeq: 2, summary: 'old summary' },
+      { purpose: 'compaction', startSeq: 5, status: 'complete', resultSeq: 6, replacementSeq: 7, summary: 'new summary' },
+    ])
+  })
+
   it('classifies claimed inbox input as steering and consumes one inherited prompt change', () => {
     const value = assembler([
       at(1, 'turn/start', { turn: 1 }),

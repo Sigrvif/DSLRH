@@ -1,3 +1,16 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.89 (2026-12-29, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Superseded compaction history stays in Trajectory (2.4.89, testing)
+                      Checkpoint replacements retire only older checkpoint
+                      markers from the active surface; their compaction
+                      start/summary/end records and folded messages stay
+                      readable in the Trajectory log tab, while Chat shows
+                      only active elements. Checkpoint rows no longer borrow
+                      a cited message's location.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.88 (2026-12-29, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 
