@@ -1,3 +1,24 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.90 (2026-12-29, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Load earlier skips folded history in Chat (2.4.90, testing)
+                      Chat's Load earlier button now keeps fetching raw
+                      history pages while they land entirely inside the
+                      compaction-folded ranges that Chat hides, stopping
+                      once a visible history page (50 user/Assistant rows)
+                      arrives or history ends. One click no longer steps
+                      through hidden pages or reveals nothing.
+
+  Compaction markers show preserved context (2.4.90, testing)
+                      The Chat compaction marker now renders the
+                      deterministic preserved-context block ahead of the
+                      model summary, so durable user prompts and workspace
+                      instructions still in the active context remain
+                      visible instead of looking folded away. Only the
+                      structural HTML comment markers are removed.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.89 (2026-12-29, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 

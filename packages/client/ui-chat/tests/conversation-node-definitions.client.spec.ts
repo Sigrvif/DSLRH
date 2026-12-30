@@ -3031,7 +3031,7 @@ describe('built-in conversation node Definitions', () => {
     expect(marker?.groupTree).toBe('turn')
   })
 
-  it('keeps the preserved-context block out of the checkpoint marker summary (fork context-editor)', () => {
+  it('shows preserved-context content in the checkpoint marker summary without its markers (fork context-editor)', () => {
     const value = assembler([
       at(1, 'turn/start', { turn: 1 }),
       at(2, 'user/message', { ...textMessage('old', 'old question'), source: { kind: 'user' } }),
@@ -3057,7 +3057,9 @@ describe('built-in conversation node Definitions', () => {
       at(6, 'compaction/end', { compactionId: 'cp-preserve-1', turn: null }),
     ], true)
 
-    expect(node(snapshot(value), 'compaction')?.data).toMatchObject({ summary: 'summary of the turn' })
+    expect(node(snapshot(value), 'compaction')?.data).toMatchObject({
+      summary: 'Preserved verbatim\n\nsummary of the turn',
+    })
   })
 
   it('renders a historical compaction when its start remains outside the loaded window', () => {

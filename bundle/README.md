@@ -278,6 +278,12 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Load earlier skips folded history in Chat (2.4.90, testing build)
+
+Compaction hides folded ranges in Chat, but the underlying Session history pages are still cut by raw messages. A page could lie entirely inside a hidden range, so clicking **Load earlier** revealed nothing or only a few rows and had to be clicked repeatedly. Chat now keeps paging until a visible history page (50 user/Assistant rows) arrives or history ends, while retaining the reader's scroll anchor.
+
+Compaction checkpoints also carry a deterministic preserved-context block ahead of the model-written summary, holding folded user prompts with instructions and workspace instructions that remain active context. The Chat marker now displays that block too (with only the structural HTML comment markers removed), so a reader can see which earlier instructions are still in context and does not repeat them assuming they were folded away.
+
 ## Superseded compaction history stays in Trajectory (2.4.89, testing build)
 
 Chat shows only active elements; superseded compaction summaries remain in the session log and are visible as Compaction entries in the Trajectory tab. Checkpoint replacements retire only older checkpoint markers from the active surface, so old `compaction/start`/`summary` records and folded messages stay readable in Trajectory. Checkpoint rows also keep their own location rather than borrowing a cited message's slot.

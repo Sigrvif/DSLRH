@@ -93,6 +93,23 @@ function compactSource(event: Parameters<ConversationNodeDefinition['match']>[0]
   }
 }
 
+// fork(context-editor): the 2.4.56 preserved-context markers wrap durable user
+// prompts and workspace instructions inside the checkpoint frame. Keep that
+// content visible in Chat; only the HTML comment markers are structural.
+const PRESERVED_CONTEXT_OPEN = '<!-- context-fold:preserved-context:start -->'
+const PRESERVED_CONTEXT_CLOSE = '<!-- context-fold:preserved-context:end -->'
+
+function readableCheckpointText(text: string): string {
+  const open = text.indexOf(PRESERVED_CONTEXT_OPEN)
+  if (open === -1) return text
+  const close = text.indexOf(PRESERVED_CONTEXT_CLOSE, open + PRESERVED_CONTEXT_OPEN.length)
+  if (close === -1) return text
+  const before = text.slice(0, open).trim()
+  const preserved = text.slice(open + PRESERVED_CONTEXT_OPEN.length, close).trim()
+  const after = text.slice(close + PRESERVED_CONTEXT_CLOSE.length).trim()
+  return [before, preserved, after].filter(part => part !== '').join('\n\n')
+}
+
 /**
  * Read a checkpoint's own framed summary text. An edited checkpoint is the
  * claimant (its citation points at the pre-edit event, not a summary event),
@@ -110,16 +127,10 @@ function framedSummaryOf(data: unknown): string | null {
   if (leading?.type !== 'text' || trailing?.type !== 'text') return null
   if (!leading.text.trimEnd().endsWith('<compacted-summary>')) return null
   if (trailing.text.trim() !== '</compacted-summary>') return null
-  // fork(context-editor): the 2.4.56 preserved-context block sits inside the
-  // frame ahead of the summary; the marker previews only the model's summary.
-  const preservedOpen = '<!-- context-fold:preserved-context:start -->'
-  const preservedClose = '<!-- context-fold:preserved-context:end -->'
   const text = content.slice(1, -1)
     .map((block) => {
       if (block.type !== 'text') return ''
-      const open = block.text.indexOf(preservedOpen)
-      const close = open === -1 ? -1 : block.text.indexOf(preservedClose, open + preservedOpen.length)
-      return close === -1 ? block.text : block.text.slice(close + preservedClose.length).replace(/^(?:\r?\n)+/u, '')
+      return readableCheckpointText(block.text)
     })
     .filter(part => part !== '')
     .join('\n')
@@ -158,7 +169,7 @@ function compactSummary(match: ConversationMatch | undefined, checkpoint: Conver
     const data = match.event.data
     if (summary === null && Array.isArray(data.summary)) {
       const text = data.summary
-        .map(block => block.type === 'text' ? block.text : '')
+        .map(block => block.type === 'text' ? readableCheckpointText(block.text) : '')
         .join('')
       summary = text.trim() === '' ? null : text
     }

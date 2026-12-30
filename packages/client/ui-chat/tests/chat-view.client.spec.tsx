@@ -4750,6 +4750,56 @@ describe('ChatView', () => {
     expect(view.getByText('加载中…')).toBeTruthy()
   })
 
+  it('keeps loading earlier pages until visible rows appear outside folded ranges (fork context-editor)', () => {
+    const initial = chatSnapshotFixture({
+      nodes: [user(20, 'current prompt'), assistant(21, 'current answer')],
+    })
+    const h = makeHarness({}, { hasMore: true }, { ...initial, compactedRanges: [{ start: 5, end: 19 }] })
+    const view = render(<h.ChatView {...h.props} />)
+    fireEvent.click(view.getByText('加载更早'))
+    expect(h.loadOlder).toHaveBeenCalledTimes(1)
+    act(() => { h.setSession({ loadingOlder: true }) })
+
+    // First raw page contains only folded rows; Chat must keep paging.
+    const foldedPage = chatSnapshotFixture({
+      nodes: [user(1, 'folded prompt'), assistant(2, 'folded answer'), user(20, 'current prompt'), assistant(21, 'current answer')],
+    }, initial)
+    act(() => {
+      h.set({ chat: { ...foldedPage, compactedRanges: [{ start: 1, end: 3 }] }, loadingOlder: false })
+    })
+    expect(view.queryByText('folded prompt')).toBeNull()
+    expect(h.loadOlder).toHaveBeenCalledTimes(2)
+    act(() => { h.setSession({ loadingOlder: true }) })
+
+    // The next page reaches a visible row and history ends, so paging stops.
+    const olderPage = chatSnapshotFixture({
+      nodes: [
+        user(0, 'older prompt'), user(1, 'folded prompt'), assistant(2, 'folded answer'),
+        user(20, 'current prompt'), assistant(21, 'current answer'),
+      ],
+    }, initial)
+    act(() => {
+      h.set({ chat: { ...olderPage, compactedRanges: [{ start: 1, end: 3 }] }, loadingOlder: false, hasMore: false })
+    })
+    expect(view.getByText('older prompt')).toBeTruthy()
+    expect(h.loadOlder).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops Load earlier after one page once enough visible rows arrive (fork context-editor)', () => {
+    const initial = chatSnapshotFixture({ nodes: [user(100, 'current prompt')] })
+    const h = makeHarness({}, { hasMore: true }, initial)
+    const view = render(<h.ChatView {...h.props} />)
+    fireEvent.click(view.getByText('加载更早'))
+    act(() => { h.setSession({ loadingOlder: true }) })
+    const older = chatSnapshotFixture({
+      nodes: [user(100, 'current prompt'), ...Array.from({ length: 50 }, (_, index) => user(index + 1, `older ${String(index)}`))],
+    }, initial)
+    act(() => {
+      h.set({ chat: older, loadingOlder: false, hasMore: true })
+    })
+    expect(h.loadOlder).toHaveBeenCalledTimes(1)
+  })
+
   it('shows open error and loading states', () => {
     const h = makeHarness({}, {
       openState: 'error',
@@ -4865,6 +4915,30 @@ describe('ChatView', () => {
     const failedView = render(<failed.ChatView {...failed.props} />)
     expect(failedView.getByText('Compaction cancelled.')).toBeTruthy()
     expect(failedView.container.querySelector('[data-state="error"]')).not.toBeNull()
+  })
+
+  it('shows preserved-context messages in the compaction marker body (fork context-editor)', () => {
+    const h = makeHarness({
+      nodes: [compaction({
+        summary: [
+          'Preserved verbatim from folded history (durable constraints and requests; keep these on later folds):',
+          '',
+          '[user message seq 3]',
+          'Keep the controls mouse only.',
+          '',
+          '[workspace instructions seq 4]',
+          'Always save SPEC.md.',
+          '',
+          '## Compressed summary',
+          '',
+          'Model summary.',
+        ].join('\n'),
+      })],
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByText(/Keep the controls mouse only/)).toBeTruthy()
+    expect(view.getByText(/Always save SPEC.md/)).toBeTruthy()
+    expect(view.getByRole('heading', { name: 'Compressed summary' })).toBeTruthy()
   })
 
   it('appends the running status at the transcript bottom only while the Session runs', () => {

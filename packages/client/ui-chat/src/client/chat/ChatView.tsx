@@ -54,6 +54,11 @@ type PendingInput = PendingSubmission | InboxState['next-step'][number]
 /** How long fold transitions stay enabled after a Turn stops running. */
 const MOTION_TAIL_MS = 800
 
+// fork(context-editor): whether an anchor falls inside a compaction-folded range.
+function inFoldedRange(compactedRanges: ChatSnapshot['compactedRanges'], anchorSeq: number): boolean {
+  return compactedRanges.some(range => anchorSeq >= range.start - 0.95 && anchorSeq <= range.end + 0.95)
+}
+
 /**
  * The chat view slot entry: pure component over the composed props; each
  * ordered business Node crosses the keyed renderer seat.
@@ -79,14 +84,12 @@ export function ChatView({
     const all = groupedEntries ?? order.map(key => ({ kind: 'node', key: key as NodeKey }))
     if (compactedRanges.length === 0) return all
     const hidden = new Set<string>()
-    const inFoldedRange = (anchorSeq: number): boolean =>
-      compactedRanges.some(range => anchorSeq >= range.start - 0.95 && anchorSeq <= range.end + 0.95)
     for (const node of nodeStore.values()) {
       if (node.kind === 'compaction' || node.kind === 'manual-compaction') continue
       // Restored rows intentionally anchor at the slot of the originals they
       // replace, so the fold range must not hide them again.
       if (node.restored === true) continue
-      if (inFoldedRange(node.anchorSeq)) hidden.add(node.key)
+      if (inFoldedRange(compactedRanges, node.anchorSeq)) hidden.add(node.key)
     }
     if (hidden.size === 0) return all
     return all.filter((entry) => {
@@ -98,6 +101,18 @@ export function ChatView({
       return members.some(member => !hidden.has(member.key))
     })
   }, [groupedEntries, groupedStore, order, compactedRanges, nodeStore])
+  // fork(context-editor): Load earlier pages raw history, while Chat hides all
+  // compaction-folded ranges; count the visible message rows so paging keeps
+  // going until a normal visible page arrives instead of stopping in folds.
+  const visibleMessages = useMemo(() => {
+    let count = 0
+    for (const key of order) {
+      const node = nodeStore.get(key)
+      if (node === undefined || (node.kind !== 'user' && node.kind !== 'assistant-step')) continue
+      if (node.restored === true || !inFoldedRange(compactedRanges, node.anchorSeq)) count++
+    }
+    return count
+  }, [order, nodeStore, compactedRanges])
   const deferCompletedTurns = usePresentation(policy => policy.collapseTiming === 'next-input')
   const transcriptView = usePresentation(policy => policy.mode)
   // The rail's items are accumulated in the Chat snapshot, so this selector is
@@ -217,7 +232,7 @@ export function ChatView({
   const steeringId = latestSteering?.source.kind === 'user' && 'rpcId' in latestSteering.source
     ? latestSteering.source.rpcId : latestSteering?.id ?? null
   const scroll = useChatScroll({
-    ready: openState === 'open',
+    ready: openState === 'open', visibleMessages,
     order, firstSeq, lastKey, running, loadingOlder, hasMore, chatScroll, loadOlder, loadThrough, deferCompletedTurns,
     lastIsUser: lastKey !== null && nodeStore.get(lastKey)?.kind === 'user',
     steeringId,

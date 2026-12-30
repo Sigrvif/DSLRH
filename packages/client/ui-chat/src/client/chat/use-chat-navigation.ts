@@ -12,6 +12,23 @@ export interface ChatNavigationInput extends Pick<ChatViewSlotProps, 'loadOlder'
   readonly firstSeq: ChatNode['anchorSeq'] | null
   readonly hasMore: boolean
   readonly loadingOlder: boolean
+  // fork(context-editor): loaded user and Assistant rows outside folded ranges.
+  readonly visibleMessages: number
+}
+
+// fork(context-editor): keep Load earlier paging until one visible history page
+// arrives instead of stopping inside compaction-folded ranges.
+/**
+ * Visible messages one earlier-history request should reveal. Matches the
+ * Session history page's minimum message budget so folded raw pages do not
+ * turn one reader click into several no-op clicks.
+ */
+const LOAD_EARLIER_VISIBLE_MESSAGES = 50
+
+interface EarlierLoad {
+  readonly target: number
+  head: ChatNavigationInput['firstSeq']
+  observedLoading: boolean
 }
 
 interface TurnJump {
@@ -26,6 +43,7 @@ interface TurnJump {
 export class ChatNavigation {
   private jump: TurnJump | null = null
   private settleFrame: number | null = null
+  private earlier: EarlierLoad | null = null
 
   constructor(
     private readonly viewport: ChatViewport,
@@ -38,7 +56,10 @@ export class ChatNavigation {
    * Adopt committed history availability without starting a request.
    * @param input - history state from the latest committed render.
    */
-  setInput(input: ChatNavigationInput): void { this.input = input }
+  setInput(input: ChatNavigationInput): void {
+    this.input = input
+    this.continueEarlier()
+  }
 
   /** Cancel navigation when opening a Chat view. */
   reset(): void {
@@ -59,6 +80,7 @@ export class ChatNavigation {
   private clearTask(): void {
     this.cancelFrame()
     this.jump = null
+    this.earlier = null
     this.viewport.stopPreserving()
   }
 
@@ -92,10 +114,47 @@ export class ChatNavigation {
 
   /** Request one older page while retaining the current semantic position. */
   readonly loadEarlier = (): void => {
+    // fork(context-editor): no-op while history is exhausted or another page
+    // is still in flight instead of disturbing the reader's anchor.
+    if (!this.input.hasMore || this.input.loadingOlder) return
     this.cancel()
     this.viewport.beginPaging()
     this.reading.pauseFollowing()
+    this.earlier = {
+      target: this.input.visibleMessages + LOAD_EARLIER_VISIBLE_MESSAGES,
+      head: this.input.firstSeq,
+      observedLoading: false,
+    }
     this.input.loadOlder()
+  }
+
+  /**
+   * Keep paging raw history while the newest page held only rows that the Chat
+   * transcript hides (compaction-folded ranges), until a normal visible page
+   * has arrived or history ends.
+   */
+  // fork(context-editor): batch raw pages until visible Chat rows advance.
+  private continueEarlier(): void {
+    const pending = this.earlier
+    if (pending === null) return
+    const input = this.input
+    if (input.loadingOlder) {
+      pending.observedLoading = true
+      return
+    }
+    if (input.firstSeq === pending.head) {
+      // A settled page that did not advance the loaded head produced no page
+      // (or only nodes the transcript cannot use); do not spin on it.
+      if (pending.observedLoading) this.earlier = null
+      return
+    }
+    if (!input.hasMore || input.visibleMessages >= pending.target) {
+      this.earlier = null
+      return
+    }
+    pending.head = input.firstSeq
+    pending.observedLoading = false
+    input.loadOlder()
   }
 
   /**
@@ -104,7 +163,10 @@ export class ChatNavigation {
    */
   readerSampled(sample: ReadingSample): void {
     if (sample.movedByReader && this.jump?.landing === 'landed') this.jump.landing = 'interrupted'
-    if (sample.followingTail || sample.movedByReader) this.viewport.stopPreserving()
+    if (sample.followingTail || sample.movedByReader) {
+      this.earlier = null
+      this.viewport.stopPreserving()
+    }
   }
 
   /**
