@@ -71,7 +71,7 @@ A few dozen tokens per request while armed; unarmed sessions (never invoked a st
 
 #### KV Cache effect
 
-The section sits in the system prompt, which every request reuses as prefix; it changes text only at a stage flip. The retirement tombstone appends once as a surface replace; decompression and search still read the shadowed original from the log.
+The section sits in the system prompt, which every request reuses as prefix; it changes text only at a stage flip. The retirement tombstone appends once as a surface replace, wrapped in `<system-reminder>`; decompression and search still read the shadowed original from the log.
 
 ## Known Limitations and Deferred Work
 

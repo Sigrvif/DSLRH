@@ -1,7 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm'
+import { ToolCallId, createUserMessage, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import { carrierKeyOf, createScope } from '@deepseek-ai/dsh-scope'
 import type { Scope } from '@deepseek-ai/dsh-scope'
 import SessionStore, { Session, SessionId } from '@deepseek-ai/dsh-session'
@@ -466,7 +466,7 @@ describe('approval policy (the approval/policy fold)', () => {
     expect(inject.mock.calls[0]?.[0]).toMatchObject({
       content: [{
         type: 'text',
-        text: 'The user changed the approval policy from "ask the user for approval" to "never ask the user for approval".',
+        text: wrapSystemReminder('The user changed the approval policy from "ask the user for approval" to "never ask the user for approval".'),
       }],
       source: { kind: 'user-approval' },
     })
@@ -476,7 +476,7 @@ describe('approval policy (the approval/policy fold)', () => {
     expect(inject.mock.calls[1]?.[0]).toMatchObject({
       content: [{
         type: 'text',
-        text: 'The user changed the approval policy from "never ask the user for approval" to "ask the user for approval".',
+        text: wrapSystemReminder('The user changed the approval policy from "never ask the user for approval" to "ask the user for approval".'),
       }],
     })
   })

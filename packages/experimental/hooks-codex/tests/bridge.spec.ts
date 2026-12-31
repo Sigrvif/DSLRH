@@ -1,5 +1,5 @@
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
-import { createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, ToolCallId, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import { provideWorkingDirectoryFixture, mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -117,7 +117,7 @@ describe('hooks-codex bridge', () => {
     await ctx.agents.announce(agent, 'resume')
 
     expect(inject).toHaveBeenCalledWith(expect.objectContaining({
-      content: [{ type: 'text', text: 'resumed context' }],
+      content: [{ type: 'text', text: wrapSystemReminder('resumed context') }],
     }))
   })
 

@@ -163,25 +163,38 @@ function fitCompletionNotice(job: JobView): string {
   const action = '\nDone; job_output.'
   const complete = `${prefix}${detail}. Read its output with job_output.`
   const maxBytes = job.outputLimitBytes
-  if (maxBytes === undefined || encoder.encode(wrapSystemReminder(complete)).byteLength <= maxBytes) {
-    return wrapSystemReminder(complete)
+  const completeFramed = wrapSystemReminder(complete)
+  if (maxBytes === undefined || encoder.encode(completeFramed).byteLength <= maxBytes) {
+    return completeFramed
   }
-  if (encoder.encode(complete).byteLength <= maxBytes) return complete
   const omitted = '\n[notice truncated]'
   const fixed = `${prefix}${omitted}${action}`
-  const fixedBytes = encoder.encode(fixed).byteLength
+  const fixedFramed = wrapSystemReminder(fixed)
+  const fixedBytes = encoder.encode(fixedFramed).byteLength
   if (fixedBytes <= maxBytes) {
-    return fixedBytes === maxBytes
-      ? fixed
-      : `${prefix}${retainHead(detail, maxBytes - fixedBytes)}${omitted}${action}`
+    const spare = maxBytes - fixedBytes
+    if (spare === 0) return fixedFramed
+    // The frame overhead is mandatory, so spend the remaining bytes on the
+    // label after accounting for any escaped closing tag it may carry.
+    let budget = spare
+    for (;;) {
+      const framed = wrapSystemReminder(`${prefix}${retainHead(detail, budget)}${omitted}${action}`)
+      const bytes = encoder.encode(framed).byteLength
+      if (bytes <= maxBytes) return framed
+      if (budget === 0) break
+      budget = Math.max(0, budget - Math.max(1, bytes - maxBytes))
+    }
   }
   const compact = `${prefix}${action}`
-  const compactBytes = encoder.encode(compact).byteLength
-  if (compactBytes <= maxBytes) return compact
+  const compactFramed = wrapSystemReminder(compact)
+  if (encoder.encode(compactFramed).byteLength <= maxBytes) return compactFramed
   // A partial UUID cannot identify the job. Point the model at the listing instead.
   const recovery = 'background job ended; use job_list for id.'
-  if (encoder.encode(recovery).byteLength <= maxBytes) return recovery
-  return retainHead('job_list', maxBytes)
+  const recoveryFramed = wrapSystemReminder(recovery)
+  if (encoder.encode(recoveryFramed).byteLength <= maxBytes) return recoveryFramed
+  // fork(notice-framing): framing is mandatory; an impractically small producer
+  // cap still receives the shortest framed recovery action instead of plain text.
+  return wrapSystemReminder('job_list')
 }
 
 function rawSingleText(content: readonly ContentBlock[]): string | undefined {

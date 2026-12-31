@@ -60,8 +60,8 @@
   en: 7b2f5028dacd7146
   zh: e4d226735f7abfc2
 /deepseek-ai-dsh-hooks-claude-code/model-experience/hook-provided-context/what-the-model-sees:
-  en: 7b6edde085633c5f
-  zh: caadcfe8b9364c6d
+  en: 80a1c95c7e6ba787
+  zh: 33e9e0252ab15bdd
 /deepseek-ai-dsh-hooks-claude-code/model-experience/hook-provided-context/token-effect:
   en: b70e3524b160cd63
   zh: e1011ee18d1bf12b
@@ -72,8 +72,8 @@
   en: 82be8d95921ef639
   zh: 11c185068ec18932
 /deepseek-ai-dsh-hooks-claude-code/model-experience/blocked-prompt-or-tool-outcome/what-the-model-sees:
-  en: 1313b662532a2bda
-  zh: 4002d38540286a94
+  en: c861bb80383c4366
+  zh: 248a194ff8d5f980
 /deepseek-ai-dsh-hooks-claude-code/model-experience/blocked-prompt-or-tool-outcome/token-effect:
   en: 7c13e10d2a0e3151
   zh: 54ffd88bca4fce3a

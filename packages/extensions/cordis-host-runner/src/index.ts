@@ -8,7 +8,7 @@ import { Context } from '@deepseek-ai/cordis'
 import type { Fiber } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
     'cordis-host-runner': { kind: 'cordis-host-runner' }
@@ -1060,7 +1060,8 @@ export class DynamicCordisRunnerService extends TypertRemoteService {
         + 'Report the failure to the user; the definition can be managed through the Cordis panel.'
     }
     agent.steer(createUserMessage({
-      content: [{ type: 'text', text }],
+      // fork(notice-framing): Cordis runner outcomes are harness notices.
+      content: [{ type: 'text', text: wrapSystemReminder(text) }],
       source: { kind: 'cordis-host-runner' },
     }))
   }
@@ -1075,11 +1076,12 @@ export class DynamicCordisRunnerService extends TypertRemoteService {
     agent.steer(createUserMessage({
       content: [{
         type: 'text',
-        text: `Cordis Client UI ${plugin.pluginId}/${definition.packageId} (${pluginRunId}) failed while rendering `
+        // fork(notice-framing): Cordis render failures are harness notices.
+        text: wrapSystemReminder(`Cordis Client UI ${plugin.pluginId}/${definition.packageId} (${pluginRunId}) failed while rendering `
           + `Slot "${failure.slot}" after activation.\n`
           + `${formatErrorDetails(failure)}\n`
           + `entryAbdicated: ${failure.abdicated}\n`
-          + 'Report the Client render failure to the user; the definition can be stopped through the Cordis panel.',
+          + 'Report the Client render failure to the user; the definition can be stopped through the Cordis panel.'),
       }],
       source: { kind: 'cordis-host-runner' },
     }))
@@ -1099,11 +1101,12 @@ export class DynamicCordisRunnerService extends TypertRemoteService {
     agent.steer(createUserMessage({
       content: [{
         type: 'text',
-        text: `Cordis Host handler ${plugin.pluginId}/${run.packageId} (${run.pluginRunId}) failed when the Client called `
+        // fork(notice-framing): Cordis handler failures are harness notices.
+        text: wrapSystemReminder(`Cordis Host handler ${plugin.pluginId}/${run.packageId} (${run.pluginRunId}) failed when the Client called `
           + `host.call(${JSON.stringify(method)}).\n`
           + `${formatErrorDetails(failure)}\n`
           + 'The Plugin remains running. Report the Host handler failure to the user. If the handler needs a Service, either declare '
-          + 'that Service in the returned Plugin inject list or read it with ctx.get(name) and handle undefined.',
+          + 'that Service in the returned Plugin inject list or read it with ctx.get(name) and handle undefined.'),
       }],
       source: { kind: 'cordis-host-runner' },
     }))
@@ -1124,9 +1127,10 @@ export class DynamicCordisRunnerService extends TypertRemoteService {
     agent.steer(createUserMessage({
       content: [{
         type: 'text',
-        text: `Cordis ${platform} guard rejected runtime code in ${plugin.pluginId}/${run.packageId} `
+        // fork(notice-framing): Cordis guard failures are harness notices.
+        text: wrapSystemReminder(`Cordis ${platform} guard rejected runtime code in ${plugin.pluginId}/${run.packageId} `
           + `(${run.pluginRunId}) after activation.\n${formatErrorDetails(failure)}\n`
-          + 'The Plugin remains running. Report the guard rejection to the user; it can be stopped through the Cordis panel.',
+          + 'The Plugin remains running. Report the guard rejection to the user; it can be stopped through the Cordis panel.'),
       }],
       source: { kind: 'cordis-host-runner' },
     }))
@@ -1167,7 +1171,8 @@ export class DynamicCordisRunnerService extends TypertRemoteService {
     const agents = this.rootCtx.get('agents')
     if (agents?.get(agent.id) !== agent) return
     agent.inject(createUserMessage({
-      content: [{ type: 'text', text }],
+      // fork(notice-framing): all Cordis injected user context is harness-generated.
+      content: [{ type: 'text', text: wrapSystemReminder(text) }],
       source: { kind: 'cordis-host-runner' },
     }))
   }

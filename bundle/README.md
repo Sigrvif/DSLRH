@@ -278,6 +278,10 @@ D-Bus daemons, the at-spi2 registry, and Xwayland from Plasma's own
 dependencies, and everything a desktop does not ship is bundled. Verified on
 the Wayland box (model scroll both ways, panel wheel, live suite green).
 
+## Complete system-notice framing (2.4.91, testing build)
+
+Every automated conversation notice now carries an explicit model-visible frame or tag. Working-directory transitions, approval-policy switches, Cordis runner/handler/render/guard outcomes, and all bounded background-job completion fallbacks use `<system-reminder>`; deferred nested-tool image batches are labelled as tool output rather than a user message; retired skill tombstones are framed; optional Claude/Codex hook context and blocking-stop steering are framed; and tool-result images that pi-ai replays as synthetic user messages on OpenAI-completions and Gemini<3 routes carry a `<system-reminder>` caption naming them as tool output. Background-job completion notices always keep their frame: a producer cap smaller than the shortest framed fallback receives the framed `job_list` notice over the cap rather than unframed text.
+
 ## Load earlier skips folded history in Chat (2.4.90, testing build)
 
 Compaction hides folded ranges in Chat, but the underlying Session history pages are still cut by raw messages. A page could lie entirely inside a hidden range, so clicking **Load earlier** revealed nothing or only a few rows and had to be clicked repeatedly. Chat now keeps paging until a visible history page (50 user/Assistant rows) arrives or history ends, while retaining the reader's scroll anchor.

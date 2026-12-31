@@ -12,7 +12,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import AttachmentStore, { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import FileSystem from '@deepseek-ai/dsh-fs-local'
-import { LlmAdapter, LlmRuntime, ToolCallId } from '@deepseek-ai/dsh-llm'
+import { LlmAdapter, LlmRuntime, ToolCallId, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk, ImageBlock, LlmImageRequestPricing, LlmResolvedModelInfo } from '@deepseek-ai/dsh-llm'
 import { deepSeekImageTokens } from '@deepseek-ai/dsh-llm-deepseek'
 import { estimateContent } from '@deepseek-ai/dsh-token-meter/estimate'
@@ -222,6 +222,10 @@ describe('multimodal spill', () => {
     expect(JSON.stringify(context?.content)).toContain('Omitted 1 images.')
     const logged = session.snapshotEvents().find(event => event.type === 'tool/ptc-dispatch')
     if (logged?.type !== 'tool/ptc-dispatch') throw new Error('missing dispatch')
-    expect(logged.data.content).toEqual(context?.content)
+    expect(context?.content[0]).toEqual({
+      type: 'text',
+      text: wrapSystemReminder('Images from a nested tool result (not a user message):'),
+    })
+    expect(logged.data.content).toEqual(context?.content.slice(1))
   })
 })

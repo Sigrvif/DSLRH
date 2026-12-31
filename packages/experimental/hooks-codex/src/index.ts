@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -175,7 +175,8 @@ export function apply(ctx: Context, config: Config): void {
 
   function contextFrom(merged: MergedHookOutcome): UserMessage | undefined {
     if (merged.additionalContext.length === 0) return undefined
-    const content: ContentBlock[] = merged.additionalContext.map(text => ({ type: 'text', text }))
+    // fork(notice-framing): hook-supplied context is harness context, not a user message.
+    const content: ContentBlock[] = merged.additionalContext.map(text => ({ type: 'text', text: wrapSystemReminder(text) }))
     return createUserMessage({ content, source: CONTEXT_SOURCE })
   }
 
@@ -267,7 +268,8 @@ export function apply(ctx: Context, config: Config): void {
       // empty stderr) still forces it — fall back to a generic steering line
       // rather than letting the turn stop.
       const text = merged.reason ?? 'continue: blocked by Stop hook'
-      agent.steer(createUserMessage({ content: [{ type: 'text', text }], source: CONTEXT_SOURCE }))
+      // fork(notice-framing): stop-hook steering is harness context, not a user message.
+      agent.steer(createUserMessage({ content: [{ type: 'text', text: wrapSystemReminder(text) }], source: CONTEXT_SOURCE }))
     }
   })
 }

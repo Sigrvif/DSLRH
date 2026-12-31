@@ -8,7 +8,7 @@
 import type {} from '@deepseek-ai/dsh-tool-executor-ptc'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { createUserMessage, resolveImageAttachmentAccess } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, resolveImageAttachmentAccess, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, ImageBlock, LlmImageRequestPrice, ToolCallId } from '@deepseek-ai/dsh-llm'
 import { estimateContent } from '@deepseek-ai/dsh-token-meter/estimate'
 import type { SpillRef } from '@deepseek-ai/dsh-spill'
@@ -142,7 +142,14 @@ export function apply(ctx: Context, config: Config): void {
     if (retained === undefined) return decision
     const additionalContexts = [...decision.additionalContexts ?? []]
     if (exec.parent !== undefined && !result.isError && hasImages && !retained.some(block => block.type === 'image')) {
-      additionalContexts.push(createUserMessage({ content: retained, source: { kind: 'ptc-mode' } }))
+      // fork(notice-framing): label recovered nested-tool images as tool output.
+      additionalContexts.push(createUserMessage({
+        content: [
+          { type: 'text', text: wrapSystemReminder('Images from a nested tool result (not a user message):') },
+          ...retained,
+        ],
+        source: { kind: 'ptc-mode' },
+      }))
     }
     return {
       kind: 'accept', content: retained,

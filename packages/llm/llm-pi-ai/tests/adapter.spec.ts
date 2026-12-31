@@ -9,7 +9,7 @@ import type {
   SaveImageAttachment,
   StoredImageAttachment,
 } from '@deepseek-ai/dsh-attachment'
-import LlmRuntime, { createToolResultMessage, createUserMessage, CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, offloadedImageText, ReasoningEffortId, requestImageHandleText, textOnlyImageText, userAgent } from '@deepseek-ai/dsh-llm'
+import LlmRuntime, { createAssistantMessage, createToolResultMessage, createUserMessage, CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, offloadedImageText, ReasoningEffortId, requestImageHandleText, textOnlyImageText, ToolCallId, userAgent } from '@deepseek-ai/dsh-llm'
 import * as LlmPiAi from '@deepseek-ai/dsh-llm-pi-ai'
 import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
@@ -1452,4 +1452,48 @@ it.each([
   expect(read.mock.calls[0]?.[1]).toEqual(expected)
   expect(JSON.stringify(server.requests[0])).toContain(`${expected.width}x${expected.height}`)
   expect(ref).toMatchObject({ width: 1146, height: 3657 })
+})
+
+it('frames image-only tool results replayed as a synthetic user message', async () => {
+  const server = await mockServer([{ events: textEvents }])
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  await ctx.plugin(LlmRuntime)
+  await ctx.plugin(LlmPiAi, {
+    providers: {
+      gateway: {
+        api: 'openai-completions', baseURL: `${server.url}/v1`, apiKeyEnv: 'PI_TEST_KEY',
+        models: [{ id: 'vision', input: ['text', 'image'] }],
+      },
+    },
+  })
+  await ctx.plugin(RequestImageStore)
+  const callId = ToolCallId('outer')
+  const result = await assemble(ctx, {
+    provider: 'gateway', model: 'vision',
+    messages: [
+      createUserMessage({ content: [{ type: 'text', text: 'look' }], source: { kind: 'user' } }),
+      createAssistantMessage({
+        source: { provider: 'gateway', model: 'vision' },
+        content: [{ type: 'tool-call', id: callId, name: 'read_image', arguments: '{}' }],
+      }),
+      createToolResultMessage({ callId, content: [{ type: 'image', attachment: IMAGE_REF }], isError: false }),
+    ],
+  })
+  expect(result.finish).toEqual({ kind: 'stop' })
+  const request = server.requests[0] as { messages: Array<{ role: string; content: unknown }> }
+  const synthetic = request.messages.find(message => message.role === 'user'
+    && Array.isArray(message.content)
+    && message.content.some(part => typeof part === 'object' && part !== null
+      && (part as { type?: unknown }).type === 'image_url'))
+  expect(synthetic).toMatchObject({
+    role: 'user',
+    content: [
+      {
+        type: 'text',
+        text: '<system-reminder>\nAttached image(s) from tool result (tool output, not a user message):\n</system-reminder>',
+      },
+      { type: 'image_url', image_url: { url: expect.stringMatching(/^data:image\/png;base64,/) as string } },
+    ],
+  })
 })

@@ -460,7 +460,8 @@ export class WorkflowStageRuntime {
       session.append('user/message', createUserMessage({
         content: [{
           type: 'text',
-          text: `The ${source.name} instructions were retired: the spec is approved. Follow working-in-steps for the rest of this task.`,
+          // fork(notice-framing): retired-skill tombstones are harness notices.
+          text: wrapSystemReminder(`The ${source.name} instructions were retired: the spec is approved. Follow working-in-steps for the rest of this task.`),
         }],
         source: { kind: 'skill-retired', name: source.name },
       }), {

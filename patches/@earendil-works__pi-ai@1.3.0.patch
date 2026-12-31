@@ -39,6 +39,28 @@ index 6ec62d045eab17f1298c39962cbada2073cb1bd3..abe5eeee081f608be3a5eb7c866684e8
          stream.push({ type: "toolcall_delta", contentIndex: index, delta: delta.toolUse.input || "", partial: output });
      }
      else if (delta?.reasoningContent) {
+diff --git a/dist/api/google-shared.js b/dist/api/google-shared.js
+index 4fab46be49ad32aa32e506dde1d337e6277c2f93..6f221d3942bf26a1555cfa01a3d20659ed256af2 100644
+--- a/dist/api/google-shared.js
++++ b/dist/api/google-shared.js
+@@ -292,7 +292,16 @@ export function convertMessages(model, context) {
+             if (hasImages && !modelSupportsMultimodalFunctionResponse) {
+                 contents.push({
+                     role: "user",
+-                    parts: [{ text: "Tool result image:" }, ...imageParts],
++                    parts: [
++                        {
++                            text: [
++                                "<system-reminder>",
++                                "Tool result image (tool output, not a user message):",
++                                "</system-reminder>",
++                            ].join("\n"),
++                        },
++                        ...imageParts,
++                    ],
+                 });
+             }
+         }
 diff --git a/dist/api/mistral-conversations.js b/dist/api/mistral-conversations.js
 index 9038a1c498e0ea0d305fcfdc946455e72714683b..afda5ea6c3bed6abee984d0cb308a769636d01a7 100644
 --- a/dist/api/mistral-conversations.js
@@ -52,7 +74,7 @@ index 9038a1c498e0ea0d305fcfdc946455e72714683b..afda5ea6c3bed6abee984d0cb308a769
                  type: "toolcall_delta",
                  contentIndex: toolBlocksByKey.get(key),
 diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
-index 0eeaffa968628593cf6e9f8648650149a97ed55b..2e13492cacc0babbfc4fc64c301e70c3205d3918 100644
+index 0eeaffa968628593cf6e9f8648650149a97ed55b..aca7396baff7dbc59affa4c3279abafea934d14b 100644
 --- a/dist/api/openai-completions.js
 +++ b/dist/api/openai-completions.js
 @@ -449,11 +449,15 @@ export const stream = (model, context, options) => {
@@ -90,6 +112,19 @@ index 0eeaffa968628593cf6e9f8648650149a97ed55b..2e13492cacc0babbfc4fc64c301e70c3
                      };
                  });
              }
+@@ -1114,7 +1122,11 @@ export function convertMessages(model, context, compat, options) {
+                     content: [
+                         {
+                             type: "text",
+-                            text: "Attached image(s) from tool result:",
++                            text: [
++                                "<system-reminder>",
++                                "Attached image(s) from tool result (tool output, not a user message):",
++                                "</system-reminder>",
++                            ].join("\n"),
+                         },
+                         ...imageBlocks,
+                     ],
 diff --git a/dist/api/openai-responses-shared.js b/dist/api/openai-responses-shared.js
 index af5f042285334542b9b39239cd9ea540916a1c32..b9f00fbe3a2ba4e7dfabfe4bcca3c54cb2d55f9f 100644
 --- a/dist/api/openai-responses-shared.js

@@ -129,7 +129,9 @@ Approval prompts are disabled in this session: actions that require approval are
 ##### Switch notice
 
 ```markdown
+<system-reminder>
 The user changed the approval policy from "ask the user for approval" to "never ask the user for approval".
+</system-reminder>
 ```
 
 #### Token effect

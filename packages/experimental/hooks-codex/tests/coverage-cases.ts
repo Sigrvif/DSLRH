@@ -1,5 +1,5 @@
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 import { provideWorkingDirectoryFixture, mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -488,7 +488,7 @@ export function defineCoverageCases(groups: CoverageGroup | readonly CoverageGro
       const { ToolCallId } = await import('@deepseek-ai/dsh-llm')
       const result = await executeToolFixture(ctx, { signal: testToolSignal, callId: ToolCallId('c1'), name: 'Bash', arguments: { command: 'x' } })
       expect(result.isError).toBeFalsy()
-      expect(result.additionalContexts?.[0]?.content.some(b => b.type === 'text' && b.text === 'x')).toBe(true)
+      expect(result.additionalContexts?.[0]?.content.some(b => b.type === 'text' && b.text === wrapSystemReminder('x'))).toBe(true)
     })
 
     it('when the bash executor REJECTS, the hook/result omits exitCode (non-blocking)', async () => {

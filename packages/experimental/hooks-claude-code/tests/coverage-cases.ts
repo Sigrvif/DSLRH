@@ -1,5 +1,5 @@
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 import { provideWorkingDirectoryFixture, mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -254,8 +254,8 @@ export function defineCoverageCases(group: CoverageGroup): void {
       } as unknown as Parameters<typeof ctx.agents.register>[0]
       await ctx.agents.register(child)
       ctx.emit(subagentCarrier(ctx), 'subagent/start', { runId: SubagentRunId('run-x'), provider: 'p', id: SessionId('child-x'), local: true })
-      await waitFor(() => injected.includes('child guidance'))
-      expect(injected).toContain('child guidance')
+      await waitFor(() => injected.includes(wrapSystemReminder('child guidance')))
+      expect(injected).toContain(wrapSystemReminder('child guidance'))
     })
 
     it('a throwing SubagentStart/SubagentStop hook run is contained (logged)', async () => {

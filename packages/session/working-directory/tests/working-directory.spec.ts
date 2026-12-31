@@ -9,7 +9,7 @@ import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import WorkingDirectory, { type Config as WorkingDirectoryConfig } from '@deepseek-ai/dsh-working-directory'
 import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { SessionId } from '@deepseek-ai/dsh-session'
-import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { ToolCallId, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import { renderContextSnapshot, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import * as WorkingDirectoryTool from '@deepseek-ai/dsh-tool-working-directory'
 
@@ -53,7 +53,7 @@ describe('Session working directories', () => {
     const messages = f.harness.claim(f.agent, 'next-step', 1)
     expect(messages).toEqual([expect.objectContaining({
       role: 'user',
-      content: [{ type: 'text', text: `The working directory changed from ${JSON.stringify(f.root)} to ${JSON.stringify(child)}.` }],
+      content: [{ type: 'text', text: wrapSystemReminder(`The working directory changed from ${JSON.stringify(f.root)} to ${JSON.stringify(child)}.`) }],
     })])
   })
 
@@ -104,7 +104,7 @@ describe('Session working directories', () => {
     await rm(child, { recursive: true })
     await expect(f.ctx.workingDirectory.ensure(f.agent)).resolves.toBe(f.root)
     expect(f.harness.claim(f.agent, 'next-step', 1)).toEqual([expect.objectContaining({
-      content: [{ type: 'text', text: `The working directory ${JSON.stringify(child)} is unavailable. The working directory is now ${JSON.stringify(f.root)}.` }],
+      content: [{ type: 'text', text: wrapSystemReminder(`The working directory ${JSON.stringify(child)} is unavailable. The working directory is now ${JSON.stringify(f.root)}.`) }],
     })])
   })
 
@@ -174,7 +174,7 @@ describe('Session working directories', () => {
     await expect(f.ctx.workingDirectory.ensure(agent)).resolves.toBe(f.root)
     expect(agent.session.header.cwd).toBeUndefined()
     expect(f.harness.claim(agent, 'next-step', 1)).toEqual([expect.objectContaining({
-      content: [{ type: 'text', text: `The working directory ${JSON.stringify(temporary)} is unavailable. The working directory is now ${JSON.stringify(f.root)}.` }],
+      content: [{ type: 'text', text: wrapSystemReminder(`The working directory ${JSON.stringify(temporary)} is unavailable. The working directory is now ${JSON.stringify(f.root)}.`) }],
     })])
   })
 

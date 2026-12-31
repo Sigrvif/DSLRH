@@ -9,7 +9,7 @@ import z from '@deepseek-ai/schemastery'
 import { z as zod } from 'zod'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-fs'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-system-prompt'
@@ -192,9 +192,10 @@ export class WorkingDirectoryService extends Service {
     const notice = createUserMessage({
       content: [{
         type: 'text',
-        text: recovered
+        // fork(notice-framing): keep working-directory transitions system-framed.
+        text: wrapSystemReminder(recovered
           ? `The working directory ${JSON.stringify(previous)} is unavailable. The working directory is now ${JSON.stringify(directory)}.`
-          : `The working directory changed from ${JSON.stringify(previous)} to ${JSON.stringify(directory)}.`,
+          : `The working directory changed from ${JSON.stringify(previous)} to ${JSON.stringify(directory)}.`),
       }],
       source: { kind: 'working-directory' },
     })

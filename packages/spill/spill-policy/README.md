@@ -66,7 +66,7 @@ A missing owner or spill backend, failed storage, missing route image pricing, o
 
 ### The durable log copy
 
-PTC programs receive complete canonical values. Image-bearing sub-results are bounded before forwarding to the model; when every image is omitted, the model still receives the retained text and recovery notice. The dispatch log uses the same retained content. Text-only sub-call logs, including `read`, are bounded asynchronously without delaying program values.
+PTC programs receive complete canonical values. Image-bearing sub-results are bounded before forwarding to the model; when every image is omitted, the model still receives the retained text and recovery notice, led by a `<system-reminder>` label identifying the batch as nested tool output rather than a user message. The dispatch log keeps the raw retained content without that label. Text-only sub-call logs, including `read`, are bounded asynchronously without delaying program values.
 
 -----
 
@@ -84,7 +84,7 @@ The pure retention function selects ordered content by cost; the plugin owns pol
 
 ### The two arms
 
-The prepended `tools/post-execute` listener delegates before bounding accepted content. `tools/ptc-dispatch-log` shares the same helper. MCP's `projectContent` installs real image blocks before these policies; later content replacement, value replacement, or blocking remains authoritative.
+The prepended `tools/post-execute` listener delegates before bounding accepted content. `tools/ptc-dispatch-log` shares the same helper, while the forwarded PTC image recovery context adds its `<system-reminder>` label. MCP's `projectContent` installs real image blocks before these policies; later content replacement, value replacement, or blocking remains authoritative.
 
 <a id="shared-notice-ownership"></a>
 ### Shared notice ownership

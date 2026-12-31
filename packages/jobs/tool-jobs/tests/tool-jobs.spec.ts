@@ -992,7 +992,7 @@ describe('completion notices', () => {
       {
         id: expect.any(String) as unknown,
         role: 'user',
-        content: [{ type: 'text', text: 'background job ended; use job_list for id.' }],
+        content: [{ type: 'text', text: wrapSystemReminder('job_list') }],
         // The label and status detail are unbounded caller text, so the durable
         // one-line account caps itself rather than committing their full length.
         source: {
@@ -1016,7 +1016,7 @@ describe('completion notices', () => {
     const content = (inject.mock.calls[1]?.[0] as { content?: Array<{ type: string; text?: string }> } | undefined)?.content
     const notice = content?.[0]?.text ?? ''
     expect(Buffer.byteLength(notice)).toBeLessThanOrEqual(80)
-    expect(notice).toBe(`background job ${startedId(ctx, 'test-task-2')}\nDone; job_output.`)
+    expect(notice).toBe(wrapSystemReminder('job_list'))
   })
 
   it('guides collection through job_list when the PTY id exceeds its output limit', async () => {
@@ -1043,14 +1043,14 @@ describe('completion notices', () => {
     const content = (inject.mock.calls[0]?.[0] as { content?: Array<{ type: string; text?: string }> } | undefined)?.content
     const notice = content?.[0]?.text ?? ''
     expect(Buffer.byteLength(notice)).toBeLessThanOrEqual(56)
-    expect(notice).toBe('background job ended; use job_list for id.')
+    expect(notice).toBe(wrapSystemReminder('job_list'))
   })
 
   it('keeps a complete job id at the exact notice boundary and uses spare bytes for context', async () => {
     const { ctx } = await setup()
     const inject = vi.fn()
     const owner = await fakeAgent(ctx, 'notice-boundary', { inject })
-    const fixedBytes = Buffer.byteLength(`background job test-task-${'0'.repeat(16)}\n[notice truncated]\nDone; job_output.`)
+    const fixedBytes = Buffer.byteLength(wrapSystemReminder(`background job test-task-${'0'.repeat(16)}\n[notice truncated]\nDone; job_output.`))
     for (const [index, extra] of ['', ' (t'].entries()) {
       const p = producer({ owner: owner.id, kind: 'test-task', label: 'x'.repeat(1_000), outputLimitBytes: fixedBytes + extra.length })
       const id = ctx.jobs.start(p.spec)
@@ -1058,12 +1058,12 @@ describe('completion notices', () => {
       p.settle({ status: 'completed' })
       await tick()
       const notice = (inject.mock.calls[index]?.[0] as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text
-      expect(notice).toBe(`background job ${id}${extra}\n[notice truncated]\nDone; job_output.`)
+      expect(notice).toBe(wrapSystemReminder(`background job ${id}${extra}\n[notice truncated]\nDone; job_output.`))
       expect(Buffer.byteLength(notice ?? '')).toBe(fixedBytes + extra.length)
     }
   })
 
-  it('keeps a complete job_list action when the id exceeds a smaller budget', async () => {
+  it('keeps a framed job_list action when the producer cap cannot fit the notice', async () => {
     const { ctx } = await setup()
     const inject = vi.fn()
     const owner = await fakeAgent(ctx, 'sess-1', { inject })
@@ -1081,12 +1081,11 @@ describe('completion notices', () => {
 
     const tinyNotice = (inject.mock.calls[0]?.[0] as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text ?? ''
     const shortNotice = (inject.mock.calls[1]?.[0] as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text ?? ''
-    expect(Buffer.byteLength(tinyNotice)).toBeLessThanOrEqual(8)
-    expect(tinyNotice).toBe('job_list')
-    expect(Buffer.byteLength(shortNotice)).toBeLessThanOrEqual(32)
-    expect(shortNotice).toBe('job_list')
+    // Framing is mandatory: caps below the framed fallback still receive it.
+    expect(tinyNotice).toBe(wrapSystemReminder('job_list'))
+    expect(shortNotice).toBe(wrapSystemReminder('job_list'))
     const minimalNotice = (inject.mock.calls[2]?.[0] as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text ?? ''
-    expect(minimalNotice).toBe('job')
+    expect(minimalNotice).toBe(wrapSystemReminder('job_list'))
   })
 
   it('suppresses the notice for a job the model already killed', async () => {
@@ -1393,7 +1392,7 @@ describe('completion notice output', () => {
     p.settle({ status: 'completed', result: `${'r'.repeat(499)}z` })
     await tick()
 
-    expect(notice(inject).content[0].text).toBe(`background job ${id} (test-task: capped) finished [status: completed]. Read its output with job_output.`)
+    expect(notice(inject).content[0].text).toBe(wrapSystemReminder(`background job ${id} (test-task: capped) fini\n[notice truncated]\nDone; job_output.`))
     const read = text(await call(ctx, 'job_output', { job_id: id }, owner))
     expect(Buffer.byteLength(read)).toBeLessThanOrEqual(140)
     expect(read).toMatch(/r+z\n\[output truncated\]\n\[status: completed\]$/)

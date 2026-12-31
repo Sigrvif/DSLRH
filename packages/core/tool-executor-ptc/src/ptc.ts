@@ -9,7 +9,7 @@
 import type { PtcDispatchLog } from './runtime-types.ts'
 import { symbols, type Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { createUserMessage, HarnessError } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, HarnessError, wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 
 import type { ContentBlock, ToolCallId, ToolSchema } from '@deepseek-ai/dsh-llm'
 import type { PtcBindingFunction, PtcRunResult, PtcRunSandbox, PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
@@ -602,7 +602,11 @@ export function createRunCodeTool(
                 const result = await executor.complete(parked.exec, parked)
                 if (!result.isError && result.content.some(block => block.type === 'image')) {
                   exec.deferContext(createUserMessage({
-                    content: result.content,
+                    // fork(notice-framing): label deferred nested-tool images as tool output.
+                    content: [
+                      { type: 'text', text: wrapSystemReminder('Images from a nested tool result (not a user message):') },
+                      ...result.content,
+                    ],
                     source: { kind: 'ptc-mode' },
                   }))
                 }

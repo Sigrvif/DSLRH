@@ -14,12 +14,14 @@ import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deep
 import { Context } from '@deepseek-ai/cordis'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Session } from '@deepseek-ai/dsh-session'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import PermissionPresetService from '@deepseek-ai/dsh-permission-presets'
 import { AUTO_PRESET } from '@deepseek-ai/dsh-permission-presets'
 import ApprovalService from '@deepseek-ai/dsh-user-approval'
+import { wrapSystemReminder } from '@deepseek-ai/dsh-llm'
 import { omitsGeneratedPage } from '../../../settings/settings/tests/live-config.ts'
 
 async function harness(options: {
@@ -169,7 +171,7 @@ describe('/permission command', () => {
     expect(inject.mock.calls[0]?.[0]).toMatchObject({
       content: [{
         type: 'text',
-        text: 'The user changed the approval policy from "ask the user for approval" to "never ask the user for approval".',
+        text: wrapSystemReminder('The user changed the approval policy from "ask the user for approval" to "never ask the user for approval".'),
       }],
     })
     const run = session.snapshotEvents().find(event => event.type === 'command/run')
@@ -206,6 +208,12 @@ describe('/permission command', () => {
 })
 
 it('keeps its own instance off the generated Settings pages', () => omitsGeneratedPage(async (ctx) => {
-  await harness({ ctx, withPermission: false })
+  // fork(permission-test): mount only the preset service's declared inputs so
+  // another settings-aware plugin in the loop harness cannot configure the mock.
+  await ctx.plugin(SessionProjectionRegistry)
+  ctx.provide('shell', { sandboxMode: 'workspace-write' } as never)
+  ctx.provide('approval', { setPolicy() {}, config: { policy: 'ask' } } as never)
+  ctx.provide('sessions', {} as never)
+  ctx.provide('agents', { list: () => [] } as never)
   return ctx.plugin(PermissionPresetService, {})
 }))

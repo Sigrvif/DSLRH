@@ -1,3 +1,18 @@
+DSLRH (DeepSeek Local Runtime Harness) package 2.4.91 (2026-12-31, testing build)
+Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
+
+Fork changes on top of upstream 0.2.2-alpha.2:
+
+  Complete system-made user-role notice framing (2.4.91, testing)
+                      Every remaining automated conversation notice now carries
+                      a model-visible frame or explicit tag: working-directory
+                      and approval-policy transitions, Cordis runner outcomes,
+                      all bounded background-job completion fallbacks,
+                      nested-tool image batches, retired-skill tombstones, and
+                      tool-result images replayed as synthetic user messages on
+                      OpenAI-completions and Gemini<3 routes. Completion-notice
+                      producer caps keep the <system-reminder> frame mandatory.
+
 DSLRH (DeepSeek Local Runtime Harness) package 2.4.90 (2026-12-29, testing build)
 Base: DeepSeek Harness fork of 0.2.2-alpha.2 (pristine upstream release)
 
